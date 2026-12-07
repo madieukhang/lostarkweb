@@ -620,3 +620,81 @@ export async function checkCharacters(db, rawNames) {
 
   return { results, counts };
 }
+
+const RECENT_TYPES = new Set(['all', 'black', 'watch', 'white']);
+
+export async function getRecentEntries(db, { type = 'all', limit = 6 } = {}) {
+  const normalizedType = RECENT_TYPES.has(type) ? type : 'all';
+  const parsedLimit = Number(limit);
+  const safeLimit = Number.isFinite(parsedLimit)
+    ? Math.max(1, Math.min(20, Math.floor(parsedLimit)))
+    : 6;
+
+  const targetLists = LIST_DEFINITIONS.filter(
+    (def) => def.type !== 'trusted' && (normalizedType === 'all' || def.type === normalizedType),
+  );
+
+  const docsByType = await Promise.all(
+    targetLists.map(async ({ type: listType, collection, scoped }) => {
+      const docs = await db
+        .collection(collection)
+        .find(buildListQuery({}, scoped), {
+          projection: LIST_PROJECTION,
+          sort: { addedAt: -1 },
+        })
+        .limit(safeLimit)
+        .toArray();
+      return { listType, docs };
+    }),
+  );
+
+  const combined = [];
+  for (const { listType, docs } of docsByType) {
+    for (const rawDoc of docs) {
+      const entry = serializeListEntry(rawDoc, listType);
+      if (entry?.name) combined.push(entry);
+    }
+  }
+
+  combined.sort((a, b) => {
+    const aTime = a.addedAt ? Date.parse(a.addedAt) || 0 : 0;
+    const bTime = b.addedAt ? Date.parse(b.addedAt) || 0 : 0;
+    return bTime - aTime;
+  });
+
+  const topEntries = combined.slice(0, safeLimit);
+  if (topEntries.length === 0) return [];
+
+  const namesToLoad = [];
+  for (const entry of topEntries) {
+    namesToLoad.push(entry.name, ...entry.allCharacters);
+  }
+
+  const [snapshotMap, evidenceMap] = await Promise.all([
+    loadSnapshotMap(db, namesToLoad),
+    loadEvidenceMap(db, topEntries),
+  ]);
+
+  const rosterNames = [];
+  for (const entry of topEntries) {
+    if (entry.allCharacters.length <= 1) {
+      const snap = snapshotMap.get(normalizeNameKey(entry.name));
+      if (snap?.rosterName) rosterNames.push(snap.rosterName);
+    }
+  }
+  const rosterMap = await loadRosterSiblings(db, rosterNames, snapshotMap);
+
+  return topEntries.map((entry) => {
+    const snap = snapshotMap.get(normalizeNameKey(entry.name));
+    const fallbackRosterNames = snap?.rosterName
+      ? rosterMap.get(normalizeNameKey(snap.rosterName)) || []
+      : [];
+    return buildCharacterCard({
+      displayName: entry.name,
+      entries: { [entry.listType]: entry },
+      snapshotMap,
+      fallbackRosterNames,
+      evidenceMap,
+    });
+  });
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import CharacterCard from '../components/CharacterCard';
+import RecentEntries from '../components/RecentEntries';
 import SearchBox from '../components/SearchBox';
 import { checkNames } from '../lib/api';
 import { getRosterUrl } from '../lib/classes';
@@ -45,6 +46,15 @@ export default function Home() {
       localStorage.removeItem(RECENT_KEY);
     } catch {
       /* storage may be unavailable */
+    }
+  };
+
+  const selectFromFeed = (item) => {
+    setMode('single');
+    setSelected(item);
+    setSelectedElapsedMs(null);
+    if (window.scrollY > 200) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -181,6 +191,11 @@ export default function Home() {
             )}
           </div>
         )}
+
+        <RecentEntries
+          selectedId={mode === 'single' ? selected?.id : null}
+          onSelect={selectFromFeed}
+        />
       </section>
     </main>
   );

@@ -45,3 +45,20 @@ export async function checkNames(names, signal) {
     elapsedMs: typeof body.elapsedMs === 'number' ? body.elapsedMs : null,
   };
 }
+
+export async function fetchRecentEntries({ type = 'all', limit = 6 } = {}, signal) {
+  const response = await fetch(
+    `/api/recent?type=${encodeURIComponent(type)}&limit=${encodeURIComponent(limit)}`,
+    { signal },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || 'Không thể tải danh sách mới cập nhật.');
+  }
+  const body = await response.json();
+  return {
+    results: body.results || [],
+    type: body.type || type,
+    elapsedMs: typeof body.elapsedMs === 'number' ? body.elapsedMs : null,
+  };
+}
