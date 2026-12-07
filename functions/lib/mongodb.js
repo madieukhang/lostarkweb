@@ -169,6 +169,7 @@ class MongoWireConnection {
     this.reader = socket.readable.getReader();
     this.buf = new Uint8Array(0);
     this.requestId = 0;
+    this._queue = Promise.resolve();
   }
 
   static async open({ host, port, useTls }) {
@@ -211,7 +212,13 @@ class MongoWireConnection {
     return out;
   }
 
-  async sendCommand(db, command) {
+  sendCommand(db, command) {
+    const next = this._queue.then(() => this._sendCommandRaw(db, command));
+    this._queue = next.catch(() => {});
+    return next;
+  }
+
+  async _sendCommandRaw(db, command) {
     this.requestId += 1;
     const body = BSON.serialize({ ...command, $db: db });
     const msgLength = 21 + body.length;
@@ -457,6 +464,12 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
     };
     if (options.projection) {
       cmd.projection = options.projection;
+    }
+    if (options.collation) {
+      cmd.collation = options.collation;
+    }
+    if (options.sort) {
+      cmd.sort = options.sort;
     }
     if (typeof limitValue === 'number') {
       cmd.limit = limitValue;

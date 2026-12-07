@@ -1,3 +1,19 @@
+export const MAX_CHECK_NAMES = 16;
+
+export function parseNameList(input) {
+  const seen = new Set();
+  const names = [];
+  for (const raw of String(input || '').split(/[\r\n,;\t\s]+/)) {
+    const trimmed = raw.trim();
+    const key = trimmed.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    names.push(trimmed);
+    if (names.length >= MAX_CHECK_NAMES) break;
+  }
+  return names;
+}
+
 export async function searchItems(q, signal) {
   const response = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal });
   if (!response.ok) {
@@ -5,5 +21,27 @@ export async function searchItems(q, signal) {
     throw new Error(body.error || 'Không thể tìm kiếm lúc này.');
   }
   const body = await response.json();
-  return body.results || [];
+  return {
+    results: body.results || [],
+    elapsedMs: typeof body.elapsedMs === 'number' ? body.elapsedMs : null,
+  };
+}
+
+export async function checkNames(names, signal) {
+  const response = await fetch('/api/check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ names }),
+    signal,
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || 'Không thể kiểm tra danh sách lúc này.');
+  }
+  const body = await response.json();
+  return {
+    results: body.results || [],
+    counts: body.counts || { black: 0, watch: 0, white: 0, trusted: 0, clean: 0 },
+    elapsedMs: typeof body.elapsedMs === 'number' ? body.elapsedMs : null,
+  };
 }

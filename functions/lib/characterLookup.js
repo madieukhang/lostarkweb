@@ -1,0 +1,539 @@
+import { escapeRegex } from './mongodb.js';
+
+export const CI_COLLATION = { locale: 'en', strength: 2 };
+
+export const PUBLIC_BLACKLIST_SCOPE = {
+  $or: [{ scope: { $exists: false } }, { scope: null }, { scope: 'global' }],
+};
+
+const STATUS_PRIORITY = {
+  black: 0,
+  watch: 1,
+  white: 2,
+  trusted: 2,
+  clean: 3,
+};
+
+const LIST_DEFINITIONS = [
+  { type: 'black', collection: 'blacklist', scoped: true },
+  { type: 'watch', collection: 'watchlist', scoped: false },
+  { type: 'white', collection: 'whitelist', scoped: false },
+  { type: 'trusted', collection: 'trustedusers', scoped: false },
+];
+
+const LIST_PROJECTION = {
+  name: 1,
+  reason: 1,
+  raid: 1,
+  logsUrl: 1,
+  imageUrl: 1,
+  imageSha256: 1,
+  allCharacters: 1,
+  notes: 1,
+  addedByTag: 1,
+  addedByName: 1,
+  addedByDisplayName: 1,
+  addedAt: 1,
+  scope: 1,
+};
+
+const SNAPSHOT_PROJECTION = {
+  name: 1,
+  classId: 1,
+  itemLevel: 1,
+  combatScore: 1,
+  rosterName: 1,
+  world: 1,
+  updatedAt: 1,
+};
+
+export function normalizeNameKey(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+export function normalizeCombatScore(value) {
+  if (value === null || value === undefined || value === 0 || value === false) return '';
+  const text = String(value).trim();
+  return text && text !== '?' ? text : '';
+}
+
+function toIsoString(value) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function getReporterName(entry) {
+  return String(entry?.addedByDisplayName || entry?.addedByName || entry?.addedByTag || '').trim();
+}
+
+export function normalizeNotes(entry) {
+  const rawNotes = Array.isArray(entry?.notes) ? entry.notes : [];
+  const normalized = rawNotes
+    .filter((note) => note && (note.reason || note.raid || note.at || note.byName))
+    .map((note) => ({
+      at: toIsoString(note.at),
+      reason: String(note.reason || '').trim(),
+      raid: String(note.raid || '').trim(),
+      byName: String(note.byName || '').trim(),
+    }));
+
+  if (normalized.length === 0 && (entry?.reason || entry?.raid)) {
+    normalized.push({
+      at: toIsoString(entry.addedAt),
+      reason: String(entry.reason || '').trim(),
+      raid: String(entry.raid || '').trim(),
+      byName: getReporterName(entry),
+    });
+  }
+
+  return normalized;
+}
+
+export function serializeListEntry(entry, listType) {
+  if (!entry) return null;
+  const notes = normalizeNotes(entry);
+  return {
+    id: String(entry._id),
+    listType,
+    name: String(entry.name || '').trim(),
+    reason: String(entry.reason || '').trim(),
+    raid: String(entry.raid || '').trim(),
+    logsUrl: String(entry.logsUrl || '').trim(),
+    hasEvidence: Boolean(entry.imageSha256 || entry.imageUrl),
+    addedBy: getReporterName(entry),
+    addedAt: toIsoString(entry.addedAt),
+    noteCount: Math.max(Array.isArray(entry.notes) ? entry.notes.length : 0, notes.length, 1),
+    notes,
+    allCharacters: Array.isArray(entry.allCharacters)
+      ? entry.allCharacters.map((n) => String(n || '').trim()).filter(Boolean)
+      : [],
+  };
+}
+
+function dedupeNames(names) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of names || []) {
+    const trimmed = String(raw || '').trim();
+    const key = normalizeNameKey(trimmed);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export async function loadSnapshotMap(db, names) {
+  const uniqueNames = dedupeNames(names);
+  const map = new Map();
+  if (uniqueNames.length === 0) return map;
+
+  const snapshots = await db
+    .collection('roster_snapshots')
+    .find({ name: { $in: uniqueNames } }, { projection: SNAPSHOT_PROJECTION, collation: CI_COLLATION })
+    .limit(Math.max(uniqueNames.length, 20))
+    .toArray();
+
+  for (const snap of snapshots) {
+    const key = normalizeNameKey(snap?.name);
+    if (key && !map.has(key)) {
+      map.set(key, snap);
+    }
+  }
+  return map;
+}
+
+export async function loadRosterSiblings(db, rosterNames, snapshotMap) {
+  const uniqueRosters = dedupeNames(rosterNames);
+  const rosterMap = new Map();
+  if (uniqueRosters.length === 0) return rosterMap;
+
+  const siblings = await db
+    .collection('roster_snapshots')
+    .find({ rosterName: { $in: uniqueRosters } }, { projection: SNAPSHOT_PROJECTION, collation: CI_COLLATION })
+    .limit(60)
+    .toArray();
+
+  for (const snap of siblings) {
+    const charName = String(snap?.name || '').trim();
+    const charKey = normalizeNameKey(charName);
+    const rosterKey = normalizeNameKey(snap?.rosterName);
+    if (charKey && !snapshotMap.has(charKey)) {
+      snapshotMap.set(charKey, snap);
+    }
+    if (rosterKey && charName) {
+      if (!rosterMap.has(rosterKey)) rosterMap.set(rosterKey, []);
+      rosterMap.get(rosterKey).push(charName);
+    }
+  }
+  return rosterMap;
+}
+
+export function resolveWorld(primaryName, allNames, snapshotMap) {
+  const ownWorld = String(snapshotMap.get(normalizeNameKey(primaryName))?.world || '').trim();
+  if (ownWorld) return ownWorld;
+  for (const name of allNames || []) {
+    const world = String(snapshotMap.get(normalizeNameKey(name))?.world || '').trim();
+    if (world) return world;
+  }
+  return '';
+}
+
+function collectAllCharacters(orderedEntries, displayName, fallbackRosterNames = []) {
+  const seen = new Set();
+  const out = [];
+  const pushName = (raw) => {
+    const trimmed = String(raw || '').trim();
+    const key = normalizeNameKey(trimmed);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(trimmed);
+  };
+
+  pushName(displayName);
+  for (const entry of orderedEntries) {
+    if (!entry) continue;
+    pushName(entry.name);
+    for (const alt of entry.allCharacters || []) {
+      pushName(alt);
+    }
+  }
+  for (const name of fallbackRosterNames || []) {
+    pushName(name);
+  }
+  return out;
+}
+
+export function buildCharacterCard({
+  displayName,
+  matchedFrom = '',
+  entries = {},
+  snapshotMap = new Map(),
+  fallbackRosterNames = [],
+}) {
+  const orderedEntries = [entries.black, entries.watch, entries.white, entries.trusted].filter(Boolean);
+  const primaryEntry = orderedEntries[0] || null;
+
+  let status = 'clean';
+  if (entries.black) status = 'black';
+  else if (entries.watch) status = 'watch';
+  else if (entries.white) status = 'white';
+  else if (entries.trusted) status = 'trusted';
+
+  const snap = snapshotMap.get(normalizeNameKey(displayName));
+  const canonicalName = String(primaryEntry ? displayName : snap?.name || displayName).trim();
+  const allCharacters = collectAllCharacters(orderedEntries, canonicalName, fallbackRosterNames);
+  const canonicalKey = normalizeNameKey(canonicalName);
+
+  const alts = allCharacters
+    .filter((charName) => normalizeNameKey(charName) !== canonicalKey)
+    .map((altName) => {
+      const altSnap = snapshotMap.get(normalizeNameKey(altName));
+      return {
+        name: altName,
+        classId: String(altSnap?.classId || ''),
+        itemLevel: Number(altSnap?.itemLevel) || 0,
+        combatScore: normalizeCombatScore(altSnap?.combatScore),
+      };
+    })
+    .sort((a, b) => b.itemLevel - a.itemLevel || a.name.localeCompare(b.name));
+
+  const viaName =
+    primaryEntry && normalizeNameKey(primaryEntry.name) !== canonicalKey ? primaryEntry.name : '';
+
+  const lists = orderedEntries.map((entry) => ({
+    listType: entry.listType,
+    name: entry.name,
+    reason: entry.reason,
+    raid: entry.raid,
+    logsUrl: entry.logsUrl,
+    hasEvidence: entry.hasEvidence,
+    addedBy: entry.addedBy,
+    addedAt: entry.addedAt,
+    noteCount: entry.noteCount,
+    notes: entry.notes,
+  }));
+
+  return {
+    id: primaryEntry?.id || `snap:${canonicalKey}`,
+    name: canonicalName,
+    status,
+    isTrusted: Boolean(entries.trusted),
+    classId: String(snap?.classId || ''),
+    itemLevel: Number(snap?.itemLevel) || 0,
+    combatScore: normalizeCombatScore(snap?.combatScore),
+    world: resolveWorld(canonicalName, allCharacters, snapshotMap),
+    reason: primaryEntry?.reason || '',
+    raid: primaryEntry?.raid || '',
+    logsUrl: primaryEntry?.logsUrl || '',
+    addedBy: primaryEntry?.addedBy || '',
+    addedAt: primaryEntry?.addedAt || null,
+    noteCount: primaryEntry?.noteCount || 0,
+    notes: primaryEntry?.notes || [],
+    matchedFrom: normalizeNameKey(matchedFrom) !== canonicalKey ? matchedFrom : '',
+    viaName,
+    lists,
+    alts,
+    allCharacters,
+  };
+}
+
+function buildListQuery(baseFilter, scoped) {
+  return scoped ? { $and: [PUBLIC_BLACKLIST_SCOPE, baseFilter] } : baseFilter;
+}
+
+export async function searchCharacters(db, query) {
+  const trimmed = String(query || '').trim();
+  const queryLower = trimmed.toLowerCase();
+  const regex = { $regex: `^${escapeRegex(trimmed)}`, $options: 'i' };
+  const baseFilter = { $or: [{ name: regex }, { allCharacters: regex }] };
+
+  const listDocsByType = await Promise.all(
+    LIST_DEFINITIONS.map(async ({ type, collection, scoped }) => {
+      const docs = await db
+        .collection(collection)
+        .find(buildListQuery(baseFilter, scoped), { projection: LIST_PROJECTION })
+        .limit(8)
+        .toArray();
+      return { type, docs };
+    }),
+  );
+
+  // Group hits across blacklist/watchlist/whitelist/trustedusers by shared roster names
+  const groups = [];
+  const nameToGroup = new Map();
+
+  for (const { type, docs } of listDocsByType) {
+    for (const rawDoc of docs) {
+      const entry = serializeListEntry(rawDoc, type);
+      if (!entry?.name) continue;
+      const entryNames = dedupeNames([entry.name, ...entry.allCharacters]);
+
+      let targetGroup = null;
+      for (const candidateName of entryNames) {
+        const existing = nameToGroup.get(normalizeNameKey(candidateName));
+        if (existing) {
+          targetGroup = existing;
+          break;
+        }
+      }
+
+      if (!targetGroup) {
+        targetGroup = { entries: {}, names: new Set(), matchedAlt: '' };
+        groups.push(targetGroup);
+      }
+
+      if (!targetGroup.entries[type]) {
+        targetGroup.entries[type] = entry;
+      }
+
+      for (const candidateName of entryNames) {
+        const key = normalizeNameKey(candidateName);
+        targetGroup.names.add(candidateName);
+        if (!nameToGroup.has(key)) {
+          nameToGroup.set(key, targetGroup);
+        }
+      }
+
+      if (!entry.name.toLowerCase().startsWith(queryLower) && !targetGroup.matchedAlt) {
+        const altHit = entry.allCharacters.find((alt) => alt.toLowerCase().startsWith(queryLower));
+        if (altHit) targetGroup.matchedAlt = altHit;
+      }
+    }
+  }
+
+  let cleanSnapshots = [];
+  if (groups.length < 10) {
+    const snapHits = await db
+      .collection('roster_snapshots')
+      .find({ name: regex }, { projection: SNAPSHOT_PROJECTION })
+      .limit(10)
+      .toArray();
+
+    cleanSnapshots = snapHits.filter((snap) => !nameToGroup.has(normalizeNameKey(snap?.name)));
+  }
+
+  const namesToLoad = [];
+  for (const group of groups) {
+    for (const n of group.names) namesToLoad.push(n);
+  }
+  for (const snap of cleanSnapshots) {
+    if (snap?.name) namesToLoad.push(snap.name);
+  }
+
+  const snapshotMap = await loadSnapshotMap(db, namesToLoad);
+  const rosterNames = [];
+  for (const snap of cleanSnapshots) {
+    if (snap?.rosterName) rosterNames.push(snap.rosterName);
+  }
+  for (const group of groups) {
+    const primary = group.entries.black || group.entries.watch || group.entries.white || group.entries.trusted;
+    if (primary && primary.allCharacters.length <= 1) {
+      const snap = snapshotMap.get(normalizeNameKey(primary.name));
+      if (snap?.rosterName) rosterNames.push(snap.rosterName);
+    }
+  }
+  const rosterMap = await loadRosterSiblings(db, rosterNames, snapshotMap);
+
+  const cards = [];
+  for (const group of groups) {
+    const primary = group.entries.black || group.entries.watch || group.entries.white || group.entries.trusted;
+    if (!primary) continue;
+    const snap = snapshotMap.get(normalizeNameKey(primary.name));
+    const fallbackRosterNames = snap?.rosterName
+      ? rosterMap.get(normalizeNameKey(snap.rosterName)) || []
+      : [];
+    cards.push(
+      buildCharacterCard({
+        displayName: primary.name,
+        matchedFrom: group.matchedAlt,
+        entries: group.entries,
+        snapshotMap,
+        fallbackRosterNames,
+      }),
+    );
+  }
+
+  for (const snap of cleanSnapshots) {
+    const charName = String(snap?.name || '').trim();
+    if (!charName) continue;
+    const key = normalizeNameKey(charName);
+    if (!snapshotMap.has(key)) snapshotMap.set(key, snap);
+    const fallbackRosterNames = snap?.rosterName
+      ? rosterMap.get(normalizeNameKey(snap.rosterName)) || []
+      : [];
+    cards.push(
+      buildCharacterCard({
+        displayName: charName,
+        entries: {},
+        snapshotMap,
+        fallbackRosterNames,
+      }),
+    );
+  }
+
+  cards.sort((a, b) => {
+    const aExact = normalizeNameKey(a.name) === queryLower || normalizeNameKey(a.matchedFrom) === queryLower ? 0 : 1;
+    const bExact = normalizeNameKey(b.name) === queryLower || normalizeNameKey(b.matchedFrom) === queryLower ? 0 : 1;
+    if (aExact !== bExact) return aExact - bExact;
+
+    const aDirectPrefix = a.name.toLowerCase().startsWith(queryLower) ? 0 : 1;
+    const bDirectPrefix = b.name.toLowerCase().startsWith(queryLower) ? 0 : 1;
+    if (aDirectPrefix !== bDirectPrefix) return aDirectPrefix - bDirectPrefix;
+
+    const priorityDiff = (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9);
+    if (priorityDiff !== 0) return priorityDiff;
+
+    if (b.itemLevel !== a.itemLevel) return b.itemLevel - a.itemLevel;
+    return a.name.localeCompare(b.name);
+  });
+
+  return cards.slice(0, 10);
+}
+
+function buildEntryIndexMap(docs, listType) {
+  const directMap = new Map();
+  const aliasMap = new Map();
+
+  for (const rawDoc of docs) {
+    const entry = serializeListEntry(rawDoc, listType);
+    if (!entry?.name) continue;
+    const mainKey = normalizeNameKey(entry.name);
+    if (mainKey && !directMap.has(mainKey)) {
+      directMap.set(mainKey, entry);
+    }
+    for (const alt of entry.allCharacters) {
+      const altKey = normalizeNameKey(alt);
+      if (altKey && !aliasMap.has(altKey)) {
+        aliasMap.set(altKey, entry);
+      }
+    }
+  }
+
+  return {
+    get(key) {
+      return directMap.get(key) || aliasMap.get(key) || null;
+    },
+  };
+}
+
+export async function checkCharacters(db, rawNames) {
+  const names = dedupeNames(rawNames).slice(0, 16);
+  const emptyCounts = { black: 0, watch: 0, white: 0, trusted: 0, clean: 0 };
+  if (names.length === 0) {
+    return { results: [], counts: emptyCounts };
+  }
+
+  const baseFilter = { $or: [{ name: { $in: names } }, { allCharacters: { $in: names } }] };
+
+  const listDocsByType = await Promise.all(
+    LIST_DEFINITIONS.map(async ({ type, collection, scoped }) => {
+      const docs = await db
+        .collection(collection)
+        .find(buildListQuery(baseFilter, scoped), {
+          projection: LIST_PROJECTION,
+          collation: CI_COLLATION,
+        })
+        .limit(64)
+        .toArray();
+      return { type, docs };
+    }),
+  );
+
+  const mapsByType = {};
+  const namesToLoad = [...names];
+  for (const { type, docs } of listDocsByType) {
+    mapsByType[type] = buildEntryIndexMap(docs, type);
+    for (const doc of docs) {
+      if (doc?.name) namesToLoad.push(doc.name);
+      if (Array.isArray(doc?.allCharacters)) {
+        for (const alt of doc.allCharacters) namesToLoad.push(alt);
+      }
+    }
+  }
+
+  const snapshotMap = await loadSnapshotMap(db, namesToLoad);
+  const rosterNames = [];
+  for (const queriedName of names) {
+    const snap = snapshotMap.get(normalizeNameKey(queriedName));
+    if (snap?.rosterName) rosterNames.push(snap.rosterName);
+  }
+  const rosterMap = await loadRosterSiblings(db, rosterNames, snapshotMap);
+
+  const results = names.map((queriedName) => {
+    const key = normalizeNameKey(queriedName);
+    const entries = {
+      black: mapsByType.black.get(key),
+      watch: mapsByType.watch.get(key),
+      white: mapsByType.white.get(key),
+      trusted: mapsByType.trusted.get(key),
+    };
+    const snap = snapshotMap.get(key);
+    const fallbackRosterNames = snap?.rosterName
+      ? rosterMap.get(normalizeNameKey(snap.rosterName)) || []
+      : [];
+    return buildCharacterCard({
+      displayName: queriedName,
+      entries,
+      snapshotMap,
+      fallbackRosterNames,
+    });
+  });
+
+  results.sort((a, b) => {
+    const priorityDiff = (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9);
+    if (priorityDiff !== 0) return priorityDiff;
+    if (b.itemLevel !== a.itemLevel) return b.itemLevel - a.itemLevel;
+    return a.name.localeCompare(b.name);
+  });
+
+  const counts = { ...emptyCounts };
+  for (const item of results) {
+    if (item.status in counts) {
+      counts[item.status] += 1;
+    }
+  }
+
+  return { results, counts };
+}
