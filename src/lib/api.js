@@ -62,3 +62,32 @@ export async function fetchRecentEntries({ type = 'all', limit = 6 } = {}, signa
     elapsedMs: typeof body.elapsedMs === 'number' ? body.elapsedMs : null,
   };
 }
+
+export async function submitListAddRequest({
+  type,
+  name,
+  raid,
+  reason,
+  logsUrl = '',
+  submittedBy = '',
+  imageFile = null,
+}) {
+  const form = new FormData();
+  form.append('type', type);
+  form.append('name', name);
+  form.append('raid', raid);
+  form.append('reason', reason);
+  if (logsUrl) form.append('logsUrl', logsUrl);
+  if (submittedBy) form.append('submittedBy', submittedBy);
+  if (imageFile) form.append('image', imageFile);
+
+  const response = await fetch('/api/list-add', {
+    method: 'POST',
+    body: form,
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body.error || 'Không thể gửi yêu cầu duyệt lúc này.');
+  }
+  return body;
+}
