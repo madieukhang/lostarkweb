@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="la-mark-border" x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c4b5fd"/>
+      <stop offset="50%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+    <radialGradient id="la-mark-glow" cx="0.22" cy="0.2" r="0.85">
+      <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="la-mark-sparkle" x1="44" y1="42" x2="55" y2="53" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ddd6fe"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="15" fill="#131318"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="15" fill="url(#la-mark-glow)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="15" stroke="url(#la-mark-border)" stroke-width="3"/>
+  <path d="M10 19 H16 V38.5 H22.5 V44 H10 Z" fill="#ffffff"/>
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M32 19 H38 L45.5 44 H39.3 L37.7 38.3 H32.3 L30.7 44 H24.5 Z M35 24.8 L32.9 33.3 H37.1 Z" fill="#ffffff"/>
+  <path d="M50 40.2 C50.9 44.3 52.2 45.6 56.3 46.5 C52.2 47.4 50.9 48.7 50 52.8 C49.1 48.7 47.8 47.4 43.7 46.5 C47.8 45.6 49.1 44.3 50 40.2 Z" fill="url(#la-mark-sparkle)"/>
+</svg>

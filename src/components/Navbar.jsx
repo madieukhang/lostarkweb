@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import AddToListModal from './AddToListModal';
+import BrandLogo from './BrandLogo';
 
 export default function Navbar() {
   const [addOpen, setAddOpen] = useState(false);
@@ -13,8 +14,12 @@ export default function Navbar() {
     <>
       <nav className="fixed inset-x-0 top-0 z-20 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <NavLink to="/" className="font-semibold tracking-tight text-white">
-            LostArk<span className="text-violet-400">.</span>
+          <NavLink
+            to="/"
+            aria-label="LA General Home"
+            className="inline-flex items-center rounded-lg transition hover:opacity-90"
+          >
+            <BrandLogo />
           </NavLink>
           <div className="flex items-center gap-2">
             <NavLink to="/" className={linkClass}>
