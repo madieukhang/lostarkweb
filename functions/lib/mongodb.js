@@ -500,8 +500,8 @@ function createCollectionAdapter(connRef, dbName, collectionName, config, initia
   };
 }
 
-export async function withCollection(env, waitUntil, callback) {
-  if (!env.MONGODB_URI || !env.MONGODB_DB || !env.MONGODB_COLLECTION) {
+export async function withDatabase(env, waitUntil, callback) {
+  if (!env.MONGODB_URI || !env.MONGODB_DB) {
     throw new Error('Required MongoDB environment variables are missing.');
   }
 
@@ -510,14 +510,16 @@ export async function withCollection(env, waitUntil, callback) {
   const connRef = { current: session.conn };
 
   try {
-    const collection = createCollectionAdapter(
-      connRef,
-      env.MONGODB_DB,
-      env.MONGODB_COLLECTION,
-      config,
-      session.hello,
-    );
-    return await callback(collection);
+    const db = {
+      name: env.MONGODB_DB,
+      collection(collectionName) {
+        return createCollectionAdapter(connRef, env.MONGODB_DB, collectionName, config, session.hello);
+      },
+      command(cmd, targetDb = env.MONGODB_DB) {
+        return connRef.current.sendCommand(targetDb, cmd);
+      },
+    };
+    return await callback(db);
   } finally {
     const closing = connRef.current.close().catch(() => {});
     if (typeof waitUntil === 'function') {
@@ -526,4 +528,11 @@ export async function withCollection(env, waitUntil, callback) {
       await closing;
     }
   }
+}
+
+export async function withCollection(env, waitUntil, callback) {
+  if (!env.MONGODB_COLLECTION) {
+    throw new Error('Required MongoDB environment variables are missing.');
+  }
+  return withDatabase(env, waitUntil, (db) => callback(db.collection(env.MONGODB_COLLECTION)));
 }
