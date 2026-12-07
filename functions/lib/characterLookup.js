@@ -28,6 +28,7 @@ const LIST_PROJECTION = {
   logsUrl: 1,
   imageUrl: 1,
   imageSha256: 1,
+  imageMessageId: 1,
   allCharacters: 1,
   notes: 1,
   addedAt: 1,
@@ -91,7 +92,9 @@ export function serializeListEntry(entry, listType) {
     reason: String(entry.reason || '').trim(),
     raid: String(entry.raid || '').trim(),
     logsUrl: String(entry.logsUrl || '').trim(),
-    hasEvidence: Boolean(entry.imageSha256 || entry.imageUrl),
+    imageUrl: String(entry.imageUrl || '').trim(),
+    imageSha256: String(entry.imageSha256 || '').trim().toLowerCase(),
+    imageMessageId: String(entry.imageMessageId || '').trim(),
     addedAt: toIsoString(entry.addedAt),
     noteCount: Math.max(Array.isArray(entry.notes) ? entry.notes.length : 0, notes.length, 1),
     notes,
@@ -195,12 +198,85 @@ function collectAllCharacters(orderedEntries, displayName, fallbackRosterNames =
   return out;
 }
 
+export async function loadEvidenceMap(db, entries) {
+  const bySha = new Map();
+  const byMsgId = new Map();
+  const shaSet = new Set();
+  const msgIdSet = new Set();
+
+  for (const entry of entries || []) {
+    if (!entry) continue;
+    if (entry.imageSha256) shaSet.add(entry.imageSha256);
+    if (entry.imageMessageId) msgIdSet.add(entry.imageMessageId);
+  }
+
+  const shaList = Array.from(shaSet);
+  const msgIdList = Array.from(msgIdSet);
+  if (shaList.length === 0 && msgIdList.length === 0) {
+    return { bySha, byMsgId };
+  }
+
+  const orBranches = [];
+  if (shaList.length > 0) orBranches.push({ _id: { $in: shaList } });
+  if (msgIdList.length > 0) orBranches.push({ archiveMessageIds: { $in: msgIdList } });
+
+  const docs = await db
+    .collection('evidence_images')
+    .find(
+      { $or: orBranches, pending: { $ne: true } },
+      { projection: { _id: 1, archiveMessageIds: 1 } },
+    )
+    .limit(Math.max(shaList.length + msgIdList.length, 20))
+    .toArray();
+
+  for (const doc of docs) {
+    const sha = String(doc?._id || '').trim().toLowerCase();
+    if (!sha) continue;
+    bySha.set(sha, sha);
+    if (Array.isArray(doc.archiveMessageIds)) {
+      for (const msgId of doc.archiveMessageIds) {
+        const cleanMsgId = String(msgId || '').trim();
+        if (cleanMsgId && !byMsgId.has(cleanMsgId)) {
+          byMsgId.set(cleanMsgId, sha);
+        }
+      }
+    }
+  }
+
+  return { bySha, byMsgId };
+}
+
+const DISCORD_CDN_RE = /cdn\.discordapp\.com|media\.discordapp\.net/i;
+
+export function resolveEvidenceUrl(entry, evidenceMap) {
+  if (!entry) return '';
+  const evidenceId =
+    (entry.imageSha256 && evidenceMap?.bySha?.get(entry.imageSha256)) ||
+    (entry.imageMessageId && evidenceMap?.byMsgId?.get(entry.imageMessageId)) ||
+    '';
+
+  if (evidenceId) {
+    return `/api/evidence?id=${encodeURIComponent(evidenceId)}`;
+  }
+
+  if (
+    entry.imageUrl &&
+    entry.imageUrl.startsWith('https://') &&
+    !DISCORD_CDN_RE.test(entry.imageUrl)
+  ) {
+    return entry.imageUrl;
+  }
+
+  return '';
+}
+
 export function buildCharacterCard({
   displayName,
   matchedFrom = '',
   entries = {},
   snapshotMap = new Map(),
   fallbackRosterNames = [],
+  evidenceMap = { bySha: new Map(), byMsgId: new Map() },
 }) {
   const orderedEntries = [entries.black, entries.watch, entries.white, entries.trusted].filter(Boolean);
   const primaryEntry = orderedEntries[0] || null;
@@ -232,17 +308,21 @@ export function buildCharacterCard({
   const viaName =
     primaryEntry && normalizeNameKey(primaryEntry.name) !== canonicalKey ? primaryEntry.name : '';
 
-  const lists = orderedEntries.map((entry) => ({
-    listType: entry.listType,
-    name: entry.name,
-    reason: entry.reason,
-    raid: entry.raid,
-    logsUrl: entry.logsUrl,
-    hasEvidence: entry.hasEvidence,
-    addedAt: entry.addedAt,
-    noteCount: entry.noteCount,
-    notes: entry.notes,
-  }));
+  const lists = orderedEntries.map((entry) => {
+    const evidenceUrl = resolveEvidenceUrl(entry, evidenceMap);
+    return {
+      listType: entry.listType,
+      name: entry.name,
+      reason: entry.reason,
+      raid: entry.raid,
+      logsUrl: entry.logsUrl,
+      hasEvidence: Boolean(evidenceUrl),
+      evidenceUrl,
+      addedAt: entry.addedAt,
+      noteCount: entry.noteCount,
+      notes: entry.notes,
+    };
+  });
 
   return {
     id: primaryEntry?.id || `snap:${canonicalKey}`,
@@ -256,6 +336,7 @@ export function buildCharacterCard({
     reason: primaryEntry?.reason || '',
     raid: primaryEntry?.raid || '',
     logsUrl: primaryEntry?.logsUrl || '',
+    hasEvidence: lists.some((entry) => entry.hasEvidence),
     addedAt: primaryEntry?.addedAt || null,
     noteCount: primaryEntry?.noteCount || 0,
     notes: primaryEntry?.notes || [],
@@ -350,7 +431,11 @@ export async function searchCharacters(db, query) {
     if (snap?.name) namesToLoad.push(snap.name);
   }
 
-  const snapshotMap = await loadSnapshotMap(db, namesToLoad);
+  const listEntries = groups.flatMap((group) => Object.values(group.entries));
+  const [snapshotMap, evidenceMap] = await Promise.all([
+    loadSnapshotMap(db, namesToLoad),
+    loadEvidenceMap(db, listEntries),
+  ]);
   const rosterNames = [];
   for (const snap of cleanSnapshots) {
     if (snap?.rosterName) rosterNames.push(snap.rosterName);
@@ -379,6 +464,7 @@ export async function searchCharacters(db, query) {
         entries: group.entries,
         snapshotMap,
         fallbackRosterNames,
+        evidenceMap,
       }),
     );
   }
@@ -423,10 +509,12 @@ export async function searchCharacters(db, query) {
 function buildEntryIndexMap(docs, listType) {
   const directMap = new Map();
   const aliasMap = new Map();
+  const entries = [];
 
   for (const rawDoc of docs) {
     const entry = serializeListEntry(rawDoc, listType);
     if (!entry?.name) continue;
+    entries.push(entry);
     const mainKey = normalizeNameKey(entry.name);
     if (mainKey && !directMap.has(mainKey)) {
       directMap.set(mainKey, entry);
@@ -440,6 +528,7 @@ function buildEntryIndexMap(docs, listType) {
   }
 
   return {
+    entries,
     get(key) {
       return directMap.get(key) || aliasMap.get(key) || null;
     },
@@ -471,8 +560,10 @@ export async function checkCharacters(db, rawNames) {
 
   const mapsByType = {};
   const namesToLoad = [...names];
+  const allMatchedEntries = [];
   for (const { type, docs } of listDocsByType) {
     mapsByType[type] = buildEntryIndexMap(docs, type);
+    allMatchedEntries.push(...mapsByType[type].entries);
     for (const doc of docs) {
       if (doc?.name) namesToLoad.push(doc.name);
       if (Array.isArray(doc?.allCharacters)) {
@@ -481,7 +572,10 @@ export async function checkCharacters(db, rawNames) {
     }
   }
 
-  const snapshotMap = await loadSnapshotMap(db, namesToLoad);
+  const [snapshotMap, evidenceMap] = await Promise.all([
+    loadSnapshotMap(db, namesToLoad),
+    loadEvidenceMap(db, allMatchedEntries),
+  ]);
   const rosterNames = [];
   for (const queriedName of names) {
     const snap = snapshotMap.get(normalizeNameKey(queriedName));
@@ -506,6 +600,7 @@ export async function checkCharacters(db, rawNames) {
       entries,
       snapshotMap,
       fallbackRosterNames,
+      evidenceMap,
     });
   });
 

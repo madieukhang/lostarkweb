@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileText, Globe, ShieldCheck } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileText, Globe, Image as ImageIcon, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import {
   STATUS_META,
@@ -10,6 +10,7 @@ import {
   isSupportClass,
 } from '../lib/classes';
 import ClassIcon from './ClassIcon';
+import EvidenceModal from './EvidenceModal';
 
 const ALT_PREVIEW_LIMIT = 3;
 
@@ -17,6 +18,7 @@ export default function CharacterCard({ item, elapsedMs = null }) {
   const [copied, setCopied] = useState(false);
   const [altsExpanded, setAltsExpanded] = useState(false);
   const [openNotesKey, setOpenNotesKey] = useState(null);
+  const [activeEvidence, setActiveEvidence] = useState(null);
 
   const meta = STATUS_META[item.status] || STATUS_META.clean;
   const ilvlText = formatItemLevel(item.itemLevel);
@@ -175,6 +177,25 @@ export default function CharacterCard({ item, elapsedMs = null }) {
                     </a>
                   )}
 
+                  {entry.evidenceUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveEvidence({
+                          url: entry.evidenceUrl,
+                          name: item.name,
+                          status: entry.listType,
+                          raid: entry.raid,
+                          reason: entry.reason,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-xs text-violet-300 transition hover:bg-violet-500/20"
+                    >
+                      <ImageIcon className="h-3 w-3" />
+                      <span>Xem ảnh</span>
+                    </button>
+                  )}
+
                   {entry.noteCount > 1 && (
                     <button
                       type="button"
@@ -329,6 +350,7 @@ export default function CharacterCard({ item, elapsedMs = null }) {
           )}
         </div>
       )}
+      <EvidenceModal evidence={activeEvidence} onClose={() => setActiveEvidence(null)} />
     </article>
   );
 }
