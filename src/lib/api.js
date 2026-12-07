@@ -1,4 +1,4 @@
-export const MAX_CHECK_NAMES = 16;
+export const MAX_CHECK_NAMES = 8;
 
 export function parseNameList(input) {
   const seen = new Set();

@@ -536,7 +536,7 @@ function buildEntryIndexMap(docs, listType) {
 }
 
 export async function checkCharacters(db, rawNames) {
-  const names = dedupeNames(rawNames).slice(0, 16);
+  const names = dedupeNames(rawNames).slice(0, 8);
   const emptyCounts = { black: 0, watch: 0, white: 0, trusted: 0, clean: 0 };
   if (names.length === 0) {
     return { results: [], counts: emptyCounts };

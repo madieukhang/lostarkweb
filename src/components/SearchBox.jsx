@@ -12,6 +12,7 @@ export default function SearchBox({
   batchLoading = false,
   batchError = '',
   recentItems = [],
+  onClearRecent,
 }) {
   const [query, setQuery] = useState('');
   const debounced = useDebounce(query);
@@ -212,8 +213,23 @@ export default function SearchBox({
               className="absolute left-0 right-0 top-[6.6rem] z-20 max-h-[28rem] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/50 sm:top-[7.1rem]"
             >
               {!query.trim() && (
-                <div className="border-b border-zinc-800/80 px-4 py-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
-                  Tìm gần đây
+                <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
+                  <span>Tìm gần đây</span>
+                  {onClearRecent && (
+                    <button
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        onClearRecent();
+                        setOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-normal normal-case tracking-normal text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200"
+                      title="Xóa lịch sử tìm gần đây"
+                    >
+                      <X className="h-3 w-3" />
+                      <span>Xóa</span>
+                    </button>
+                  )}
                 </div>
               )}
               {status === 'error' && (
@@ -248,7 +264,7 @@ export default function SearchBox({
             value={batchInput}
             onChange={(event) => setBatchInput(event.target.value)}
             onKeyDown={onBatchKeyDown}
-            placeholder="Dán danh sách tối đa 16 tên nhân vật (cách nhau bằng dấu cách, dấu phẩy hoặc xuống dòng)..."
+            placeholder="Dán danh sách tối đa 8 tên nhân vật (cách nhau bằng dấu cách, dấu phẩy hoặc xuống dòng)..."
             className="w-full resize-y bg-transparent text-sm text-white outline-none placeholder:text-zinc-500"
           />
           {batchError && (

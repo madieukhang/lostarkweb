@@ -39,6 +39,15 @@ export default function Home() {
     });
   };
 
+  const clearRecent = () => {
+    setRecent([]);
+    try {
+      localStorage.removeItem(RECENT_KEY);
+    } catch {
+      /* storage may be unavailable */
+    }
+  };
+
   const runBatchCheck = (names) => {
     if (!names.length) return;
     batchController.current?.abort();
@@ -96,6 +105,7 @@ export default function Home() {
           batchLoading={batchLoading}
           batchError={batchError}
           recentItems={recent}
+          onClearRecent={clearRecent}
         />
 
         {mode === 'single' && selected && (

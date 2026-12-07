@@ -1,7 +1,7 @@
 import { checkCharacters } from '../lib/characterLookup.js';
 import { serializeMongoError, withDatabase } from '../lib/mongodb.js';
 
-const MAX_CHECK_NAMES = 16;
+const MAX_CHECK_NAMES = 8;
 
 function parseNamesInput(raw) {
   if (Array.isArray(raw)) {
