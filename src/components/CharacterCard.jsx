@@ -202,7 +202,7 @@ export default function CharacterCard({ item, elapsedMs = null }) {
                           )}
                         </div>
                         <span className="text-[11px] text-zinc-500">
-                          {[note.byName, formatShortDate(note.at)].filter(Boolean).join(' · ')}
+                          {formatShortDate(note.at)}
                         </span>
                       </div>
                     ))}
@@ -315,14 +315,11 @@ export default function CharacterCard({ item, elapsedMs = null }) {
       )}
 
       {/* Footer metadata */}
-      {(item.addedBy || item.addedAt || elapsedMs != null) && (
+      {(item.addedAt || elapsedMs != null) && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5 text-xs text-zinc-500">
           <div>
-            {item.addedBy || item.addedAt ? (
-              <span>
-                Ghi nhận{item.addedBy ? ` bởi ${item.addedBy}` : ''}
-                {item.addedAt ? ` · ${formatShortDate(item.addedAt)}` : ''}
-              </span>
+            {item.addedAt ? (
+              <span>Added {formatShortDate(item.addedAt)}</span>
             ) : (
               <span>Dữ liệu từ Roster Snapshot</span>
             )}

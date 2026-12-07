@@ -1,7 +1,7 @@
 import { escapeRegex, serializeMongoError, withCollection } from '../lib/mongodb.js';
 
 const SEARCH_FIELDS = ['name', 'allCharacters'];
-const DISPLAY_FIELDS = ['name', 'reason', 'imageUrl', 'allCharacters', 'addedByTag', 'addedAt'];
+const DISPLAY_FIELDS = ['name', 'reason', 'imageUrl', 'allCharacters', 'addedAt'];
 
 export async function onRequestGet({ request, env, waitUntil }) {
   const query = (new URL(request.url).searchParams.get('q') || '').trim();

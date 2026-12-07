@@ -30,9 +30,6 @@ const LIST_PROJECTION = {
   imageSha256: 1,
   allCharacters: 1,
   notes: 1,
-  addedByTag: 1,
-  addedByName: 1,
-  addedByDisplayName: 1,
   addedAt: 1,
   scope: 1,
 };
@@ -63,19 +60,14 @@ function toIsoString(value) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function getReporterName(entry) {
-  return String(entry?.addedByDisplayName || entry?.addedByName || entry?.addedByTag || '').trim();
-}
-
 export function normalizeNotes(entry) {
   const rawNotes = Array.isArray(entry?.notes) ? entry.notes : [];
   const normalized = rawNotes
-    .filter((note) => note && (note.reason || note.raid || note.at || note.byName))
+    .filter((note) => note && (note.reason || note.raid || note.at))
     .map((note) => ({
       at: toIsoString(note.at),
       reason: String(note.reason || '').trim(),
       raid: String(note.raid || '').trim(),
-      byName: String(note.byName || '').trim(),
     }));
 
   if (normalized.length === 0 && (entry?.reason || entry?.raid)) {
@@ -83,7 +75,6 @@ export function normalizeNotes(entry) {
       at: toIsoString(entry.addedAt),
       reason: String(entry.reason || '').trim(),
       raid: String(entry.raid || '').trim(),
-      byName: getReporterName(entry),
     });
   }
 
@@ -101,7 +92,6 @@ export function serializeListEntry(entry, listType) {
     raid: String(entry.raid || '').trim(),
     logsUrl: String(entry.logsUrl || '').trim(),
     hasEvidence: Boolean(entry.imageSha256 || entry.imageUrl),
-    addedBy: getReporterName(entry),
     addedAt: toIsoString(entry.addedAt),
     noteCount: Math.max(Array.isArray(entry.notes) ? entry.notes.length : 0, notes.length, 1),
     notes,
@@ -249,7 +239,6 @@ export function buildCharacterCard({
     raid: entry.raid,
     logsUrl: entry.logsUrl,
     hasEvidence: entry.hasEvidence,
-    addedBy: entry.addedBy,
     addedAt: entry.addedAt,
     noteCount: entry.noteCount,
     notes: entry.notes,
@@ -267,7 +256,6 @@ export function buildCharacterCard({
     reason: primaryEntry?.reason || '',
     raid: primaryEntry?.raid || '',
     logsUrl: primaryEntry?.logsUrl || '',
-    addedBy: primaryEntry?.addedBy || '',
     addedAt: primaryEntry?.addedAt || null,
     noteCount: primaryEntry?.noteCount || 0,
     notes: primaryEntry?.notes || [],
