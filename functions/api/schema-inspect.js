@@ -51,7 +51,10 @@ function sanitizeValue(value, depth = 0) {
 }
 
 async function inspectDatabaseCollections(db, targetDbName) {
-  const listResp = await db.command({ listCollections: 1, nameOnly: true }, targetDbName);
+  const listResp = await db.command(
+    { listCollections: 1, nameOnly: true, $readPreference: { mode: 'primaryPreferred' } },
+    targetDbName,
+  );
   if (listResp.ok !== 1) {
     return {
       targetDbName,

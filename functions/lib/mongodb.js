@@ -448,9 +448,7 @@ async function openAuthenticatedConnection(config) {
   throw lastError || new Error('MongoDB server selection failed.');
 }
 
-function createCollectionAdapter(connRef, dbName, collectionName, config, initialHello) {
-  let activeHello = initialHello;
-
+function createCollectionAdapter(runCommand, dbName, collectionName) {
   async function executeFind(filter, options, limitValue) {
     const cmd = {
       find: collectionName,
@@ -464,18 +462,7 @@ function createCollectionAdapter(connRef, dbName, collectionName, config, initia
       cmd.limit = limitValue;
     }
 
-    let response = await connRef.current.sendCommand(dbName, cmd);
-    if (response.ok !== 1 && NOT_PRIMARY_CODES.has(response.code) && activeHello?.primary) {
-      const primaryTarget = parseHostPort(activeHello.primary);
-      if (primaryTarget) {
-        await connRef.current.close();
-        const primarySession = await connectAndAuthHost(primaryTarget, config);
-        connRef.current = primarySession.conn;
-        activeHello = primarySession.hello;
-        response = await connRef.current.sendCommand(dbName, cmd);
-      }
-    }
-
+    const response = await runCommand(cmd, dbName);
     if (response.ok !== 1) {
       throw new Error(`MongoDB query failed (${response.codeName || response.code || 'Error'}): ${response.errmsg || 'Unknown error'}`);
     }
@@ -508,15 +495,35 @@ export async function withDatabase(env, waitUntil, callback) {
   const config = await parseMongoUri(env.MONGODB_URI);
   const session = await openAuthenticatedConnection(config);
   const connRef = { current: session.conn };
+  let activeHello = session.hello;
+
+  async function runCommand(cmd, targetDb = env.MONGODB_DB) {
+    let response = await connRef.current.sendCommand(targetDb, cmd);
+    if (
+      response.ok !== 1 &&
+      (NOT_PRIMARY_CODES.has(response.code) || String(response.errmsg || '').toLowerCase().includes('not primary')) &&
+      activeHello?.primary
+    ) {
+      const primaryTarget = parseHostPort(activeHello.primary);
+      if (primaryTarget) {
+        await connRef.current.close();
+        const primarySession = await connectAndAuthHost(primaryTarget, config);
+        connRef.current = primarySession.conn;
+        activeHello = primarySession.hello;
+        response = await connRef.current.sendCommand(targetDb, cmd);
+      }
+    }
+    return response;
+  }
 
   try {
     const db = {
       name: env.MONGODB_DB,
       collection(collectionName) {
-        return createCollectionAdapter(connRef, env.MONGODB_DB, collectionName, config, session.hello);
+        return createCollectionAdapter(runCommand, env.MONGODB_DB, collectionName);
       },
       command(cmd, targetDb = env.MONGODB_DB) {
-        return connRef.current.sendCommand(targetDb, cmd);
+        return runCommand(cmd, targetDb);
       },
     };
     return await callback(db);
