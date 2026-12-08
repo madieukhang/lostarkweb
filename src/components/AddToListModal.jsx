@@ -1,6 +1,16 @@
-import { AlertCircle, CheckCircle2, ImagePlus, LoaderCircle, Send, ShieldAlert, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { submitListAddRequest } from '../lib/api';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ImagePlus,
+  LoaderCircle,
+  Send,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SELECTABLE_RAIDS } from '../lib/raids';
 
 const LIST_OPTIONS = [
@@ -50,10 +60,19 @@ export default function AddToListModal({ open, onClose }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [raidMenuOpen, setRaidMenuOpen] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef(null);
+  const raidDropdownRef = useRef(null);
+  const dragDepthRef = useRef(0);
+  const submitTimerRef = useRef(null);
 
   const resetForm = () => {
+    if (submitTimerRef.current) {
+      window.clearTimeout(submitTimerRef.current);
+      submitTimerRef.current = null;
+    }
     setType('black');
     setName('');
     setRaidChoice(SELECTABLE_RAIDS[0]);
@@ -65,8 +84,19 @@ export default function AddToListModal({ open, onClose }) {
     setImagePreviewUrl('');
     setError('');
     setSuccessMsg('');
+    setRaidMenuOpen(false);
+    setIsDragging(false);
+    dragDepthRef.current = 0;
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
+
+  useEffect(() => {
+    return () => {
+      if (submitTimerRef.current) {
+        window.clearTimeout(submitTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!imagePreviewUrl) return undefined;
@@ -74,15 +104,27 @@ export default function AddToListModal({ open, onClose }) {
   }, [imagePreviewUrl]);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open) {
+      setRaidMenuOpen(false);
+      setIsDragging(false);
+      dragDepthRef.current = 0;
+      return undefined;
+    }
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && !submitting) {
-        event.preventDefault();
-        onClose();
+      if (event.key === 'Escape') {
+        if (raidMenuOpen) {
+          event.preventDefault();
+          setRaidMenuOpen(false);
+          return;
+        }
+        if (!submitting) {
+          event.preventDefault();
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -91,7 +133,19 @@ export default function AddToListModal({ open, onClose }) {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, submitting, onClose]);
+  }, [open, submitting, raidMenuOpen, onClose]);
+
+  useEffect(() => {
+    if (!raidMenuOpen) return undefined;
+
+    const handleOutsideMouseDown = (event) => {
+      if (raidDropdownRef.current && !raidDropdownRef.current.contains(event.target)) {
+        setRaidMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideMouseDown);
+    return () => document.removeEventListener('mousedown', handleOutsideMouseDown);
+  }, [raidMenuOpen]);
 
   useEffect(() => {
     if (type !== 'watch' && raidChoice === CUSTOM_RAID_VALUE) {
@@ -100,24 +154,92 @@ export default function AddToListModal({ open, onClose }) {
     }
   }, [type, raidChoice]);
 
+  const processImageFile = useCallback((file) => {
+    if (!file) return false;
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      setError('Chỉ hỗ trợ ảnh PNG, JPG, WEBP hoặc GIF.');
+      return false;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError('Ảnh bằng chứng tối đa 4 MB.');
+      return false;
+    }
+    setError('');
+    setImageFile(file);
+    setImagePreviewUrl(URL.createObjectURL(file));
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (!open || successMsg || submitting) return undefined;
+
+    const handlePaste = (event) => {
+      const clipboardData = event.clipboardData;
+      if (!clipboardData) return;
+
+      let pastedImage = null;
+      const items = clipboardData.items ? Array.from(clipboardData.items) : [];
+      const imageItem = items.find(
+        (item) => item.kind === 'file' && item.type.startsWith('image/')
+      );
+      if (imageItem) {
+        pastedImage = imageItem.getAsFile();
+      } else if (clipboardData.files?.length) {
+        pastedImage = Array.from(clipboardData.files).find((f) =>
+          f.type.startsWith('image/')
+        );
+      }
+
+      if (!pastedImage) return;
+      event.preventDefault();
+      processImageFile(pastedImage);
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [open, successMsg, submitting, processImageFile]);
+
   if (!open) return null;
 
   const handleFileChange = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      setError('Chỉ hỗ trợ ảnh PNG, JPG, WEBP hoặc GIF.');
+    if (!processImageFile(file)) {
       event.target.value = '';
-      return;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setError('Ảnh bằng chứng tối đa 4 MB.');
-      event.target.value = '';
-      return;
+  };
+
+  const handleDragEnter = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragging(false);
     }
-    setError('');
-    setImageFile(file);
-    setImagePreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      processImageFile(file);
+    }
   };
 
   const clearImage = () => {
@@ -126,7 +248,7 @@ export default function AddToListModal({ open, onClose }) {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault();
     setError('');
 
@@ -145,25 +267,31 @@ export default function AddToListModal({ open, onClose }) {
       setError('Vui lòng nhập lý do.');
       return;
     }
+    const trimmedLogsUrl = logsUrl.trim();
+    if (trimmedLogsUrl && !/^https?:\/\//i.test(trimmedLogsUrl)) {
+      setError('Link Logs phải bắt đầu bằng http:// hoặc https://.');
+      return;
+    }
 
     setSubmitting(true);
-    try {
-      const result = await submitListAddRequest({
-        type,
-        name: name.trim(),
-        raid: resolvedRaid,
-        reason: reason.trim(),
-        logsUrl: type === 'watch' ? logsUrl.trim() : '',
-        submittedBy: submittedBy.trim(),
-        imageFile,
-      });
-      setSuccessMsg(result.message || 'Đã gửi yêu cầu tới Admin Discord để duyệt.');
-    } catch (err) {
-      setError(err.message || 'Không thể gửi yêu cầu duyệt lúc này.');
-    } finally {
-      setSubmitting(false);
+    if (submitTimerRef.current) {
+      window.clearTimeout(submitTimerRef.current);
     }
+    submitTimerRef.current = window.setTimeout(() => {
+      submitTimerRef.current = null;
+      setSubmitting(false);
+      setSuccessMsg('Đã gửi yêu cầu tới Admin Discord để duyệt (Mock UI — chưa gửi dữ liệu lên server).');
+    }, 350);
   };
+
+  const raidOptions = [
+    ...SELECTABLE_RAIDS.map((raidOption) => ({ value: raidOption, label: raidOption })),
+    ...(type === 'watch'
+      ? [{ value: CUSTOM_RAID_VALUE, label: 'Khác (tự nhập)...' }]
+      : []),
+  ];
+  const selectedRaidLabel =
+    raidChoice === CUSTOM_RAID_VALUE ? 'Khác (tự nhập)...' : raidChoice;
 
   return (
     <div
@@ -283,25 +411,60 @@ export default function AddToListModal({ open, onClose }) {
                   />
                 </div>
 
-                <div>
+                <div ref={raidDropdownRef} className="relative">
                   <label htmlFor="add-raid" className="mb-1.5 block text-xs font-medium text-zinc-300">
                     Raid <span className="text-red-400">*</span>
                   </label>
-                  <select
+                  <button
                     id="add-raid"
-                    value={raidChoice}
-                    onChange={(event) => setRaidChoice(event.target.value)}
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-violet-500"
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={raidMenuOpen}
+                    onClick={() => setRaidMenuOpen((prev) => !prev)}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-left text-sm text-white outline-none transition hover:border-zinc-700 hover:bg-zinc-900 focus:border-violet-500"
                   >
-                    {SELECTABLE_RAIDS.map((raidOption) => (
-                      <option key={raidOption} value={raidOption}>
-                        {raidOption}
-                      </option>
-                    ))}
-                    {type === 'watch' && (
-                      <option value={CUSTOM_RAID_VALUE}>Khác (tự nhập)...</option>
-                    )}
-                  </select>
+                    <span className="truncate">{selectedRaidLabel}</span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform ${
+                        raidMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {raidMenuOpen && (
+                    <ul
+                      role="listbox"
+                      aria-labelledby="add-raid"
+                      className="absolute left-0 right-0 top-full z-30 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-zinc-700/80 bg-zinc-900 p-1 shadow-2xl shadow-black/70"
+                    >
+                      {raidOptions.map((option) => {
+                        const selected = raidChoice === option.value;
+                        return (
+                          <li key={option.value}>
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              onClick={() => {
+                                setRaidChoice(option.value);
+                                setRaidMenuOpen(false);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition ${
+                                selected
+                                  ? 'bg-violet-500/15 text-violet-200 hover:bg-violet-500/20'
+                                  : 'bg-transparent text-zinc-200 hover:bg-zinc-800 hover:text-white'
+                              }`}
+                            >
+                              <span className="truncate">{option.label}</span>
+                              {selected && (
+                                <Check className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
               </div>
 
@@ -345,23 +508,21 @@ export default function AddToListModal({ open, onClose }) {
                 />
               </div>
 
-              {/* Logs URL (Watchlist only) */}
-              {type === 'watch' && (
-                <div>
-                  <label htmlFor="add-logs-url" className="mb-1.5 block text-xs font-medium text-zinc-300">
-                    Link Logs (tùy chọn)
-                  </label>
-                  <input
-                    id="add-logs-url"
-                    type="url"
-                    maxLength={300}
-                    value={logsUrl}
-                    onChange={(event) => setLogsUrl(event.target.value)}
-                    placeholder="https://..."
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-violet-500"
-                  />
-                </div>
-              )}
+              {/* Link Logs (all lists) */}
+              <div>
+                <label htmlFor="add-logs-url" className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  Link Logs (tùy chọn)
+                </label>
+                <input
+                  id="add-logs-url"
+                  type="url"
+                  maxLength={300}
+                  value={logsUrl}
+                  onChange={(event) => setLogsUrl(event.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-violet-500"
+                />
+              </div>
 
               {/* Submitter (optional, Admin DM only) */}
               <div>
@@ -395,40 +556,65 @@ export default function AddToListModal({ open, onClose }) {
                   className="hidden"
                 />
 
-                {!imageFile ? (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 bg-zinc-900/60 px-4 py-3 text-xs text-zinc-400 transition hover:border-violet-500/60 hover:text-zinc-200"
-                  >
-                    <ImagePlus className="h-4 w-4 text-violet-400" />
-                    <span>Chọn ảnh chụp màn hình (PNG, JPG, WEBP, GIF)</span>
-                  </button>
-                ) : (
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-2.5">
-                    <div className="flex min-w-0 items-center gap-3">
-                      {imagePreviewUrl && (
-                        <img
-                          src={imagePreviewUrl}
-                          alt="Xem trước ảnh bằng chứng"
-                          className="h-12 w-12 shrink-0 rounded-lg border border-zinc-800 object-cover"
-                        />
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-zinc-200">{imageFile.name}</p>
-                        <p className="text-[11px] text-zinc-500">{formatBytes(imageFile.size)}</p>
-                      </div>
-                    </div>
+                <div
+                  onDragEnter={handleDragEnter}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  className="rounded-xl"
+                >
+                  {!imageFile ? (
                     <button
                       type="button"
-                      onClick={clearImage}
-                      className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-300"
-                      title="Bỏ ảnh"
+                      onClick={() => fileInputRef.current?.click()}
+                      className={`flex w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-4 py-3.5 text-center transition ${
+                        isDragging
+                          ? 'border-violet-400 bg-violet-500/15 text-violet-100'
+                          : 'border-zinc-700 bg-zinc-900/60 text-zinc-400 hover:border-violet-500/60 hover:text-zinc-200'
+                      }`}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <span className="inline-flex items-center gap-2 text-xs font-medium">
+                        <ImagePlus className="h-4 w-4 text-violet-400" />
+                        <span>Chọn hoặc kéo-thả ảnh chụp màn hình</span>
+                      </span>
+                      <span className="text-[11px] text-zinc-500">
+                        Hỗ trợ dán trực tiếp bằng Ctrl+V (PNG, JPG, WEBP, GIF)
+                      </span>
                     </button>
-                  </div>
-                )}
+                  ) : (
+                    <div
+                      className={`flex items-center justify-between gap-3 rounded-xl border p-2.5 transition ${
+                        isDragging
+                          ? 'border-violet-400 bg-violet-500/15'
+                          : 'border-zinc-800 bg-zinc-900'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {imagePreviewUrl && (
+                          <img
+                            src={imagePreviewUrl}
+                            alt="Xem trước ảnh bằng chứng"
+                            className="h-12 w-12 shrink-0 rounded-lg border border-zinc-800 object-cover"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-zinc-200">
+                            {imageFile.name || 'pasted-image.png'}
+                          </p>
+                          <p className="text-[11px] text-zinc-500">{formatBytes(imageFile.size)}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearImage}
+                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-red-300"
+                        title="Bỏ ảnh"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Submit footer */}
