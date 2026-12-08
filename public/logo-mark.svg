@@ -1,23 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="la-mark-border" x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#c4b5fd"/>
-      <stop offset="50%" stop-color="#8b5cf6"/>
+    <linearGradient id="la-mark-border" x1="6" y1="3" x2="58" y2="61" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ddd6fe"/>
+      <stop offset="45%" stop-color="#a78bfa"/>
       <stop offset="100%" stop-color="#6d28d9"/>
     </linearGradient>
-    <radialGradient id="la-mark-glow" cx="0.22" cy="0.2" r="0.85">
-      <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.26"/>
-      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    <radialGradient id="la-mark-bottom-glow" cx="0.52" cy="0.9" r="0.72">
+      <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.5"/>
+      <stop offset="55%" stop-color="#4c1d95" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#100e17" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="la-mark-sparkle" x1="44" y1="42" x2="55" y2="53" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ddd6fe"/>
+    <radialGradient id="la-mark-top-sheen" cx="0.18" cy="0.16" r="0.55">
+      <stop offset="0%" stop-color="#c4b5fd" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#100e17" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="la-mark-la" x1="32" y1="16.5" x2="32" y2="47.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="42%" stop-color="#f3e8ff"/>
+      <stop offset="78%" stop-color="#c4b5fd"/>
       <stop offset="100%" stop-color="#8b5cf6"/>
     </linearGradient>
+    <linearGradient id="la-mark-star" x1="39.5" y1="34" x2="39.5" y2="47.8" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#ddd6fe"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
   </defs>
-  <rect x="2.5" y="2.5" width="59" height="59" rx="15" fill="#131318"/>
-  <rect x="2.5" y="2.5" width="59" height="59" rx="15" fill="url(#la-mark-glow)"/>
-  <rect x="2.5" y="2.5" width="59" height="59" rx="15" stroke="url(#la-mark-border)" stroke-width="3"/>
-  <path d="M10 19 H16 V38.5 H22.5 V44 H10 Z" fill="#ffffff"/>
-  <path fill-rule="evenodd" clip-rule="evenodd" d="M32 19 H38 L45.5 44 H39.3 L37.7 38.3 H32.3 L30.7 44 H24.5 Z M35 24.8 L32.9 33.3 H37.1 Z" fill="#ffffff"/>
-  <path d="M50 40.2 C50.9 44.3 52.2 45.6 56.3 46.5 C52.2 47.4 50.9 48.7 50 52.8 C49.1 48.7 47.8 47.4 43.7 46.5 C47.8 45.6 49.1 44.3 50 40.2 Z" fill="url(#la-mark-sparkle)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" fill="#100e17"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" fill="url(#la-mark-bottom-glow)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" fill="url(#la-mark-top-sheen)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="14.5" stroke="url(#la-mark-border)" stroke-width="2.8"/>
+  <!-- L with diagonal bevel aligned to A's left leg -->
+  <path d="M11 16.5 H16.8 V41.8 H28.4 L26.5 47.5 H11 Z" fill="url(#la-mark-la)"/>
+  <!-- Crossbar-less A chevron -->
+  <path d="M36.5 16.5 H42.5 L53.5 47.5 H47.3 L39.5 24.4 L34.7 39.4 H28.7 Z" fill="url(#la-mark-la)"/>
+  <!-- Integrated 4-point Ark Star inside A's cavity -->
+  <path d="M39.5 34.4 C40.4 39.0 41.4 40.1 45.2 41.2 C41.4 42.3 40.4 43.4 39.5 47.8 C38.6 43.4 37.6 42.3 33.8 41.2 C37.6 40.1 38.6 39.0 39.5 34.4 Z" fill="url(#la-mark-star)"/>
 </svg>
