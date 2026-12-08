@@ -1,5 +1,5 @@
-import { AlertCircle, Clock, FileText, Image as ImageIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { AlertCircle, Clock, FileText, Image as ImageIcon, LoaderCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchRecentEntries } from '../lib/api';
 import { STATUS_META, formatItemLevel, formatShortDate } from '../lib/classes';
 import ClassIcon from './ClassIcon';
@@ -19,6 +19,9 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
+  const [previousItems, setPreviousItems] = useState([]);
+  const [minHeight, setMinHeight] = useState(0);
+  const containerRef = useRef(null);
 
   useEffect(() => {
     if (cache[activeTab]) {
@@ -48,7 +51,23 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
     return () => controller.abort();
   }, [activeTab, cache, reloadTick]);
 
-  const items = cache[activeTab] || [];
+  const handleTabChange = (nextTab) => {
+    if (nextTab === activeTab) return;
+    const currentHeight = containerRef.current?.offsetHeight || 0;
+    if (currentHeight > 0) {
+      setMinHeight((prev) => Math.max(prev, currentHeight));
+    }
+    if (Object.prototype.hasOwnProperty.call(cache, activeTab)) {
+      setPreviousItems(cache[activeTab]);
+    }
+    setActiveTab(nextTab);
+  };
+
+  const hasTabData = Object.prototype.hasOwnProperty.call(cache, activeTab);
+  const isFetching = loading || (!hasTabData && !error);
+  const visibleItems = hasTabData ? cache[activeTab] : previousItems;
+  const showInitialSkeleton = isFetching && visibleItems.length === 0;
+  const showUpdatingState = isFetching && visibleItems.length > 0;
 
   return (
     <section className="mt-10 w-full text-left" aria-label="Mới cập nhật gần đây">
@@ -57,6 +76,9 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
         <div className="flex items-center gap-2 text-sm font-medium text-zinc-300">
           <Clock className="h-4 w-4 text-violet-400" />
           <span>Mới cập nhật gần đây</span>
+          {showUpdatingState && (
+            <LoaderCircle className="h-3.5 w-3.5 animate-spin text-violet-400" />
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/90 p-1">
@@ -66,7 +88,7 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() => handleTabChange(tab.key)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                   active ? 'bg-violet-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
@@ -79,8 +101,15 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
       </div>
 
       {/* Container */}
-      <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/75 shadow-lg shadow-black/20">
-        {loading && (
+      <div
+        ref={containerRef}
+        style={{
+          minHeight: minHeight ? `${minHeight}px` : undefined,
+          overflowAnchor: 'none',
+        }}
+        className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/75 shadow-lg shadow-black/20"
+      >
+        {showInitialSkeleton && (
           <div className="divide-y divide-zinc-800/70">
             {Array.from({ length: FEED_LIMIT }).map((_, idx) => (
               <div key={idx} className="animate-pulse px-4 py-3">
@@ -94,7 +123,7 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
           </div>
         )}
 
-        {!loading && error && (
+        {!isFetching && error && (
           <div className="flex items-center gap-2 p-4 text-sm text-red-300">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
@@ -108,13 +137,17 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
           </div>
         )}
 
-        {!loading && !error && items.length === 0 && (
+        {!isFetching && !error && visibleItems.length === 0 && (
           <div className="p-4 text-center text-sm text-zinc-400">Chưa có dữ liệu gần đây.</div>
         )}
 
-        {!loading && !error && items.length > 0 && (
-          <div className="divide-y divide-zinc-800/70">
-            {items.map((item) => {
+        {visibleItems.length > 0 && (hasTabData || showUpdatingState) && (
+          <div
+            className={`divide-y divide-zinc-800/70 transition-opacity ${
+              showUpdatingState ? 'pointer-events-none opacity-55' : ''
+            }`}
+          >
+            {visibleItems.map((item) => {
               const meta = STATUS_META[item.status] || STATUS_META.clean;
               const ilvlText = formatItemLevel(item.itemLevel);
               const altCount = Array.isArray(item.alts) ? item.alts.length : 0;
