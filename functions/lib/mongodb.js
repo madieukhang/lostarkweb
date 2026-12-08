@@ -483,6 +483,27 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
     return response.cursor?.firstBatch || [];
   }
 
+  async function executeAggregate(pipeline, options = {}) {
+    const cmd = {
+      aggregate: collectionName,
+      pipeline,
+      cursor: { batchSize: options.batchSize || 50 },
+      $readPreference: { mode: 'primaryPreferred' },
+    };
+    if (options.collation) {
+      cmd.collation = options.collation;
+    }
+
+    const response = await runCommand(cmd, dbName);
+    if (response.ok !== 1) {
+      throw new Error(
+        `MongoDB aggregate failed (${response.codeName || response.code || 'Error'}): ${response.errmsg || 'Unknown error'}`,
+      );
+    }
+
+    return response.cursor?.firstBatch || [];
+  }
+
   return {
     find(filter = {}, options = {}) {
       let limitValue = null;
@@ -496,6 +517,13 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
         },
       };
       return cursor;
+    },
+    aggregate(pipeline = [], options = {}) {
+      return {
+        toArray() {
+          return executeAggregate(pipeline, options);
+        },
+      };
     },
   };
 }

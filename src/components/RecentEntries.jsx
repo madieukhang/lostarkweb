@@ -1,4 +1,4 @@
-import { AlertCircle, Clock, Image as ImageIcon } from 'lucide-react';
+import { AlertCircle, Clock, FileText, Image as ImageIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { fetchRecentEntries } from '../lib/api';
 import { STATUS_META, formatItemLevel, formatShortDate } from '../lib/classes';
@@ -119,6 +119,11 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
               const ilvlText = formatItemLevel(item.itemLevel);
               const altCount = Array.isArray(item.alts) ? item.alts.length : 0;
               const isSelected = selectedId && selectedId === item.id;
+              const latestAt = item.updatedAt || item.addedAt;
+              const hasMultipleNotes = (item.noteCount || 0) > 1;
+              const isUpdated = Boolean(
+                item.addedAt && item.updatedAt && item.updatedAt !== item.addedAt,
+              );
 
               return (
                 <button
@@ -149,6 +154,15 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
                           {item.raid}
                         </code>
                       )}
+                      {hasMultipleNotes && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-300"
+                          title={`Có ${item.noteCount} ghi chú lịch sử`}
+                        >
+                          <FileText className="h-3 w-3" />
+                          <span>{item.noteCount}</span>
+                        </span>
+                      )}
                       {item.hasEvidence && (
                         <span
                           className="inline-flex items-center rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] text-violet-300"
@@ -159,9 +173,12 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
                       )}
                     </div>
 
-                    {item.addedAt && (
-                      <span className="shrink-0 text-xs text-zinc-500">
-                        {formatShortDate(item.addedAt)}
+                    {latestAt && (
+                      <span
+                        className="shrink-0 text-xs text-zinc-500"
+                        title={isUpdated ? `Cập nhật gần nhất (thêm lần đầu ${formatShortDate(item.addedAt)})` : undefined}
+                      >
+                        {formatShortDate(latestAt)}
                       </span>
                     )}
                   </div>

@@ -82,20 +82,42 @@ export function normalizeNotes(entry) {
   return normalized;
 }
 
+function resolveUpdatedAt(entry, notes) {
+  const timestamps = [];
+  const collect = (value) => {
+    const iso = toIsoString(value);
+    if (!iso) return;
+    const ms = Date.parse(iso);
+    if (!Number.isNaN(ms)) timestamps.push({ iso, ms });
+  };
+
+  collect(entry?.addedAt);
+  collect(entry?.lastActivityAt);
+  for (const note of notes || []) {
+    collect(note?.at);
+  }
+
+  if (timestamps.length === 0) return null;
+  timestamps.sort((a, b) => b.ms - a.ms);
+  return timestamps[0].iso;
+}
+
 export function serializeListEntry(entry, listType) {
   if (!entry) return null;
   const notes = normalizeNotes(entry);
+  const latestNote = notes.at(-1);
   return {
     id: String(entry._id),
     listType,
     name: String(entry.name || '').trim(),
-    reason: String(entry.reason || '').trim(),
-    raid: String(entry.raid || '').trim(),
+    reason: String(entry.reason || latestNote?.reason || '').trim(),
+    raid: String(entry.raid || latestNote?.raid || '').trim(),
     logsUrl: String(entry.logsUrl || '').trim(),
     imageUrl: String(entry.imageUrl || '').trim(),
     imageSha256: String(entry.imageSha256 || '').trim().toLowerCase(),
     imageMessageId: String(entry.imageMessageId || '').trim(),
     addedAt: toIsoString(entry.addedAt),
+    updatedAt: resolveUpdatedAt(entry, notes),
     noteCount: Math.max(Array.isArray(entry.notes) ? entry.notes.length : 0, notes.length, 1),
     notes,
     allCharacters: Array.isArray(entry.allCharacters)
@@ -319,6 +341,7 @@ export function buildCharacterCard({
       hasEvidence: Boolean(evidenceUrl),
       evidenceUrl,
       addedAt: entry.addedAt,
+      updatedAt: entry.updatedAt,
       noteCount: entry.noteCount,
       notes: entry.notes,
     };
@@ -338,6 +361,7 @@ export function buildCharacterCard({
     logsUrl: primaryEntry?.logsUrl || '',
     hasEvidence: lists.some((entry) => entry.hasEvidence),
     addedAt: primaryEntry?.addedAt || null,
+    updatedAt: primaryEntry?.updatedAt || null,
     noteCount: primaryEntry?.noteCount || 0,
     notes: primaryEntry?.notes || [],
     matchedFrom: normalizeNameKey(matchedFrom) !== canonicalKey ? matchedFrom : '',
@@ -636,13 +660,31 @@ export async function getRecentEntries(db, { type = 'all', limit = 6 } = {}) {
 
   const docsByType = await Promise.all(
     targetLists.map(async ({ type: listType, collection, scoped }) => {
+      const pipeline = [
+        { $match: buildListQuery({}, scoped) },
+        {
+          $addFields: {
+            lastActivityAt: {
+              $max: [
+                '$addedAt',
+                {
+                  $cond: [
+                    { $isArray: '$notes' },
+                    { $max: '$notes.at' },
+                    null,
+                  ],
+                },
+              ],
+            },
+          },
+        },
+        { $sort: { lastActivityAt: -1, addedAt: -1 } },
+        { $limit: safeLimit },
+        { $project: { ...LIST_PROJECTION, lastActivityAt: 1 } },
+      ];
       const docs = await db
         .collection(collection)
-        .find(buildListQuery({}, scoped), {
-          projection: LIST_PROJECTION,
-          sort: { addedAt: -1 },
-        })
-        .limit(safeLimit)
+        .aggregate(pipeline, { batchSize: Math.max(safeLimit, 50) })
         .toArray();
       return { listType, docs };
     }),
@@ -657,8 +699,8 @@ export async function getRecentEntries(db, { type = 'all', limit = 6 } = {}) {
   }
 
   combined.sort((a, b) => {
-    const aTime = a.addedAt ? Date.parse(a.addedAt) || 0 : 0;
-    const bTime = b.addedAt ? Date.parse(b.addedAt) || 0 : 0;
+    const aTime = (a.updatedAt || a.addedAt) ? Date.parse(a.updatedAt || a.addedAt) || 0 : 0;
+    const bTime = (b.updatedAt || b.addedAt) ? Date.parse(b.updatedAt || b.addedAt) || 0 : 0;
     return bTime - aTime;
   });
 

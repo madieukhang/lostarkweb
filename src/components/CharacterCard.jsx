@@ -29,6 +29,9 @@ export default function CharacterCard({ item, elapsedMs = null }) {
   const visibleAlts = alts.slice(0, ALT_PREVIEW_LIMIT);
   const remainingAltsCount = Math.max(0, alts.length - visibleAlts.length);
   const lists = Array.isArray(item.lists) ? item.lists : [];
+  const addedDateText = formatShortDate(item.addedAt);
+  const updatedDateText = formatShortDate(item.updatedAt);
+  const showUpdatedDate = Boolean(updatedDateText && updatedDateText !== addedDateText);
 
   const handleCopy = async () => {
     try {
@@ -336,11 +339,16 @@ export default function CharacterCard({ item, elapsedMs = null }) {
       )}
 
       {/* Footer metadata */}
-      {(item.addedAt || elapsedMs != null) && (
+      {(addedDateText || updatedDateText || elapsedMs != null) && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2.5 text-xs text-zinc-500">
           <div>
-            {item.addedAt ? (
-              <span>Added {formatShortDate(item.addedAt)}</span>
+            {addedDateText ? (
+              <span>
+                Added {addedDateText}
+                {showUpdatedDate ? ` · Updated ${updatedDateText}` : ''}
+              </span>
+            ) : updatedDateText ? (
+              <span>Updated {updatedDateText}</span>
             ) : (
               <span>Dữ liệu từ Roster Snapshot</span>
             )}
