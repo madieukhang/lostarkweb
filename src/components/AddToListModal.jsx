@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { submitListAddRequest } from '../lib/api';
 import { SELECTABLE_RAIDS } from '../lib/raids';
 
 const LIST_OPTIONS = [
@@ -66,13 +67,8 @@ export default function AddToListModal({ open, onClose }) {
   const fileInputRef = useRef(null);
   const raidDropdownRef = useRef(null);
   const dragDepthRef = useRef(0);
-  const submitTimerRef = useRef(null);
 
   const resetForm = () => {
-    if (submitTimerRef.current) {
-      window.clearTimeout(submitTimerRef.current);
-      submitTimerRef.current = null;
-    }
     setType('black');
     setName('');
     setRaidChoice(SELECTABLE_RAIDS[0]);
@@ -89,14 +85,6 @@ export default function AddToListModal({ open, onClose }) {
     dragDepthRef.current = 0;
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
-
-  useEffect(() => {
-    return () => {
-      if (submitTimerRef.current) {
-        window.clearTimeout(submitTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!imagePreviewUrl) return undefined;
@@ -248,7 +236,7 @@ export default function AddToListModal({ open, onClose }) {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
 
@@ -274,14 +262,22 @@ export default function AddToListModal({ open, onClose }) {
     }
 
     setSubmitting(true);
-    if (submitTimerRef.current) {
-      window.clearTimeout(submitTimerRef.current);
-    }
-    submitTimerRef.current = window.setTimeout(() => {
-      submitTimerRef.current = null;
+    try {
+      const result = await submitListAddRequest({
+        type,
+        name: name.trim(),
+        raid: resolvedRaid,
+        reason: reason.trim(),
+        logsUrl: trimmedLogsUrl,
+        submittedBy: submittedBy.trim(),
+        imageFile,
+      });
+      setSuccessMsg(result.message || 'Đã gửi yêu cầu duyệt qua DM tới Admin Discord.');
+    } catch (err) {
+      setError(err.message || 'Không thể gửi yêu cầu duyệt lúc này.');
+    } finally {
       setSubmitting(false);
-      setSuccessMsg('Đã gửi yêu cầu tới Admin Discord để duyệt (Mock UI — chưa gửi dữ liệu lên server).');
-    }, 350);
+    }
   };
 
   const raidOptions = [
