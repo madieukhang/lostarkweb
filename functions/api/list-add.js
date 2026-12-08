@@ -36,16 +36,33 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
 
-function parseEnvConfig(env) {
-  const botToken = String(env.DISCORD_BOT_TOKEN || '').trim().replace(/^Bot\s+/i, '');
-  const approverIds = Array.from(
+function parseSnowflakeList(raw) {
+  return Array.from(
     new Set(
-      String(env.APPROVER_IDS || '')
+      String(raw || '')
         .split(/[\s,;]+/)
         .map((id) => id.trim())
         .filter((id) => SNOWFLAKE_RE.test(id)),
     ),
   );
+}
+
+function parseEnvConfig(env) {
+  const botToken = String(env.DISCORD_BOT_TOKEN || '').trim().replace(/^Bot\s+/i, '');
+  const seniorIds = parseSnowflakeList(env.SENIOR_APPROVER_IDS);
+  const officerIds = parseSnowflakeList(env.OFFICER_APPROVER_IDS);
+
+  let approverIds = [...seniorIds];
+  if (officerIds.length > 0) {
+    const randomOfficerId = officerIds[Math.floor(Math.random() * officerIds.length)];
+    if (!approverIds.includes(randomOfficerId)) {
+      approverIds.push(randomOfficerId);
+    }
+  }
+  if (approverIds.length === 0) {
+    approverIds = parseSnowflakeList(env.APPROVER_IDS);
+  }
+
   const rawChannelId = String(env.EVIDENCE_ARCHIVE_CHANNEL_ID || '').trim();
   const evidenceChannelId = SNOWFLAKE_RE.test(rawChannelId) ? rawChannelId : '';
   return { botToken, approverIds, evidenceChannelId };
