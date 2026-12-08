@@ -265,7 +265,7 @@ export default function SearchBox({
             onChange={(event) => setBatchInput(event.target.value)}
             onKeyDown={onBatchKeyDown}
             placeholder="Dán danh sách tối đa 8 tên nhân vật (cách nhau bằng dấu cách, dấu phẩy hoặc xuống dòng)..."
-            className="w-full resize-y bg-transparent text-sm text-white outline-none placeholder:text-zinc-500"
+            className="w-full resize-none bg-transparent text-sm text-white outline-none placeholder:text-zinc-500"
           />
           {batchError && (
             <div className="mt-2 flex items-center gap-1.5 text-xs text-red-300">
@@ -278,21 +278,24 @@ export default function SearchBox({
               Đã nhận diện <strong className="text-zinc-200">{parsedBatchNames.length}</strong>/{MAX_CHECK_NAMES} tên
               <span className="ml-2 hidden text-zinc-500 sm:inline">(Ctrl + Enter)</span>
             </span>
-            <div className="flex items-center gap-2">
-              {batchInput && (
-                <button
-                  type="button"
-                  onClick={() => setBatchInput('')}
-                  className="rounded-lg border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                >
-                  Xóa
-                </button>
-              )}
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                disabled={!batchInput}
+                tabIndex={batchInput ? 0 : -1}
+                aria-hidden={!batchInput}
+                onClick={() => setBatchInput('')}
+                className={`inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 px-3 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 ${
+                  batchInput ? 'opacity-100' : 'invisible pointer-events-none opacity-0'
+                }`}
+              >
+                Xóa
+              </button>
               <button
                 type="button"
                 disabled={parsedBatchNames.length === 0 || batchLoading}
                 onClick={() => onBatchCheck(parsedBatchNames)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-1.5 text-xs font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-4 text-xs font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {batchLoading && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
                 <span>Check ngay</span>

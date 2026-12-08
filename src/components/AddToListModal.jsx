@@ -500,7 +500,7 @@ export default function AddToListModal({ open, onClose }) {
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                   placeholder="Mô tả rõ lý do / tình huống..."
-                  className="w-full resize-y rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-violet-500"
+                  className="w-full resize-none rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-violet-500"
                 />
               </div>
 
