@@ -55,10 +55,8 @@ export default function CharacterCard({
 
   const handleCopyLink = async () => {
     try {
-      const url = new URL(window.location.href);
-      url.search = '';
-      url.searchParams.set('q', item.name);
-      await navigator.clipboard.writeText(url.toString());
+      const url = `${window.location.origin}/c/${encodeURIComponent(item.name)}`;
+      await navigator.clipboard.writeText(url);
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 1500);
     } catch {

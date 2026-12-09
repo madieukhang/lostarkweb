@@ -1,10 +1,13 @@
 import { Plus } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
 
 export default function Navbar({ onOpenAddModal }) {
-  const linkClass = ({ isActive }) =>
-    `rounded-lg px-3 py-2 text-sm transition ${isActive ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'}`;
+  const { pathname } = useLocation();
+  const isHomeActive = pathname === '/' || pathname.startsWith('/c/');
+
+  const navClass = (active) =>
+    `rounded-lg px-3 py-2 text-sm transition ${active ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'}`;
 
   return (
     <nav
@@ -21,10 +24,10 @@ export default function Navbar({ onOpenAddModal }) {
           <BrandLogo />
         </NavLink>
         <div className="flex items-center gap-2">
-          <NavLink to="/" className={linkClass}>
+          <NavLink to="/" className={() => navClass(isHomeActive)}>
             Home
           </NavLink>
-          <NavLink to="/stats" className={linkClass}>
+          <NavLink to="/stats" className={({ isActive }) => navClass(isActive)}>
             Stats
           </NavLink>
           <button

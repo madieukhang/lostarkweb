@@ -1,6 +1,6 @@
 import { Check, Flag, Link2, LoaderCircle, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import CharacterCard from '../components/CharacterCard';
 import RecentEntries from '../components/RecentEntries';
 import SearchBox from '../components/SearchBox';
@@ -10,7 +10,9 @@ import { getRosterUrl } from '../lib/classes';
 const RECENT_KEY = 'lostark-recent-searches';
 
 export default function Home({ onReportCharacter = null }) {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { name: routeCharName } = useParams();
+  const [searchParams] = useSearchParams();
 
   const [mode, setMode] = useState('single');
   const [selected, setSelected] = useState(null);
@@ -47,12 +49,14 @@ export default function Home({ onReportCharacter = null }) {
   const syncQueryParam = (nextParams) => {
     if (nextParams.lobby) {
       lastSyncedParamRef.current = `lobby:${nextParams.lobby}`;
+      navigate(`/?lobby=${encodeURIComponent(nextParams.lobby)}`, { replace: true });
     } else if (nextParams.q) {
       lastSyncedParamRef.current = `q:${nextParams.q}`;
+      navigate(`/c/${encodeURIComponent(nextParams.q)}`, { replace: true });
     } else {
       lastSyncedParamRef.current = '';
+      navigate('/', { replace: true });
     }
-    setSearchParams(nextParams, { replace: true });
   };
 
   const select = (item, elapsedMs = null) => {
@@ -181,7 +185,8 @@ export default function Home({ onReportCharacter = null }) {
   };
 
   useEffect(() => {
-    const qParam = (searchParams.get('q') || '').trim();
+    const routeName = String(routeCharName || '').trim();
+    const qParam = routeName || (searchParams.get('q') || '').trim();
     const lobbyParam = (searchParams.get('lobby') || '').trim();
     const paramKey = lobbyParam ? `lobby:${lobbyParam}` : qParam ? `q:${qParam}` : '';
 
@@ -232,7 +237,7 @@ export default function Home({ onReportCharacter = null }) {
     setSingleUrlLoading(false);
     setSingleUrlError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, routeCharName]);
 
   const batchItems = batchResult?.results || [];
   const batchCards = batchItems.filter(
@@ -251,6 +256,7 @@ export default function Home({ onReportCharacter = null }) {
 
     try {
       const url = new URL(window.location.href);
+      url.pathname = '/';
       url.search = '';
       url.searchParams.set('lobby', namesToShare.join(','));
       await navigator.clipboard.writeText(url.toString());

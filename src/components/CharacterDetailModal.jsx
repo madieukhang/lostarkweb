@@ -56,7 +56,7 @@ export default function CharacterDetailModal({
 
           <div className="flex shrink-0 items-center gap-2">
             <Link
-              to={`/?q=${encodeURIComponent(target.name)}`}
+              to={`/c/${encodeURIComponent(target.name)}`}
               onClick={onClose}
               className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 transition hover:border-zinc-700 hover:text-white"
               title="Mở ở trang tra cứu chính"
