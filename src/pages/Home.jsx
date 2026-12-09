@@ -104,7 +104,7 @@ export default function Home() {
           Tìm kiếm & Kiểm tra Lobby
         </h1>
         <p className="mb-8 max-w-lg text-sm text-zinc-400 sm:text-base">
-          Tra cứu Blacklist, Watchlist, Whitelist, Trusted và chỉ số Roster Snapshot từ dữ liệu cộng đồng.
+          Tra cứu Blacklist, Watchlist và Whitelist từ dữ liệu cộng đồng.
         </p>
 
         <SearchBox
