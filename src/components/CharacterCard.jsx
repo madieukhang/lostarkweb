@@ -14,11 +14,20 @@ import EvidenceModal from './EvidenceModal';
 
 const ALT_PREVIEW_LIMIT = 3;
 
-export default function CharacterCard({ item, elapsedMs = null, onReport = null }) {
+export default function CharacterCard({
+  item,
+  elapsedMs = null,
+  onReport = null,
+  defaultNotesOpen = false,
+}) {
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [altsExpanded, setAltsExpanded] = useState(false);
-  const [openNotesKey, setOpenNotesKey] = useState(null);
+  const [openNotesKey, setOpenNotesKey] = useState(() => {
+    if (!defaultNotesOpen || !Array.isArray(item?.lists)) return null;
+    const firstMulti = item.lists.find((entry) => (entry?.noteCount || 0) > 1);
+    return firstMulti ? `${firstMulti.listType}:${firstMulti.name}` : null;
+  });
   const [activeEvidence, setActiveEvidence] = useState(null);
 
   const meta = STATUS_META[item.status] || STATUS_META.clean;

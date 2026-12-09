@@ -9,10 +9,11 @@ import {
   Sparkles,
   Swords,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import CharacterDetailModal from '../components/CharacterDetailModal';
 import ClassIcon from '../components/ClassIcon';
-import { fetchCommunityStats } from '../lib/api';
+import { checkNames, fetchCommunityStats } from '../lib/api';
 import {
   STATUS_META,
   formatItemLevel,
@@ -39,7 +40,7 @@ function formatCount(value) {
   return (Number(value) || 0).toLocaleString('en-US');
 }
 
-export default function Stats() {
+export default function Stats({ onReportCharacter = null }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -48,6 +49,83 @@ export default function Stats() {
   const [raidTab, setRaidTab] = useState('all');
   const [classTab, setClassTab] = useState('all');
   const [activeMonthKey, setActiveMonthKey] = useState('');
+
+  const [selectedRepeat, setSelectedRepeat] = useState(null);
+  const [profileState, setProfileState] = useState({
+    card: null,
+    elapsedMs: null,
+    loading: false,
+    error: '',
+  });
+  const profileCacheRef = useRef(new Map());
+  const profileControllerRef = useRef(null);
+
+  useEffect(() => {
+    return () => profileControllerRef.current?.abort();
+  }, []);
+
+  const closeProfileModal = () => {
+    profileControllerRef.current?.abort();
+    setSelectedRepeat(null);
+    setProfileState({ card: null, elapsedMs: null, loading: false, error: '' });
+  };
+
+  const openProfileModal = async (item, { force = false } = {}) => {
+    if (!item?.name) return;
+    setSelectedRepeat(item);
+
+    const cacheKey = item.name.trim().toLowerCase();
+    if (!force && profileCacheRef.current.has(cacheKey)) {
+      const cached = profileCacheRef.current.get(cacheKey);
+      setProfileState({
+        card: cached.card,
+        elapsedMs: cached.elapsedMs,
+        loading: false,
+        error: '',
+      });
+      return;
+    }
+
+    profileControllerRef.current?.abort();
+    const controller = new AbortController();
+    profileControllerRef.current = controller;
+
+    setProfileState({ card: null, elapsedMs: null, loading: true, error: '' });
+
+    try {
+      const payload = await checkNames([item.name], controller.signal);
+      if (controller.signal.aborted) return;
+
+      const card = payload.results?.[0] || null;
+      if (!card) {
+        setProfileState({
+          card: null,
+          elapsedMs: null,
+          loading: false,
+          error: 'Không tìm thấy hồ sơ chi tiết cho nhân vật này.',
+        });
+        return;
+      }
+
+      const cached = { card, elapsedMs: payload.elapsedMs ?? null };
+      profileCacheRef.current.set(cacheKey, cached);
+      setProfileState({
+        card: cached.card,
+        elapsedMs: cached.elapsedMs,
+        loading: false,
+        error: '',
+      });
+    } catch (err) {
+      if (err.name !== 'AbortError' && !controller.signal.aborted) {
+        setProfileState({
+          card: null,
+          elapsedMs: null,
+          loading: false,
+          error: err.message || 'Không thể tải hồ sơ chi tiết lúc này.',
+        });
+      }
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,7 +200,10 @@ export default function Stats() {
             <button
               type="button"
               disabled={loading}
-              onClick={() => setReloadTick((n) => n + 1)}
+              onClick={() => {
+                profileCacheRef.current.clear();
+                setReloadTick((n) => n + 1);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-violet-400' : ''}`} />
@@ -441,7 +522,7 @@ export default function Stats() {
                     <ShieldAlert className="h-4 w-4 text-amber-400" />
                     <span>Top tái phạm nhiều lần</span>
                   </div>
-                  <span className="text-xs text-zinc-500">Bấm để mở hồ sơ</span>
+                  <span className="text-xs text-zinc-500">Bấm để xem nhanh</span>
                 </div>
 
                 {topRepeats.length > 0 ? (
@@ -452,10 +533,11 @@ export default function Stats() {
                       const latestAt = item.updatedAt || item.addedAt;
 
                       return (
-                        <Link
+                        <button
                           key={`${item.status}:${item.id}`}
-                          to={`/?q=${encodeURIComponent(item.name)}`}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 transition hover:bg-zinc-800/60"
+                          type="button"
+                          onClick={() => openProfileModal(item)}
+                          className="flex w-full flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-zinc-800/60"
                         >
                           <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="w-5 shrink-0 font-mono text-xs text-zinc-500">
@@ -468,7 +550,7 @@ export default function Stats() {
                               {meta.icon}
                             </span>
                             <ClassIcon classId={item.classId} size="sm" />
-                            <span className="truncate text-sm font-medium text-sky-400 hover:underline">
+                            <span className="truncate text-sm font-medium text-sky-400">
                               {item.name}
                             </span>
                             {ilvlText && (
@@ -494,7 +576,7 @@ export default function Stats() {
                               <span>{item.noteCount} ghi chú</span>
                             </span>
                           </div>
-                        </Link>
+                        </button>
                       );
                     })}
                   </div>
@@ -619,6 +701,16 @@ export default function Stats() {
           </div>
         )}
       </div>
+      <CharacterDetailModal
+        target={selectedRepeat}
+        profile={profileState.card}
+        elapsedMs={profileState.elapsedMs}
+        loading={profileState.loading}
+        error={profileState.error}
+        onRetry={() => selectedRepeat && openProfileModal(selectedRepeat, { force: true })}
+        onClose={closeProfileModal}
+        onReport={onReportCharacter}
+      />
     </main>
   );
 }

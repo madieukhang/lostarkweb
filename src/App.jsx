@@ -42,7 +42,7 @@ export default function App() {
       <Navbar onOpenAddModal={() => openAddModal()} />
       <Routes>
         <Route path="/" element={<Home onReportCharacter={(name, type) => openAddModal({ name, type })} />} />
-        <Route path="/stats" element={<Stats />} />
+        <Route path="/stats" element={<Stats onReportCharacter={(name, type) => openAddModal({ name, type })} />} />
         <Route path="/blacklist" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
