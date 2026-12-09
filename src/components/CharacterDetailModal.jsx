@@ -1,6 +1,7 @@
 import { AlertCircle, ExternalLink, LoaderCircle, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { lockBodyScroll } from '../lib/scrollLock';
 import CharacterCard from './CharacterCard';
 
 export default function CharacterDetailModal({
@@ -16,8 +17,7 @@ export default function CharacterDetailModal({
   useEffect(() => {
     if (!target) return undefined;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockBodyScroll();
 
     const handleKeyDown = (event) => {
       if (event.key !== 'Escape') return;
@@ -28,7 +28,7 @@ export default function CharacterDetailModal({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      unlockScroll();
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [target, onClose]);

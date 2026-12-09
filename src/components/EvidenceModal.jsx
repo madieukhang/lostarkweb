@@ -1,6 +1,7 @@
 import { AlertCircle, ExternalLink, LoaderCircle, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { STATUS_META } from '../lib/classes';
+import { lockBodyScroll } from '../lib/scrollLock';
 
 export default function EvidenceModal({ evidence, onClose }) {
   const [loading, setLoading] = useState(true);
@@ -18,8 +19,7 @@ export default function EvidenceModal({ evidence, onClose }) {
   useEffect(() => {
     if (!evidence) return undefined;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockBodyScroll();
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -30,7 +30,7 @@ export default function EvidenceModal({ evidence, onClose }) {
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
+      unlockScroll();
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [evidence, onClose]);

@@ -7,7 +7,10 @@ export default function Navbar({ onOpenAddModal }) {
     `rounded-lg px-3 py-2 text-sm transition ${isActive ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'}`;
 
   return (
-    <nav className="fixed inset-x-0 top-0 z-20 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur">
+    <nav
+      style={{ paddingRight: 'var(--scrollbar-comp, 0px)' }}
+      className="fixed inset-x-0 top-0 z-20 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur"
+    >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <NavLink
           to="/"

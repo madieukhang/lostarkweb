@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_ADD_NAMES, submitListAddRequest } from '../lib/api';
 import { SELECTABLE_RAIDS } from '../lib/raids';
+import { lockBodyScroll } from '../lib/scrollLock';
 
 const LIST_OPTIONS = [
   {
@@ -128,15 +129,17 @@ export default function AddToListModal({
   }, [imagePreviewUrl]);
 
   useEffect(() => {
+    if (!open) return undefined;
+    return lockBodyScroll();
+  }, [open]);
+
+  useEffect(() => {
     if (!open) {
       setRaidMenuOpen(false);
       setIsDragging(false);
       dragDepthRef.current = 0;
       return undefined;
     }
-
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -154,7 +157,6 @@ export default function AddToListModal({
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [open, submitting, raidMenuOpen, onClose]);
