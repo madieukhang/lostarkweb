@@ -1,4 +1,5 @@
 export const MAX_CHECK_NAMES = 8;
+export const MAX_ADD_NAMES = 8;
 
 export function parseNameList(input) {
   const seen = new Set();
@@ -65,7 +66,8 @@ export async function fetchRecentEntries({ type = 'all', limit = 6 } = {}, signa
 
 export async function submitListAddRequest({
   type,
-  name,
+  name = '',
+  names = [],
   raid,
   reason,
   logsUrl = '',
@@ -74,7 +76,12 @@ export async function submitListAddRequest({
 }) {
   const form = new FormData();
   form.append('type', type);
-  form.append('name', name);
+  if (Array.isArray(names) && names.length > 0) {
+    form.append('name', names[0]);
+    form.append('names', JSON.stringify(names));
+  } else {
+    form.append('name', name);
+  }
   form.append('raid', raid);
   form.append('reason', reason);
   if (logsUrl) form.append('logsUrl', logsUrl);

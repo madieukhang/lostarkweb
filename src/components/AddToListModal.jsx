@@ -10,8 +10,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { submitListAddRequest } from '../lib/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MAX_ADD_NAMES, submitListAddRequest } from '../lib/api';
 import { SELECTABLE_RAIDS } from '../lib/raids';
 
 const LIST_OPTIONS = [
@@ -36,9 +36,23 @@ const LIST_OPTIONS = [
 ];
 
 const CUSTOM_RAID_VALUE = '__custom__';
+const NAME_RE = /^[\p{L}\p{N}]{2,30}$/u;
 const MAX_REASON_LENGTH = 1000;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+function parseUniqueNames(input) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of String(input || '').split(/[\r\n,;\t\s]+/)) {
+    const normalized = raw.normalize('NFC').trim();
+    const key = normalized.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(normalized);
+  }
+  return out;
+}
 
 function formatBytes(bytes) {
   if (!bytes) return '0 B';
@@ -61,12 +75,18 @@ export default function AddToListModal({ open, onClose }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [skippedItems, setSkippedItems] = useState([]);
+  const [failedItems, setFailedItems] = useState([]);
   const [raidMenuOpen, setRaidMenuOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef(null);
   const raidDropdownRef = useRef(null);
   const dragDepthRef = useRef(0);
+
+  const parsedNames = useMemo(() => parseUniqueNames(name), [name]);
+  const isMulti = parsedNames.length > 1;
+  const overLimit = parsedNames.length > MAX_ADD_NAMES;
 
   const resetForm = () => {
     setType('black');
@@ -80,6 +100,8 @@ export default function AddToListModal({ open, onClose }) {
     setImagePreviewUrl('');
     setError('');
     setSuccessMsg('');
+    setSkippedItems([]);
+    setFailedItems([]);
     setRaidMenuOpen(false);
     setIsDragging(false);
     dragDepthRef.current = 0;
@@ -236,6 +258,22 @@ export default function AddToListModal({ open, onClose }) {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleNamePaste = (event) => {
+    const pasted = event.clipboardData?.getData('text') || '';
+    if (!/\r|\n/.test(pasted)) return;
+    const pastedNames = parseUniqueNames(pasted);
+    if (pastedNames.length === 0) return;
+
+    event.preventDefault();
+    const inputEl = event.currentTarget;
+    const start = inputEl.selectionStart ?? name.length;
+    const end = inputEl.selectionEnd ?? name.length;
+    const before = name.slice(0, start);
+    const after = name.slice(end);
+    const merged = parseUniqueNames(`${before} ${pastedNames.join(' ')} ${after}`).join(', ');
+    setName(merged);
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
@@ -243,8 +281,19 @@ export default function AddToListModal({ open, onClose }) {
     const resolvedRaid =
       type === 'watch' && raidChoice === CUSTOM_RAID_VALUE ? customRaid.trim() : raidChoice;
 
-    if (!name.trim()) {
+    if (parsedNames.length === 0) {
       setError('Vui lòng nhập tên nhân vật.');
+      return;
+    }
+    if (overLimit) {
+      setError(`Chỉ hỗ trợ tối đa ${MAX_ADD_NAMES} tên mỗi lần gửi.`);
+      return;
+    }
+    const invalidNames = parsedNames.filter((n) => !NAME_RE.test(n));
+    if (invalidNames.length > 0) {
+      setError(
+        `Tên nhân vật không hợp lệ (${invalidNames.slice(0, 3).join(', ')}): phải dài 2–30 ký tự, không chứa khoảng trắng hoặc ký tự đặc biệt.`,
+      );
       return;
     }
     if (!resolvedRaid) {
@@ -265,13 +314,16 @@ export default function AddToListModal({ open, onClose }) {
     try {
       const result = await submitListAddRequest({
         type,
-        name: name.trim(),
+        name: parsedNames[0],
+        names: parsedNames,
         raid: resolvedRaid,
         reason: reason.trim(),
         logsUrl: trimmedLogsUrl,
         submittedBy: submittedBy.trim(),
         imageFile,
       });
+      setSkippedItems(Array.isArray(result.skipped) ? result.skipped : []);
+      setFailedItems(Array.isArray(result.failed) ? result.failed : []);
       setSuccessMsg(result.message || 'Đã gửi yêu cầu duyệt qua DM tới Admin Discord.');
     } catch (err) {
       setError(err.message || 'Không thể gửi yêu cầu duyệt lúc này.');
@@ -329,6 +381,26 @@ export default function AddToListModal({ open, onClose }) {
                   Bot Discord sẽ kiểm tra và gửi DM tới Admin phê duyệt trong giây lát.
                 </p>
               </div>
+              {(skippedItems.length > 0 || failedItems.length > 0) && (
+                <div className="mx-auto max-w-md space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 px-3.5 py-2.5 text-left text-xs">
+                  {skippedItems.length > 0 && (
+                    <p className="text-amber-300">
+                      Bỏ qua ({skippedItems.length}):{' '}
+                      <span className="text-zinc-300">
+                        {skippedItems.map((item) => `${item.name} (${item.reason})`).join(', ')}
+                      </span>
+                    </p>
+                  )}
+                  {failedItems.length > 0 && (
+                    <p className="text-red-300">
+                      Gửi lỗi ({failedItems.length}):{' '}
+                      <span className="text-zinc-300">
+                        {failedItems.map((item) => item.name).join(', ')}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap justify-center gap-2 pt-2">
                 <button
                   type="button"
@@ -392,17 +464,32 @@ export default function AddToListModal({ open, onClose }) {
               {/* Character Name + Raid */}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="add-char-name" className="mb-1.5 block text-xs font-medium text-zinc-300">
-                    Tên nhân vật <span className="text-red-400">*</span>
-                  </label>
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                    <label htmlFor="add-char-name" className="font-medium text-zinc-300">
+                      Tên nhân vật <span className="text-red-400">*</span>
+                    </label>
+                    {isMulti && (
+                      <span
+                        title={parsedNames.join(', ')}
+                        className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-none ${
+                          overLimit
+                            ? 'bg-red-500/15 text-red-300'
+                            : 'bg-violet-500/15 text-violet-300'
+                        }`}
+                      >
+                        {parsedNames.length}/{MAX_ADD_NAMES} tên
+                      </span>
+                    )}
+                  </div>
                   <input
                     id="add-char-name"
                     type="text"
                     required
-                    maxLength={30}
+                    maxLength={300}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    placeholder="Vd: Aiidaaaa"
+                    onPaste={handleNamePaste}
+                    placeholder="Vd: Aiidaaaa (hoặc A, B, C)"
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-violet-500"
                   />
                 </div>
@@ -633,7 +720,15 @@ export default function AddToListModal({ open, onClose }) {
                   ) : (
                     <Send className="h-3.5 w-3.5" />
                   )}
-                  <span>{submitting ? 'Đang gửi...' : 'Gửi duyệt'}</span>
+                  <span>
+                    {submitting
+                      ? isMulti
+                        ? `Đang gửi (${parsedNames.length})...`
+                        : 'Đang gửi...'
+                      : isMulti
+                        ? `Gửi duyệt (${parsedNames.length})`
+                        : 'Gửi duyệt'}
+                  </span>
                 </button>
               </div>
             </form>
