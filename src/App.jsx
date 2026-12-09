@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import AddToListModal from './components/AddToListModal';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
+import Stats from './pages/Stats';
 
 function NotFound() {
   return (
@@ -41,6 +42,7 @@ export default function App() {
       <Navbar onOpenAddModal={() => openAddModal()} />
       <Routes>
         <Route path="/" element={<Home onReportCharacter={(name, type) => openAddModal({ name, type })} />} />
+        <Route path="/stats" element={<Stats />} />
         <Route path="/blacklist" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

@@ -20,6 +20,9 @@ export default function Navbar({ onOpenAddModal }) {
           <NavLink to="/" className={linkClass}>
             Home
           </NavLink>
+          <NavLink to="/stats" className={linkClass}>
+            Stats
+          </NavLink>
           <button
             type="button"
             onClick={() => onOpenAddModal?.()}

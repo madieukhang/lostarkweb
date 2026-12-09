@@ -211,3 +211,12 @@ export async function extractNamesFromImage(file, signal) {
     elapsedMs: typeof body.elapsedMs === 'number' ? body.elapsedMs : null,
   };
 }
+
+export async function fetchCommunityStats(signal) {
+  const response = await fetch('/api/stats', { signal });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body.error || 'Không thể tải dữ liệu thống kê lúc này.');
+  }
+  return body;
+}
