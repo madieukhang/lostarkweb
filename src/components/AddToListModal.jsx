@@ -61,7 +61,13 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export default function AddToListModal({ open, onClose }) {
+export default function AddToListModal({
+  open,
+  onClose,
+  initialName = '',
+  initialType = 'black',
+  openKey = 0,
+}) {
   const [type, setType] = useState('black');
   const [name, setName] = useState('');
   const [raidChoice, setRaidChoice] = useState(SELECTABLE_RAIDS[0]);
@@ -107,6 +113,14 @@ export default function AddToListModal({ open, onClose }) {
     dragDepthRef.current = 0;
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
+
+  useEffect(() => {
+    if (!open) return;
+    resetForm();
+    setType(['black', 'watch', 'white'].includes(initialType) ? initialType : 'black');
+    setName(initialName || '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, openKey]);
 
   useEffect(() => {
     if (!imagePreviewUrl) return undefined;

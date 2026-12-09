@@ -40,6 +40,8 @@ export default function SearchBox({
   batchError = '',
   ocrNotice = '',
   onClearBatchError,
+  syncedBatchText = '',
+  syncedBatchKey = 0,
   recentItems = [],
   onClearRecent,
 }) {
@@ -66,6 +68,12 @@ export default function SearchBox({
   const busy = batchLoading || ocrLoading;
   const hasPendingImage = Boolean(lobbyImage && !lobbyImage.ocrDone);
   const activeError = imageError || batchError;
+
+  useEffect(() => {
+    if (syncedBatchKey > 0) {
+      setBatchInput(syncedBatchText);
+    }
+  }, [syncedBatchKey, syncedBatchText]);
 
   useEffect(() => {
     lobbyImageUrlRef.current = lobbyImage?.previewUrl || '';

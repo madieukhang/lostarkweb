@@ -49,6 +49,45 @@ export function normalizeNameKey(name) {
   return String(name || '').trim().toLowerCase();
 }
 
+export function stripDiacriticsKey(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .replace(/[øØ]/g, 'o')
+    .replace(/[łŁ]/g, 'l')
+    .replace(/ß/g, 's')
+    .trim()
+    .toLowerCase();
+}
+
+const DIACRITIC_CHAR_CLASSES = {
+  a: '[aàáâãäåăąā]',
+  c: '[cçćč]',
+  d: '[dđď]',
+  e: '[eèéêëęěē]',
+  g: '[gğġ]',
+  i: '[iìíîïıīį]',
+  l: '[lłľĺ]',
+  n: '[nñńň]',
+  o: '[oòóôõöøőō]',
+  r: '[rřŕ]',
+  s: '[sśšşß]',
+  t: '[tťţ]',
+  u: '[uùúûüűūů]',
+  y: '[yýÿ]',
+  z: '[zźżž]',
+};
+
+export function buildDiacriticRegexPattern(raw) {
+  const stripped = stripDiacriticsKey(raw).slice(0, 40);
+  let pattern = '';
+  for (const ch of stripped) {
+    pattern += DIACRITIC_CHAR_CLASSES[ch] || escapeRegex(ch);
+  }
+  return pattern;
+}
+
 export function normalizeCombatScore(value) {
   if (value === null || value === undefined || value === 0 || value === false) return '';
   const text = String(value).trim();
@@ -295,6 +334,7 @@ export function resolveEvidenceUrl(entry, evidenceMap) {
 export function buildCharacterCard({
   displayName,
   matchedFrom = '',
+  matchedByDiacritic = false,
   entries = {},
   snapshotMap = new Map(),
   fallbackRosterNames = [],
@@ -309,7 +349,10 @@ export function buildCharacterCard({
   else if (entries.white) status = 'white';
   else if (entries.trusted) status = 'trusted';
 
-  const snap = snapshotMap.get(normalizeNameKey(displayName));
+  const snap =
+    snapshotMap.get(normalizeNameKey(displayName)) ||
+    (matchedByDiacritic && matchedFrom ? snapshotMap.get(normalizeNameKey(matchedFrom)) : null) ||
+    (matchedByDiacritic && primaryEntry ? snapshotMap.get(normalizeNameKey(primaryEntry.name)) : null);
   const canonicalName = String(primaryEntry ? displayName : snap?.name || displayName).trim();
   const allCharacters = collectAllCharacters(orderedEntries, canonicalName, fallbackRosterNames);
   const canonicalKey = normalizeNameKey(canonicalName);
@@ -365,6 +408,7 @@ export function buildCharacterCard({
     noteCount: primaryEntry?.noteCount || 0,
     notes: primaryEntry?.notes || [],
     matchedFrom: normalizeNameKey(matchedFrom) !== canonicalKey ? matchedFrom : '',
+    matchedByDiacritic: Boolean(matchedByDiacritic),
     viaName,
     lists,
     alts,
@@ -378,9 +422,13 @@ function buildListQuery(baseFilter, scoped) {
 
 export async function searchCharacters(db, query) {
   const trimmed = String(query || '').trim();
-  const queryLower = trimmed.toLowerCase();
-  const regex = { $regex: `^${escapeRegex(trimmed)}`, $options: 'i' };
-  const baseFilter = { $or: [{ name: regex }, { allCharacters: regex }] };
+  const queryLower = normalizeNameKey(trimmed);
+  const queryStripped = stripDiacriticsKey(trimmed);
+  const exactRegexPattern = `^${escapeRegex(trimmed)}`;
+  const diacriticRegexPattern = `^${buildDiacriticRegexPattern(trimmed)}`;
+  const exactRegex = { $regex: exactRegexPattern, $options: 'i' };
+  const diacriticRegex = { $regex: diacriticRegexPattern, $options: 'i' };
+  const baseFilter = { $or: [{ name: diacriticRegex }, { allCharacters: diacriticRegex }] };
 
   const listDocsByType = await Promise.all(
     LIST_DEFINITIONS.map(async ({ type, collection, scoped }) => {
@@ -429,8 +477,10 @@ export async function searchCharacters(db, query) {
         }
       }
 
-      if (!entry.name.toLowerCase().startsWith(queryLower) && !targetGroup.matchedAlt) {
-        const altHit = entry.allCharacters.find((alt) => alt.toLowerCase().startsWith(queryLower));
+      if (!stripDiacriticsKey(entry.name).startsWith(queryStripped) && !targetGroup.matchedAlt) {
+        const altHit = entry.allCharacters.find((alt) =>
+          stripDiacriticsKey(alt).startsWith(queryStripped),
+        );
         if (altHit) targetGroup.matchedAlt = altHit;
       }
     }
@@ -440,11 +490,36 @@ export async function searchCharacters(db, query) {
   if (groups.length < 10) {
     const snapHits = await db
       .collection('roster_snapshots')
-      .find({ name: regex }, { projection: SNAPSHOT_PROJECTION })
+      .find({ name: exactRegex }, { projection: SNAPSHOT_PROJECTION })
       .limit(10)
       .toArray();
 
-    cleanSnapshots = snapHits.filter((snap) => !nameToGroup.has(normalizeNameKey(snap?.name)));
+    const seenSnapKeys = new Set();
+    for (const snap of snapHits) {
+      const key = normalizeNameKey(snap?.name);
+      if (!key || nameToGroup.has(key) || seenSnapKeys.has(key)) continue;
+      seenSnapKeys.add(key);
+      cleanSnapshots.push(snap);
+    }
+
+    if (
+      groups.length + cleanSnapshots.length < 10 &&
+      trimmed.length >= 2 &&
+      diacriticRegexPattern !== exactRegexPattern
+    ) {
+      const diacriticSnapHits = await db
+        .collection('roster_snapshots')
+        .find({ name: diacriticRegex }, { projection: SNAPSHOT_PROJECTION })
+        .limit(10)
+        .toArray();
+
+      for (const snap of diacriticSnapHits) {
+        const key = normalizeNameKey(snap?.name);
+        if (!key || nameToGroup.has(key) || seenSnapKeys.has(key)) continue;
+        seenSnapKeys.add(key);
+        cleanSnapshots.push(snap);
+      }
+    }
   }
 
   const namesToLoad = [];
@@ -512,13 +587,31 @@ export async function searchCharacters(db, query) {
   }
 
   cards.sort((a, b) => {
-    const aExact = normalizeNameKey(a.name) === queryLower || normalizeNameKey(a.matchedFrom) === queryLower ? 0 : 1;
-    const bExact = normalizeNameKey(b.name) === queryLower || normalizeNameKey(b.matchedFrom) === queryLower ? 0 : 1;
+    const aExact =
+      normalizeNameKey(a.name) === queryLower || normalizeNameKey(a.matchedFrom) === queryLower ? 0 : 1;
+    const bExact =
+      normalizeNameKey(b.name) === queryLower || normalizeNameKey(b.matchedFrom) === queryLower ? 0 : 1;
     if (aExact !== bExact) return aExact - bExact;
 
-    const aDirectPrefix = a.name.toLowerCase().startsWith(queryLower) ? 0 : 1;
-    const bDirectPrefix = b.name.toLowerCase().startsWith(queryLower) ? 0 : 1;
+    const aStrippedExact =
+      stripDiacriticsKey(a.name) === queryStripped ||
+      stripDiacriticsKey(a.matchedFrom) === queryStripped
+        ? 0
+        : 1;
+    const bStrippedExact =
+      stripDiacriticsKey(b.name) === queryStripped ||
+      stripDiacriticsKey(b.matchedFrom) === queryStripped
+        ? 0
+        : 1;
+    if (aStrippedExact !== bStrippedExact) return aStrippedExact - bStrippedExact;
+
+    const aDirectPrefix = normalizeNameKey(a.name).startsWith(queryLower) ? 0 : 1;
+    const bDirectPrefix = normalizeNameKey(b.name).startsWith(queryLower) ? 0 : 1;
     if (aDirectPrefix !== bDirectPrefix) return aDirectPrefix - bDirectPrefix;
+
+    const aStrippedPrefix = stripDiacriticsKey(a.name).startsWith(queryStripped) ? 0 : 1;
+    const bStrippedPrefix = stripDiacriticsKey(b.name).startsWith(queryStripped) ? 0 : 1;
+    if (aStrippedPrefix !== bStrippedPrefix) return aStrippedPrefix - bStrippedPrefix;
 
     const priorityDiff = (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9);
     if (priorityDiff !== 0) return priorityDiff;
@@ -530,7 +623,7 @@ export async function searchCharacters(db, query) {
   return cards.slice(0, 10);
 }
 
-function buildEntryIndexMap(docs, listType) {
+function buildEntryIndexMap(docs, listType, keyFn = normalizeNameKey) {
   const directMap = new Map();
   const aliasMap = new Map();
   const entries = [];
@@ -539,14 +632,14 @@ function buildEntryIndexMap(docs, listType) {
     const entry = serializeListEntry(rawDoc, listType);
     if (!entry?.name) continue;
     entries.push(entry);
-    const mainKey = normalizeNameKey(entry.name);
+    const mainKey = keyFn(entry.name);
     if (mainKey && !directMap.has(mainKey)) {
-      directMap.set(mainKey, entry);
+      directMap.set(mainKey, { entry, matchedName: entry.name });
     }
     for (const alt of entry.allCharacters) {
-      const altKey = normalizeNameKey(alt);
+      const altKey = keyFn(alt);
       if (altKey && !aliasMap.has(altKey)) {
-        aliasMap.set(altKey, entry);
+        aliasMap.set(altKey, { entry, matchedName: alt });
       }
     }
   }
@@ -586,12 +679,60 @@ export async function checkCharacters(db, rawNames) {
   const namesToLoad = [...names];
   const allMatchedEntries = [];
   for (const { type, docs } of listDocsByType) {
-    mapsByType[type] = buildEntryIndexMap(docs, type);
+    mapsByType[type] = buildEntryIndexMap(docs, type, normalizeNameKey);
     allMatchedEntries.push(...mapsByType[type].entries);
     for (const doc of docs) {
       if (doc?.name) namesToLoad.push(doc.name);
       if (Array.isArray(doc?.allCharacters)) {
         for (const alt of doc.allCharacters) namesToLoad.push(alt);
+      }
+    }
+  }
+
+  const unmatchedNames = names.filter((queriedName) => {
+    const key = normalizeNameKey(queriedName);
+    return (
+      !mapsByType.black.get(key) &&
+      !mapsByType.watch.get(key) &&
+      !mapsByType.white.get(key) &&
+      !mapsByType.trusted.get(key)
+    );
+  });
+
+  const fallbackMapsByType = {};
+  if (unmatchedNames.length > 0) {
+    const regexClauses = [];
+    for (const unmatched of unmatchedNames) {
+      const pattern = buildDiacriticRegexPattern(unmatched);
+      if (!pattern) continue;
+      const anchoredRegex = { $regex: `^${pattern}$`, $options: 'i' };
+      regexClauses.push({ name: anchoredRegex }, { allCharacters: anchoredRegex });
+    }
+
+    if (regexClauses.length > 0) {
+      const fallbackFilter = { $or: regexClauses };
+      const fallbackDocsByType = await Promise.all(
+        LIST_DEFINITIONS.map(async ({ type, collection, scoped }) => {
+          const docs = await db
+            .collection(collection)
+            .find(buildListQuery(fallbackFilter, scoped), {
+              projection: LIST_PROJECTION,
+            })
+            .limit(32)
+            .toArray();
+          return { type, docs };
+        }),
+      );
+
+      for (const { type, docs } of fallbackDocsByType) {
+        fallbackMapsByType[type] = buildEntryIndexMap(docs, type, stripDiacriticsKey);
+        allMatchedEntries.push(...fallbackMapsByType[type].entries);
+        for (const doc of docs) {
+          if (doc?.name) namesToLoad.push(doc.name);
+          if (Array.isArray(doc?.allCharacters)) {
+            for (const alt of doc.allCharacters) namesToLoad.push(alt);
+          }
+        }
       }
     }
   }
@@ -605,22 +746,86 @@ export async function checkCharacters(db, rawNames) {
     const snap = snapshotMap.get(normalizeNameKey(queriedName));
     if (snap?.rosterName) rosterNames.push(snap.rosterName);
   }
+  for (const type of ['black', 'watch', 'white', 'trusted']) {
+    const fallbackEntries = fallbackMapsByType[type]?.entries || [];
+    for (const entry of fallbackEntries) {
+      const snap = snapshotMap.get(normalizeNameKey(entry.name));
+      if (snap?.rosterName) rosterNames.push(snap.rosterName);
+    }
+  }
   const rosterMap = await loadRosterSiblings(db, rosterNames, snapshotMap);
 
   const results = names.map((queriedName) => {
     const key = normalizeNameKey(queriedName);
-    const entries = {
+    const exactMatches = {
       black: mapsByType.black.get(key),
       watch: mapsByType.watch.get(key),
       white: mapsByType.white.get(key),
       trusted: mapsByType.trusted.get(key),
     };
-    const snap = snapshotMap.get(key);
+    const hasExactMatch = Boolean(
+      exactMatches.black || exactMatches.watch || exactMatches.white || exactMatches.trusted,
+    );
+
+    if (hasExactMatch) {
+      const entries = {
+        black: exactMatches.black?.entry || null,
+        watch: exactMatches.watch?.entry || null,
+        white: exactMatches.white?.entry || null,
+        trusted: exactMatches.trusted?.entry || null,
+      };
+      const snap = snapshotMap.get(key);
+      const fallbackRosterNames = snap?.rosterName
+        ? rosterMap.get(normalizeNameKey(snap.rosterName)) || []
+        : [];
+      return buildCharacterCard({
+        displayName: queriedName,
+        entries,
+        snapshotMap,
+        fallbackRosterNames,
+        evidenceMap,
+      });
+    }
+
+    const strippedKey = stripDiacriticsKey(queriedName);
+    const fallbackMatches = {
+      black: fallbackMapsByType.black?.get(strippedKey) || null,
+      watch: fallbackMapsByType.watch?.get(strippedKey) || null,
+      white: fallbackMapsByType.white?.get(strippedKey) || null,
+      trusted: fallbackMapsByType.trusted?.get(strippedKey) || null,
+    };
+    const primaryFallbackMatch =
+      fallbackMatches.black ||
+      fallbackMatches.watch ||
+      fallbackMatches.white ||
+      fallbackMatches.trusted ||
+      null;
+    const entries = {
+      black: fallbackMatches.black?.entry || null,
+      watch: fallbackMatches.watch?.entry || null,
+      white: fallbackMatches.white?.entry || null,
+      trusted: fallbackMatches.trusted?.entry || null,
+    };
+    const primaryEntry = entries.black || entries.watch || entries.white || entries.trusted;
+    const fallbackMatchedFrom =
+      primaryFallbackMatch &&
+      primaryEntry &&
+      normalizeNameKey(primaryFallbackMatch.matchedName) !== normalizeNameKey(primaryEntry.name)
+        ? primaryFallbackMatch.matchedName
+        : '';
+
+    const snap =
+      snapshotMap.get(key) ||
+      (primaryFallbackMatch ? snapshotMap.get(normalizeNameKey(primaryFallbackMatch.matchedName)) : null) ||
+      (primaryEntry ? snapshotMap.get(normalizeNameKey(primaryEntry.name)) : null);
     const fallbackRosterNames = snap?.rosterName
       ? rosterMap.get(normalizeNameKey(snap.rosterName)) || []
       : [];
+
     return buildCharacterCard({
       displayName: queriedName,
+      matchedFrom: fallbackMatchedFrom,
+      matchedByDiacritic: Boolean(primaryEntry),
       entries,
       snapshotMap,
       fallbackRosterNames,

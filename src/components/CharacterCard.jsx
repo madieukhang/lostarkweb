@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileText, Globe, Image as ImageIcon, ShieldCheck } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileText, Flag, Globe, Image as ImageIcon, Link2, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import {
   STATUS_META,
@@ -14,8 +14,9 @@ import EvidenceModal from './EvidenceModal';
 
 const ALT_PREVIEW_LIMIT = 3;
 
-export default function CharacterCard({ item, elapsedMs = null }) {
+export default function CharacterCard({ item, elapsedMs = null, onReport = null }) {
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [altsExpanded, setAltsExpanded] = useState(false);
   const [openNotesKey, setOpenNotesKey] = useState(null);
   const [activeEvidence, setActiveEvidence] = useState(null);
@@ -38,6 +39,19 @@ export default function CharacterCard({ item, elapsedMs = null }) {
       await navigator.clipboard.writeText(item.name);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard permission may be unavailable
+    }
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.searchParams.set('q', item.name);
+      await navigator.clipboard.writeText(url.toString());
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1500);
     } catch {
       // clipboard permission may be unavailable
     }
@@ -106,22 +120,74 @@ export default function CharacterCard({ item, elapsedMs = null }) {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
-          title="Sao chép tên nhân vật"
-        >
-          {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-          <span>{copied ? 'Đã chép' : 'Copy'}</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+            title="Sao chép tên nhân vật"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            <span>{copied ? 'Đã chép' : 'Copy'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200"
+            title="Sao chép liên kết chia sẻ"
+          >
+            {linkCopied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Link2 className="h-3.5 w-3.5" />}
+            <span>{linkCopied ? 'Đã chép' : 'Link'}</span>
+          </button>
+          {onReport && (
+            <button
+              type="button"
+              onClick={() => onReport(item.name, item.status === 'watch' ? 'watch' : 'black')}
+              className="inline-flex items-center gap-1 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-xs text-violet-300 transition hover:border-violet-400/50 hover:bg-violet-500/20"
+              title="Gửi yêu cầu thêm / cập nhật danh sách"
+            >
+              <Flag className="h-3.5 w-3.5" />
+              <span>Report</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Matched via main/alt context */}
       {(item.viaName || item.matchedFrom) && (
         <div className="mt-2 flex items-center gap-1.5 pl-1 text-xs text-zinc-400">
           <span className="text-zinc-500">↳</span>
-          {item.viaName ? (
+          {item.matchedByDiacritic ? (
+            item.viaName && item.matchedFrom ? (
+              <span>
+                khớp không dấu với <strong className="font-medium text-zinc-200">{item.matchedFrom}</strong> · qua hồ sơ{' '}
+                <a
+                  href={getRosterUrl(item.viaName)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-sky-400 hover:underline"
+                >
+                  {item.viaName}
+                </a>
+              </span>
+            ) : item.viaName ? (
+              <span>
+                khớp không dấu qua hồ sơ{' '}
+                <a
+                  href={getRosterUrl(item.viaName)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-sky-400 hover:underline"
+                >
+                  {item.viaName}
+                </a>
+              </span>
+            ) : (
+              <span>
+                khớp không dấu từ alt <strong className="font-medium text-zinc-200">{item.matchedFrom}</strong>
+              </span>
+            )
+          ) : item.viaName ? (
             <span>
               qua hồ sơ{' '}
               <a

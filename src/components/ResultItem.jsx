@@ -1,11 +1,63 @@
 import { STATUS_META, formatItemLevel } from '../lib/classes';
 import ClassIcon from './ClassIcon';
 
+function stripDiacriticsChar(ch) {
+  return ch
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .replace(/[øØ]/g, 'o')
+    .replace(/[łŁ]/g, 'l')
+    .replace(/ß/g, 's')
+    .toLowerCase();
+}
+
+function renderHighlightedName(label, query) {
+  const trimmedQuery = String(query || '').trim();
+  if (!trimmedQuery || !label) return label;
+
+  const strippedQuery = Array.from(trimmedQuery).map(stripDiacriticsChar).join('');
+  if (!strippedQuery) return label;
+
+  const codepoints = Array.from(label);
+  let strippedLabel = '';
+  const strippedToCodepointStart = [];
+  const strippedToCodepointEnd = [];
+
+  for (let i = 0; i < codepoints.length; i += 1) {
+    const clean = stripDiacriticsChar(codepoints[i]);
+    for (let j = 0; j < clean.length; j += 1) {
+      strippedToCodepointStart.push(i);
+      let end = i + 1;
+      while (end < codepoints.length && /[\u0300-\u036f]/.test(codepoints[end])) {
+        end += 1;
+      }
+      strippedToCodepointEnd.push(end);
+      strippedLabel += clean[j];
+    }
+  }
+
+  const matchStart = strippedLabel.indexOf(strippedQuery);
+  if (matchStart === -1) return label;
+  const matchEnd = matchStart + strippedQuery.length - 1;
+  const origStart = strippedToCodepointStart[matchStart];
+  const origEnd = strippedToCodepointEnd[matchEnd];
+
+  const before = codepoints.slice(0, origStart).join('');
+  const matched = codepoints.slice(origStart, origEnd).join('');
+  const after = codepoints.slice(origEnd).join('');
+
+  return (
+    <>
+      {before}
+      <strong className="text-violet-300">{matched}</strong>
+      {after}
+    </>
+  );
+}
+
 export default function ResultItem({ item, query, active, onClick, id }) {
   const label = String(item?.name ?? '');
-  const trimmedQuery = query.trim();
-  const escaped = trimmedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = trimmedQuery ? label.split(new RegExp(`(${escaped})`, 'ig')) : [label];
 
   const statusKey = item?.status || (item?.reason ? 'black' : 'clean');
   const meta = STATUS_META[statusKey] || STATUS_META.clean;
@@ -30,15 +82,7 @@ export default function ResultItem({ item, query, active, onClick, id }) {
           <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dotClass}`} title={meta.label} />
           <ClassIcon classId={item?.classId} size="sm" />
           <span className="truncate font-medium text-zinc-100">
-            {parts.map((part, index) =>
-              trimmedQuery && part.toLowerCase() === trimmedQuery.toLowerCase() ? (
-                <strong key={index} className="text-violet-300">
-                  {part}
-                </strong>
-              ) : (
-                part
-              ),
-            )}
+            {renderHighlightedName(label, query)}
           </span>
           {ilvlText && (
             <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
