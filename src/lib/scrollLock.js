@@ -8,7 +8,10 @@ export function lockBodyScroll() {
 
   if (lockCount === 0) {
     const docEl = document.documentElement;
-    const widthBefore = docEl.clientWidth;
+    const fixedNav = document.querySelector('[data-scroll-lock-fixed]');
+
+    const bodyWidthBefore = document.body.getBoundingClientRect().width;
+    const navWidthBefore = fixedNav ? fixedNav.getBoundingClientRect().width : bodyWidthBefore;
 
     prevHtmlOverflow = docEl.style.overflow;
     prevBodyOverflow = document.body.style.overflow;
@@ -17,12 +20,18 @@ export function lockBodyScroll() {
     docEl.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
 
-    const widthAfter = docEl.clientWidth;
-    const shiftPx = Math.max(0, widthAfter - widthBefore);
-    if (shiftPx > 0) {
+    const bodyWidthAfter = document.body.getBoundingClientRect().width;
+    const navWidthAfter = fixedNav ? fixedNav.getBoundingClientRect().width : bodyWidthAfter;
+
+    const bodyShift = Math.max(0, Math.round(bodyWidthAfter - bodyWidthBefore));
+    const navShift = Math.max(0, Math.round(navWidthAfter - navWidthBefore));
+
+    if (bodyShift > 0) {
       const currentBodyPad = Number.parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
-      document.body.style.paddingRight = `${currentBodyPad + shiftPx}px`;
-      docEl.style.setProperty('--scrollbar-comp', `${shiftPx}px`);
+      document.body.style.paddingRight = `${currentBodyPad + bodyShift}px`;
+    }
+    if (navShift > 0) {
+      docEl.style.setProperty('--scrollbar-comp', `${navShift}px`);
     }
   }
 
