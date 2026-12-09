@@ -1,16 +1,45 @@
-import { AlertCircle, LoaderCircle, Search, Users, X } from 'lucide-react';
+import { AlertCircle, ImagePlus, LoaderCircle, Search, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDebounce } from '../hooks/useDebounce';
-import { MAX_CHECK_NAMES, parseNameList, searchItems } from '../lib/api';
+import { MAX_CHECK_NAMES, MAX_OCR_RAW_BYTES, parseNameList, searchItems } from '../lib/api';
 import ResultItem from './ResultItem';
+
+function formatFileSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function extractImageFromClipboard(clipboardData) {
+  const items = clipboardData?.items;
+  if (items && items.length > 0) {
+    for (const item of items) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) return file;
+      }
+    }
+  }
+  const files = clipboardData?.files;
+  if (files && files.length > 0) {
+    for (const file of files) {
+      if (file.type.startsWith('image/')) return file;
+    }
+  }
+  return null;
+}
 
 export default function SearchBox({
   mode,
   onModeChange,
   onSelect,
   onBatchCheck,
+  onImageCheck,
   batchLoading = false,
+  ocrLoading = false,
   batchError = '',
+  ocrNotice = '',
+  onClearBatchError,
   recentItems = [],
   onClearRecent,
 }) {
@@ -23,12 +52,92 @@ export default function SearchBox({
   const [open, setOpen] = useState(false);
 
   const [batchInput, setBatchInput] = useState('');
+  const [lobbyImage, setLobbyImage] = useState(null);
+  const [imageError, setImageError] = useState('');
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
 
   const controller = useRef(null);
   const container = useRef(null);
   const singleInputRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const lobbyImageUrlRef = useRef('');
 
   const parsedBatchNames = useMemo(() => parseNameList(batchInput), [batchInput]);
+  const busy = batchLoading || ocrLoading;
+  const hasPendingImage = Boolean(lobbyImage && !lobbyImage.ocrDone);
+  const activeError = imageError || batchError;
+
+  useEffect(() => {
+    lobbyImageUrlRef.current = lobbyImage?.previewUrl || '';
+  }, [lobbyImage]);
+
+  useEffect(() => {
+    return () => {
+      if (lobbyImageUrlRef.current) {
+        URL.revokeObjectURL(lobbyImageUrlRef.current);
+      }
+    };
+  }, []);
+
+  const attachLobbyImage = (file) => {
+    if (!file) return;
+    const isImage =
+      file.type.startsWith('image/') ||
+      /\.(png|jpe?g|webp|gif)$/i.test(file.name || '');
+    if (!isImage) {
+      setImageError('Định dạng ảnh không hợp lệ (chỉ hỗ trợ PNG, JPG, WEBP, GIF).');
+      return;
+    }
+    if (file.size > MAX_OCR_RAW_BYTES) {
+      setImageError('Ảnh quá lớn (tối đa 10 MB).');
+      return;
+    }
+
+    setImageError('');
+    onClearBatchError?.();
+
+    const previewUrl = URL.createObjectURL(file);
+    setLobbyImage((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return {
+        id: `${Date.now()}-${Math.random()}`,
+        file,
+        previewUrl,
+        name: file.name || 'lobby-screenshot.png',
+        size: file.size,
+        ocrDone: false,
+      };
+    });
+  };
+
+  const clearLobbyImage = () => {
+    setLobbyImage((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+    setImageError('');
+    if (imageInputRef.current) imageInputRef.current.value = '';
+  };
+
+  const handleBatchSubmit = () => {
+    if (busy) return;
+    if (hasPendingImage && onImageCheck) {
+      const currentId = lobbyImage.id;
+      setImageError('');
+      onImageCheck(lobbyImage.file, {
+        onExtracted: (names) => {
+          setBatchInput(names.join('\n'));
+          setLobbyImage((cur) =>
+            cur && cur.id === currentId ? { ...cur, ocrDone: true } : cur,
+          );
+        },
+      });
+      return;
+    }
+    if (parsedBatchNames.length > 0) {
+      onBatchCheck(parsedBatchNames);
+    }
+  };
 
   const runSearch = () => {
     if (mode !== 'single') return;
@@ -87,6 +196,37 @@ export default function SearchBox({
     return () => document.removeEventListener('keydown', handleSlashShortcut);
   }, [mode, onModeChange]);
 
+  const attachLobbyImageRef = useRef(attachLobbyImage);
+  attachLobbyImageRef.current = attachLobbyImage;
+  const batchSubmitRef = useRef(handleBatchSubmit);
+  batchSubmitRef.current = handleBatchSubmit;
+
+  useEffect(() => {
+    if (mode !== 'batch') return undefined;
+    const handleWindowPaste = (event) => {
+      if (document.querySelector('[role="dialog"]')) return;
+      const file = extractImageFromClipboard(event.clipboardData);
+      if (!file) return;
+      event.preventDefault();
+      attachLobbyImageRef.current(file);
+    };
+    const handleWindowKeyDown = (event) => {
+      if (document.querySelector('[role="dialog"]')) return;
+      if (!(event.ctrlKey || event.metaKey) || event.key !== 'Enter') return;
+      const tag = event.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || event.target?.isContentEditable) return;
+      if (!hasPendingImage || busy) return;
+      event.preventDefault();
+      batchSubmitRef.current();
+    };
+    window.addEventListener('paste', handleWindowPaste);
+    window.addEventListener('keydown', handleWindowKeyDown);
+    return () => {
+      window.removeEventListener('paste', handleWindowPaste);
+      window.removeEventListener('keydown', handleWindowKeyDown);
+    };
+  }, [mode, hasPendingImage, busy]);
+
   const items = query.trim() ? results : recentItems;
 
   const select = (item) => {
@@ -96,6 +236,16 @@ export default function SearchBox({
   };
 
   const handleSinglePaste = (event) => {
+    const imageFile = extractImageFromClipboard(event.clipboardData);
+    if (imageFile) {
+      event.preventDefault();
+      setOpen(false);
+      setQuery('');
+      onModeChange('batch');
+      attachLobbyImage(imageFile);
+      return;
+    }
+
     const text = event.clipboardData?.getData('text') || '';
     const parsed = parseNameList(text);
     if (parsed.length >= 2) {
@@ -131,9 +281,7 @@ export default function SearchBox({
   const onBatchKeyDown = (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
       event.preventDefault();
-      if (parsedBatchNames.length > 0 && !batchLoading) {
-        onBatchCheck(parsedBatchNames);
-      }
+      handleBatchSubmit();
     }
   };
 
@@ -258,47 +406,142 @@ export default function SearchBox({
           )}
         </>
       ) : (
-        <div className="rounded-2xl border border-zinc-700 bg-zinc-900 p-4 text-left shadow-2xl shadow-black/20 focus-within:border-violet-500">
+        <div
+          onDragOver={(event) => {
+            if (Array.from(event.dataTransfer?.types || []).includes('Files')) {
+              event.preventDefault();
+              setIsDraggingImage(true);
+            }
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              setIsDraggingImage(false);
+            }
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setIsDraggingImage(false);
+            const file = event.dataTransfer?.files?.[0];
+            if (file) attachLobbyImage(file);
+          }}
+          className={`rounded-2xl border bg-zinc-900 p-4 text-left shadow-2xl shadow-black/20 transition focus-within:border-violet-500 ${
+            isDraggingImage ? 'border-violet-400 bg-violet-950/20' : 'border-zinc-700'
+          }`}
+        >
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) attachLobbyImage(file);
+              event.target.value = '';
+            }}
+          />
           <textarea
             rows={3}
             value={batchInput}
             onChange={(event) => setBatchInput(event.target.value)}
             onKeyDown={onBatchKeyDown}
-            placeholder="Dán danh sách tối đa 8 tên nhân vật (cách nhau bằng dấu cách, dấu phẩy hoặc xuống dòng)..."
+            placeholder="Dán tối đa 8 tên nhân vật hoặc nhấn Ctrl + V để dán ảnh Lobby..."
             className="w-full resize-none bg-transparent text-sm text-white outline-none placeholder:text-zinc-500"
           />
-          {batchError && (
-            <div className="mt-2 flex items-center gap-1.5 text-xs text-red-300">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              <span>{batchError}</span>
+
+          {lobbyImage && (
+            <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2">
+              <img
+                src={lobbyImage.previewUrl}
+                alt="Lobby screenshot preview"
+                className="h-11 w-16 shrink-0 rounded-lg border border-zinc-700 object-cover"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-zinc-200">
+                  {lobbyImage.ocrDone
+                    ? 'Đã lọc tên từ ảnh · Có thể sửa text ở trên'
+                    : 'Ảnh Lobby sẵn sàng · Ctrl+V để đổi ảnh'}
+                </p>
+                <p className="truncate text-[11px] text-zinc-500">
+                  {lobbyImage.name} · {formatFileSize(lobbyImage.size)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={clearLobbyImage}
+                aria-label="Gỡ ảnh Lobby"
+                title="Gỡ ảnh (giữ nguyên tên đã lọc)"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
+
+          {activeError && (
+            <div className="mt-2 flex items-center gap-1.5 text-xs text-red-300">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{activeError}</span>
+            </div>
+          )}
+
+          {!activeError && ocrNotice && (
+            <div className="mt-2 flex items-center gap-1.5 text-xs text-amber-300/90">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{ocrNotice}</span>
+            </div>
+          )}
+
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-3">
             <span className="text-xs text-zinc-400">
-              Đã nhận diện <strong className="text-zinc-200">{parsedBatchNames.length}</strong>/{MAX_CHECK_NAMES} tên
-              <span className="ml-2 hidden text-zinc-500 sm:inline">(Ctrl + Enter)</span>
+              {ocrLoading ? (
+                'Đang lọc tên từ ảnh...'
+              ) : hasPendingImage ? (
+                'Đã gắn ảnh · Nhấn Check ngay để lọc tên'
+              ) : (
+                <>
+                  Đã nhận diện <strong className="text-zinc-200">{parsedBatchNames.length}</strong>/{MAX_CHECK_NAMES} tên
+                  <span className="ml-2 hidden text-zinc-500 sm:inline">(Ctrl + Enter)</span>
+                </>
+              )}
             </span>
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                disabled={!batchInput}
-                tabIndex={batchInput ? 0 : -1}
-                aria-hidden={!batchInput}
-                onClick={() => setBatchInput('')}
-                className={`inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 px-3 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 ${
-                  batchInput ? 'opacity-100' : 'invisible pointer-events-none opacity-0'
+                disabled={busy}
+                onClick={() => imageInputRef.current?.click()}
+                title="Chọn ảnh Lobby hoặc bấm Ctrl + V"
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-800 px-2.5 text-xs text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800/70 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ImagePlus className="h-3.5 w-3.5" />
+                <span>Ảnh</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy || (!batchInput && !lobbyImage)}
+                tabIndex={batchInput || lobbyImage ? 0 : -1}
+                aria-hidden={!batchInput && !lobbyImage}
+                onClick={() => {
+                  setBatchInput('');
+                  clearLobbyImage();
+                  onClearBatchError?.();
+                }}
+                className={`inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-zinc-800 px-3 text-xs text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  batchInput || lobbyImage ? 'opacity-100' : 'invisible pointer-events-none opacity-0'
                 }`}
               >
                 Xóa
               </button>
               <button
                 type="button"
-                disabled={parsedBatchNames.length === 0 || batchLoading}
-                onClick={() => onBatchCheck(parsedBatchNames)}
+                disabled={busy || (!hasPendingImage && parsedBatchNames.length === 0)}
+                onClick={handleBatchSubmit}
                 className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-4 text-xs font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {batchLoading && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                <span>Check ngay</span>
+                {busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                <span>
+                  {ocrLoading ? 'Đang đọc ảnh...' : batchLoading ? 'Đang check...' : 'Check ngay'}
+                </span>
               </button>
             </div>
           </div>

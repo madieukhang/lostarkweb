@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import CharacterCard from '../components/CharacterCard';
 import RecentEntries from '../components/RecentEntries';
 import SearchBox from '../components/SearchBox';
-import { checkNames } from '../lib/api';
+import { checkNames, extractNamesFromImage } from '../lib/api';
 import { getRosterUrl } from '../lib/classes';
 
 const RECENT_KEY = 'lostark-recent-searches';
@@ -15,7 +15,9 @@ export default function Home() {
 
   const [batchResult, setBatchResult] = useState(null);
   const [batchLoading, setBatchLoading] = useState(false);
+  const [ocrLoading, setOcrLoading] = useState(false);
   const [batchError, setBatchError] = useState('');
+  const [ocrNotice, setOcrNotice] = useState('');
   const batchController = useRef(null);
 
   useEffect(() => {
@@ -64,8 +66,10 @@ export default function Home() {
     const controller = new AbortController();
     batchController.current = controller;
 
+    setOcrLoading(false);
     setBatchLoading(true);
     setBatchError('');
+    setOcrNotice('');
 
     checkNames(names, controller.signal)
       .then((payload) => {
@@ -83,6 +87,54 @@ export default function Home() {
           setBatchLoading(false);
         }
       });
+  };
+
+  const runImageLobbyCheck = async (file, { onExtracted } = {}) => {
+    if (!file) return;
+    batchController.current?.abort();
+    const controller = new AbortController();
+    batchController.current = controller;
+
+    setOcrLoading(true);
+    setBatchLoading(false);
+    setBatchError('');
+    setOcrNotice('');
+
+    try {
+      const ocr = await extractNamesFromImage(file, controller.signal);
+      if (controller.signal.aborted) return;
+
+      if (!ocr.names.length) {
+        setBatchError(
+          'Không tìm thấy tên nhân vật nào trong ảnh. Hãy thử chụp rõ phần danh sách tổ đội hơn.',
+        );
+        return;
+      }
+
+      onExtracted?.(ocr.names);
+      if (ocr.truncated) {
+        setOcrNotice(
+          `Phát hiện ${ocr.totalDetected} tên trong ảnh — đang kiểm tra ${ocr.names.length} tên đầu.`,
+        );
+      }
+
+      setOcrLoading(false);
+      setBatchLoading(true);
+
+      const payload = await checkNames(ocr.names, controller.signal);
+      if (!controller.signal.aborted) {
+        setBatchResult(payload);
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError' && !controller.signal.aborted) {
+        setBatchError(error.message || 'Không thể đọc ảnh lúc này.');
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setOcrLoading(false);
+        setBatchLoading(false);
+      }
+    }
   };
 
   const batchItems = batchResult?.results || [];
@@ -112,8 +164,15 @@ export default function Home() {
           onModeChange={setMode}
           onSelect={select}
           onBatchCheck={runBatchCheck}
+          onImageCheck={runImageLobbyCheck}
           batchLoading={batchLoading}
+          ocrLoading={ocrLoading}
           batchError={batchError}
+          ocrNotice={ocrNotice}
+          onClearBatchError={() => {
+            setBatchError('');
+            setOcrNotice('');
+          }}
           recentItems={recent}
           onClearRecent={clearRecent}
         />
