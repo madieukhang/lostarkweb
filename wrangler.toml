@@ -2,3 +2,6 @@ name = "la-general"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "dist"
+
+[placement]
+region = "gcp:asia-southeast1"
