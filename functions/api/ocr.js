@@ -118,6 +118,10 @@ function isGemini3Model(model) {
   return /^gemini-3(?:[.-]|$)/i.test(String(model || '').trim());
 }
 
+function isValidGeminiModel(model) {
+  return /^gemini-[a-z0-9._-]+$/i.test(String(model || '').trim());
+}
+
 function parsePositiveInt(raw, fallback, min = 1, max = Number.MAX_SAFE_INTEGER) {
   const num = Number.parseInt(String(raw ?? ''), 10);
   if (!Number.isFinite(num) || num < min) return fallback;
@@ -134,7 +138,7 @@ function parseGeminiModels(env) {
   const selected = [];
   const seen = new Set();
   for (const model of requested) {
-    if (!isGemini3Model(model)) continue;
+    if (!isValidGeminiModel(model)) continue;
     const key = model.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -147,7 +151,7 @@ function parseGeminiModels(env) {
     String(env.GEMINI_MODEL_WAITLIST || '')
       .split(',')
       .map((m) => m.trim().toLowerCase())
-      .filter((m) => m && m !== 'none' && m !== 'off' && isGemini3Model(m)),
+      .filter((m) => m && m !== 'none' && m !== 'off' && isValidGeminiModel(m)),
   );
   if (waitlistKeys.size > 0) {
     models = models.filter((model) => !waitlistKeys.has(model.toLowerCase()));
@@ -159,6 +163,9 @@ function parseGeminiModels(env) {
 function parseEnvConfig(env) {
   return {
     apiKey: String(env.GEMINI_API_KEY || '').trim(),
+    apiBaseUrl: String(env.GEMINI_API_BASE_URL || 'https://generativelanguage.googleapis.com')
+      .trim()
+      .replace(/\/+$/, ''),
     models: parseGeminiModels(env),
     maxOutputTokens: parsePositiveInt(env.GEMINI_MAX_OUTPUT_TOKENS, DEFAULT_MAX_OUTPUT_TOKENS, 128, 2048),
     ipLimit10m: parsePositiveInt(env.OCR_IP_LIMIT_10M, DEFAULT_IP_LIMIT_10M, 1, 500),
@@ -262,142 +269,265 @@ async function fetchWithDeadline(url, init, timeoutMs) {
   }
 }
 
-async function runGeminiOcrWithFallback({ apiKey, models, maxOutputTokens, imageBase64, mimeType }) {
+function parseGeminiErrorBody(bodyText) {
+  const raw = String(bodyText || '').trim();
+  let errorStatus = '';
+  let message = '';
+
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      errorStatus = String(parsed?.error?.status || '').trim();
+      message = String(parsed?.error?.message || '').trim();
+    } catch {
+      // Fallback to raw text below when upstream returns non-JSON (e.g. HTML gateway error).
+    }
+  }
+
+  if (!message) {
+    message = raw.replace(/\s+/g, ' ').trim();
+  }
+
+  const sanitized = message.replace(/([?&]key=)[^&\s]+/gi, '$1[redacted]');
+  const detail = sanitized.length > 160 ? `${sanitized.slice(0, 157)}...` : sanitized;
+  return { errorStatus, message: sanitized, detail };
+}
+
+function classifyGeminiHttpError(status, errorStatus, message) {
+  const combined = `${errorStatus} ${message}`;
+  if (status === 400 && /location is not supported/i.test(message)) {
+    return 'GEMINI_LOCATION_UNSUPPORTED';
+  }
+  if (
+    status === 401 ||
+    status === 403 ||
+    errorStatus === 'API_KEY_INVALID' ||
+    /api[_\s-]*key/i.test(message)
+  ) {
+    return 'GEMINI_AUTH_ERROR';
+  }
+  if (
+    status === 429 ||
+    /resource_exhausted|quota|rate limit|too many requests/i.test(combined)
+  ) {
+    return 'GEMINI_QUOTA_EXCEEDED';
+  }
+  if (
+    status === 404 ||
+    errorStatus === 'NOT_FOUND' ||
+    /is not found/i.test(message)
+  ) {
+    return 'GEMINI_MODEL_UNAVAILABLE';
+  }
+  return 'GEMINI_UPSTREAM_ERROR';
+}
+
+function buildGeminiOcrErrorMessage(code, colo) {
+  if (code === 'GEMINI_LOCATION_UNSUPPORTED') {
+    const edgeLabel = colo ? ` (${colo})` : '';
+    return `Máy chủ Cloudflare gần nhất${edgeLabel} đang bị Google Gemini giới hạn vùng địa lý. Vui lòng thử lại sau hoặc dán danh sách tên dạng chữ.`;
+  }
+  if (code === 'GEMINI_AUTH_ERROR') {
+    return 'Cấu hình GEMINI_API_KEY cho tính năng đọc ảnh không hợp lệ hoặc chưa được cấp quyền.';
+  }
+  return 'Không thể đọc ảnh lúc này. Vui lòng thử lại hoặc nhập tên trực tiếp.';
+}
+
+async function runGeminiOcrWithFallback({
+  apiKey,
+  apiBaseUrl,
+  models,
+  maxOutputTokens,
+  imageBase64,
+  mimeType,
+}) {
   const deadline = Date.now() + GEMINI_TOTAL_DEADLINE_MS;
   const failures = [];
   let sawQuotaLimit = false;
+  let lastErrorCode = 'GEMINI_UPSTREAM_ERROR';
   let protectNextFallback = true;
 
   for (let i = 0; i < models.length; i += 1) {
     const model = models[i];
     const hasFallback = i < models.length - 1;
-    const remainingMs = Math.max(0, deadline - Date.now());
-    if (remainingMs <= 0) break;
+    let includeThinkingConfig = isGemini3Model(model);
+    let retriedWithoutThinking = false;
 
-    const shouldProtectFallback = protectNextFallback && hasFallback;
-    const attemptTimeoutMs = resolveAttemptTimeoutMs({
-      remainingMs,
-      hasFallback: shouldProtectFallback,
-    });
+    while (true) {
+      const remainingMs = Math.max(0, deadline - Date.now());
+      if (remainingMs <= 0) break;
 
-    const generationConfig = {
-      maxOutputTokens,
-      responseMimeType: 'application/json',
-      ...(isGemini3Model(model) ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
-    };
+      const shouldProtectFallback = protectNextFallback && hasFallback;
+      const attemptTimeoutMs = resolveAttemptTimeoutMs({
+        remainingMs,
+        hasFallback: shouldProtectFallback,
+      });
 
-    const requestBody = JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: GEMINI_PROMPT },
-            { inlineData: { mimeType, data: imageBase64 } },
-          ],
-        },
-      ],
-      generationConfig,
-    });
+      const generationConfig = {
+        maxOutputTokens,
+        responseMimeType: 'application/json',
+        ...(includeThinkingConfig ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+      };
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const requestBody = JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: GEMINI_PROMPT },
+              { inlineData: { mimeType, data: imageBase64 } },
+            ],
+          },
+        ],
+        generationConfig,
+      });
 
-    let aiRes;
-    try {
-      aiRes = await fetchWithDeadline(
-        endpoint,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: requestBody,
-        },
-        attemptTimeoutMs,
-      );
-    } catch (error) {
-      failures.push(`${model}: ${error?.name || error?.message || 'network'}`);
-      if (error?.name === 'AbortError') {
-        protectNextFallback = false;
-      } else {
-        protectNextFallback = true;
-      }
-      if (hasFallback) continue;
-      break;
-    }
+      const endpoint = `${apiBaseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-    if (!aiRes.ok) {
-      const bodyText = await aiRes.text().catch(() => '');
-      failures.push(`${model}: HTTP ${aiRes.status}`);
-      if (aiRes.status === 429 || bodyText.toLowerCase().includes('resource_exhausted') || bodyText.toLowerCase().includes('quota')) {
-        sawQuotaLimit = true;
-      }
-      if (shouldFailoverGeminiModel(aiRes.status, bodyText) && hasFallback) {
-        protectNextFallback = true;
-        continue;
-      }
-      break;
-    }
-
-    let payload;
-    try {
-      payload = await aiRes.json();
-    } catch {
-      failures.push(`${model}: response read error`);
-      if (hasFallback) {
-        protectNextFallback = true;
-        continue;
-      }
-      break;
-    }
-
-    const { finishReason, text } = extractGeminiResponse(payload);
-    if (finishReason === 'MAX_TOKENS') {
-      failures.push(`${model}: MAX_TOKENS`);
-      if (hasFallback) {
-        protectNextFallback = true;
-        continue;
-      }
-      break;
-    }
-
-    if (!text) {
-      failures.push(`${model}: empty response`);
-      if (hasFallback) {
-        protectNextFallback = true;
-        continue;
-      }
-      break;
-    }
-
-    const jsonMatch = text.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) {
-      failures.push(`${model}: non-JSON response`);
-      if (hasFallback) {
-        protectNextFallback = true;
-        continue;
-      }
-      break;
-    }
-
-    try {
-      const parsed = JSON.parse(jsonMatch[0]);
-      if (!Array.isArray(parsed)) {
-        failures.push(`${model}: non-array JSON`);
-        if (hasFallback) {
-          protectNextFallback = true;
-          continue;
-        }
+      let aiRes;
+      try {
+        aiRes = await fetchWithDeadline(
+          endpoint,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: requestBody,
+          },
+          attemptTimeoutMs,
+        );
+      } catch (error) {
+        const isTimeout = error?.name === 'AbortError' || error?.name === 'TimeoutError';
+        lastErrorCode = isTimeout ? 'GEMINI_TIMEOUT' : 'GEMINI_UPSTREAM_ERROR';
+        failures.push(`${model}: ${error?.name || error?.message || 'network'}`);
+        protectNextFallback = !isTimeout;
         break;
       }
-      return { ok: true, model, parsed };
-    } catch {
-      failures.push(`${model}: invalid JSON`);
-      if (hasFallback) {
-        protectNextFallback = true;
-        continue;
+
+      if (!aiRes.ok) {
+        const bodyText = await aiRes.text().catch(() => '');
+        const { errorStatus, message, detail } = parseGeminiErrorBody(bodyText);
+
+        if (
+          aiRes.status === 400 &&
+          includeThinkingConfig &&
+          !retriedWithoutThinking &&
+          /thinkingConfig|thinkingLevel/i.test(message)
+        ) {
+          includeThinkingConfig = false;
+          retriedWithoutThinking = true;
+          continue;
+        }
+
+        const classifiedCode = classifyGeminiHttpError(aiRes.status, errorStatus, message);
+        lastErrorCode = classifiedCode;
+        failures.push(`${model}: HTTP ${aiRes.status}${detail ? ` (${detail})` : ''}`);
+
+        if (classifiedCode === 'GEMINI_QUOTA_EXCEEDED') {
+          sawQuotaLimit = true;
+        }
+        if (shouldFailoverGeminiModel(aiRes.status, bodyText) && hasFallback) {
+          protectNextFallback = true;
+          break;
+        }
+        return {
+          ok: false,
+          code: classifiedCode,
+          sawQuotaLimit,
+          failures,
+        };
       }
-      break;
+
+      let payload;
+      try {
+        payload = await aiRes.json();
+      } catch {
+        lastErrorCode = 'GEMINI_UPSTREAM_ERROR';
+        failures.push(`${model}: response read error`);
+        if (hasFallback) {
+          protectNextFallback = true;
+          break;
+        }
+        return { ok: false, code: lastErrorCode, sawQuotaLimit, failures };
+      }
+
+      const { finishReason, text } = extractGeminiResponse(payload);
+      if (finishReason === 'MAX_TOKENS') {
+        lastErrorCode = 'GEMINI_UPSTREAM_ERROR';
+        failures.push(`${model}: MAX_TOKENS`);
+        if (hasFallback) {
+          protectNextFallback = true;
+          break;
+        }
+        return { ok: false, code: lastErrorCode, sawQuotaLimit, failures };
+      }
+
+      if (!text) {
+        lastErrorCode = 'GEMINI_UPSTREAM_ERROR';
+        failures.push(`${model}: empty response`);
+        if (hasFallback) {
+          protectNextFallback = true;
+          break;
+        }
+        return { ok: false, code: lastErrorCode, sawQuotaLimit, failures };
+      }
+
+      const jsonMatch = text.match(/\[[\s\S]*\]/);
+      if (!jsonMatch) {
+        lastErrorCode = 'GEMINI_UPSTREAM_ERROR';
+        failures.push(`${model}: non-JSON response`);
+        if (hasFallback) {
+          protectNextFallback = true;
+          break;
+        }
+        return { ok: false, code: lastErrorCode, sawQuotaLimit, failures };
+      }
+
+      try {
+        const parsed = JSON.parse(jsonMatch[0]);
+        if (!Array.isArray(parsed)) {
+          lastErrorCode = 'GEMINI_UPSTREAM_ERROR';
+          failures.push(`${model}: non-array JSON`);
+          if (hasFallback) {
+            protectNextFallback = true;
+            break;
+          }
+          return { ok: false, code: lastErrorCode, sawQuotaLimit, failures };
+        }
+        return { ok: true, model, parsed };
+      } catch {
+        lastErrorCode = 'GEMINI_UPSTREAM_ERROR';
+        failures.push(`${model}: invalid JSON`);
+        if (hasFallback) {
+          protectNextFallback = true;
+          break;
+        }
+        return { ok: false, code: lastErrorCode, sawQuotaLimit, failures };
+      }
     }
   }
 
-  return { ok: false, sawQuotaLimit, failures };
+  return {
+    ok: false,
+    code: sawQuotaLimit ? 'GEMINI_QUOTA_EXCEEDED' : lastErrorCode,
+    sawQuotaLimit,
+    failures,
+  };
+}
+
+async function refundOcrUsage(env, waitUntil, usageId) {
+  if (!usageId) return;
+  try {
+    await withDatabase(env, waitUntil, async (db) => {
+      await db.command({
+        delete: 'web_ocr_usage',
+        deletes: [{ q: { _id: usageId }, limit: 1 }],
+      });
+    });
+  } catch (error) {
+    console.warn('OCR quota refund failed:', error?.message || error);
+  }
 }
 
 async function persistOcrCacheAndCleanup(env, waitUntil, { sha256, names, model }) {
@@ -589,11 +719,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
         };
       }
 
+      const usageId = crypto.randomUUID();
       const insertResp = await db.command({
         insert: 'web_ocr_usage',
         documents: [
           {
-            _id: crypto.randomUUID(),
+            _id: usageId,
             ipHash,
             imageSha256: sha256,
             createdAt: now,
@@ -604,7 +735,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
         throw new Error(insertResp.errmsg || 'Failed to record OCR quota usage.');
       }
 
-      return { cacheHit: false };
+      return { cacheHit: false, usageId };
     });
   } catch (error) {
     const details = serializeMongoError(error, env);
@@ -639,6 +770,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const imageBase64 = Buffer.from(bytes).toString('base64');
   const geminiResult = await runGeminiOcrWithFallback({
     apiKey: cfg.apiKey,
+    apiBaseUrl: cfg.apiBaseUrl,
     models: cfg.models,
     maxOutputTokens: cfg.maxOutputTokens,
     imageBase64,
@@ -646,18 +778,40 @@ export async function onRequestPost({ request, env, waitUntil }) {
   });
 
   if (!geminiResult.ok) {
-    console.warn('Gemini OCR failed:', geminiResult.failures.join(' | '));
-    if (geminiResult.sawQuotaLimit) {
+    const refundTask = refundOcrUsage(env, waitUntil, phase1.usageId);
+    if (typeof waitUntil === 'function') {
+      waitUntil(refundTask);
+    } else {
+      await refundTask;
+    }
+
+    const colo = String(request.cf?.colo || '').trim();
+    console.warn('Gemini OCR failed:', {
+      code: geminiResult.code,
+      colo,
+      failures: geminiResult.failures,
+    });
+
+    if (geminiResult.sawQuotaLimit || geminiResult.code === 'GEMINI_QUOTA_EXCEEDED') {
       return jsonResponse(
         {
           error:
             'Dịch vụ đọc ảnh AI đang quá tải hoặc hết hạn mức tạm thời. Vui lòng thử lại sau hoặc dán tên dạng chữ.',
+          code: geminiResult.code,
+          colo,
+          upstream: geminiResult.failures,
         },
         429,
       );
     }
+
     return jsonResponse(
-      { error: 'Không thể đọc ảnh lúc này. Vui lòng thử lại hoặc nhập tên trực tiếp.' },
+      {
+        error: buildGeminiOcrErrorMessage(geminiResult.code, colo),
+        code: geminiResult.code,
+        colo,
+        upstream: geminiResult.failures,
+      },
       502,
     );
   }
