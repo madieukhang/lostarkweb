@@ -50,16 +50,17 @@ async function isPubliclyReferenced(db, sha256, archiveMessageIds) {
     { collection: 'whitelist', filter: refFilter },
   ];
 
-  for (const { collection, filter } of checks) {
-    const hits = await db
-      .collection(collection)
-      .find(filter, { projection: { _id: 1 } })
-      .limit(1)
-      .toArray();
-    if (hits.length > 0) return true;
-  }
+  const results = await Promise.all(
+    checks.map(({ collection, filter }) =>
+      db
+        .collection(collection)
+        .find(filter, { projection: { _id: 1 } })
+        .limit(1)
+        .toArray(),
+    ),
+  );
 
-  return false;
+  return results.some((hits) => hits.length > 0);
 }
 
 export async function onRequestGet({ request, env, waitUntil }) {

@@ -1,10 +1,13 @@
 import { escapeRegex } from './mongodb.js';
 
 export const CI_COLLATION = { locale: 'en', strength: 2 };
+export const ACCENT_INSENSITIVE_COLLATION = { locale: 'en', strength: 1 };
 
 export const PUBLIC_BLACKLIST_SCOPE = {
   $or: [{ scope: { $exists: false } }, { scope: null }, { scope: 'global' }],
 };
+
+const SEARCH_FAST_THRESHOLD = 10;
 
 const STATUS_PRIORITY = {
   black: 0,
@@ -15,10 +18,10 @@ const STATUS_PRIORITY = {
 };
 
 const LIST_DEFINITIONS = [
-  { type: 'black', collection: 'blacklist', scoped: true },
-  { type: 'watch', collection: 'watchlist', scoped: false },
-  { type: 'white', collection: 'whitelist', scoped: false },
-  { type: 'trusted', collection: 'trustedusers', scoped: false },
+  { type: 'black', collection: 'blacklist', scoped: true, hasNameKey: true },
+  { type: 'watch', collection: 'watchlist', scoped: false, hasNameKey: true },
+  { type: 'white', collection: 'whitelist', scoped: false, hasNameKey: true },
+  { type: 'trusted', collection: 'trustedusers', scoped: false, hasNameKey: false },
 ];
 
 const LIST_PROJECTION = {
@@ -46,7 +49,7 @@ const SNAPSHOT_PROJECTION = {
 };
 
 export function normalizeNameKey(name) {
-  return String(name || '').trim().toLowerCase();
+  return String(name || '').trim().normalize('NFC').toLowerCase();
 }
 
 export function stripDiacriticsKey(value) {
@@ -205,7 +208,7 @@ export async function loadRosterSiblings(db, rosterNames, snapshotMap) {
 
   const siblings = await db
     .collection('roster_snapshots')
-    .find({ rosterName: { $in: uniqueRosters } }, { projection: SNAPSHOT_PROJECTION, collation: CI_COLLATION })
+    .find({ rosterName: { $in: uniqueRosters } }, { projection: SNAPSHOT_PROJECTION })
     .limit(60)
     .toArray();
 
@@ -428,25 +431,26 @@ export async function searchCharacters(db, query) {
   const diacriticRegexPattern = `^${buildDiacriticRegexPattern(trimmed)}`;
   const exactRegex = { $regex: exactRegexPattern, $options: 'i' };
   const diacriticRegex = { $regex: diacriticRegexPattern, $options: 'i' };
-  const baseFilter = { $or: [{ name: diacriticRegex }, { allCharacters: diacriticRegex }] };
-
-  const listDocsByType = await Promise.all(
-    LIST_DEFINITIONS.map(async ({ type, collection, scoped }) => {
-      const docs = await db
-        .collection(collection)
-        .find(buildListQuery(baseFilter, scoped), { projection: LIST_PROJECTION })
-        .limit(8)
-        .toArray();
-      return { type, docs };
-    }),
-  );
+  const nameKeyPrefixFilter = { nameKey: { $regex: `^${escapeRegex(queryLower)}` } };
+  const diacriticBaseFilter = { $or: [{ name: diacriticRegex }, { allCharacters: diacriticRegex }] };
 
   // Group hits across blacklist/watchlist/whitelist/trustedusers by shared roster names
   const groups = [];
   const nameToGroup = new Map();
+  const seenDocIdsByType = {
+    black: new Set(),
+    watch: new Set(),
+    white: new Set(),
+    trusted: new Set(),
+  };
 
-  for (const { type, docs } of listDocsByType) {
-    for (const rawDoc of docs) {
+  const mergeListDocs = (type, docs) => {
+    const seenIds = seenDocIdsByType[type];
+    for (const rawDoc of docs || []) {
+      const docId = String(rawDoc?._id || '');
+      if (docId && seenIds.has(docId)) continue;
+      if (docId) seenIds.add(docId);
+
       const entry = serializeListEntry(rawDoc, type);
       if (!entry?.name) continue;
       const entryNames = dedupeNames([entry.name, ...entry.allCharacters]);
@@ -478,28 +482,106 @@ export async function searchCharacters(db, query) {
       }
 
       if (!stripDiacriticsKey(entry.name).startsWith(queryStripped) && !targetGroup.matchedAlt) {
-        const altHit = entry.allCharacters.find((alt) =>
-          stripDiacriticsKey(alt).startsWith(queryStripped),
-        );
+        const altHit =
+          entry.allCharacters.find((alt) => normalizeNameKey(alt) === queryLower) ||
+          entry.allCharacters.find((alt) => normalizeNameKey(alt).startsWith(queryLower)) ||
+          entry.allCharacters.find((alt) => stripDiacriticsKey(alt).startsWith(queryStripped));
         if (altHit) targetGroup.matchedAlt = altHit;
       }
     }
+  };
+
+  // Pass 1: indexed fast path via uncollated `nameKey` prefix + exact collated `allCharacters_ci`
+  const pass1Tasks = [];
+  for (const { type, collection, scoped, hasNameKey } of LIST_DEFINITIONS) {
+    if (hasNameKey) {
+      pass1Tasks.push(
+        db
+          .collection(collection)
+          .find(buildListQuery(nameKeyPrefixFilter, scoped), { projection: LIST_PROJECTION })
+          .limit(10)
+          .toArray()
+          .then((docs) => ({ type, docs })),
+      );
+      if (trimmed.length >= 2) {
+        pass1Tasks.push(
+          db
+            .collection(collection)
+            .find(buildListQuery({ allCharacters: trimmed }, scoped), {
+              projection: LIST_PROJECTION,
+              collation: CI_COLLATION,
+            })
+            .limit(4)
+            .toArray()
+            .then((docs) => ({ type, docs })),
+        );
+      }
+    } else {
+      pass1Tasks.push(
+        db
+          .collection(collection)
+          .find(buildListQuery(diacriticBaseFilter, scoped), { projection: LIST_PROJECTION })
+          .limit(8)
+          .toArray()
+          .then((docs) => ({ type, docs })),
+      );
+    }
   }
 
+  const pass1Results = await Promise.all(pass1Tasks);
+  for (const { type, docs } of pass1Results) {
+    mergeListDocs(type, docs);
+  }
+
+  // Pass 2: conditional fallback for alt prefixes, diacritic-insensitive matches, and legacy docs
+  if (groups.length < SEARCH_FAST_THRESHOLD) {
+    const pass2Results = await Promise.all(
+      LIST_DEFINITIONS.filter((def) => def.hasNameKey).map(async ({ type, collection, scoped }) => {
+        const docs = await db
+          .collection(collection)
+          .find(buildListQuery(diacriticBaseFilter, scoped), { projection: LIST_PROJECTION })
+          .limit(8)
+          .toArray();
+        return { type, docs };
+      }),
+    );
+    for (const { type, docs } of pass2Results) {
+      mergeListDocs(type, docs);
+    }
+  }
+
+  // Pass 3: roster_snapshots fallback (indexed accent-insensitive exact via name_ci_base, then prefix)
   let cleanSnapshots = [];
   if (groups.length < 10) {
-    const snapHits = await db
-      .collection('roster_snapshots')
-      .find({ name: exactRegex }, { projection: SNAPSHOT_PROJECTION })
-      .limit(10)
-      .toArray();
-
     const seenSnapKeys = new Set();
-    for (const snap of snapHits) {
-      const key = normalizeNameKey(snap?.name);
-      if (!key || nameToGroup.has(key) || seenSnapKeys.has(key)) continue;
-      seenSnapKeys.add(key);
-      cleanSnapshots.push(snap);
+    const pushUniqueSnapshots = (snaps) => {
+      for (const snap of snaps || []) {
+        const key = normalizeNameKey(snap?.name);
+        if (!key || nameToGroup.has(key) || seenSnapKeys.has(key)) continue;
+        seenSnapKeys.add(key);
+        cleanSnapshots.push(snap);
+      }
+    };
+
+    if (trimmed.length >= 2) {
+      const exactBaseSnapHits = await db
+        .collection('roster_snapshots')
+        .find(
+          { name: trimmed },
+          { projection: SNAPSHOT_PROJECTION, collation: ACCENT_INSENSITIVE_COLLATION },
+        )
+        .limit(5)
+        .toArray();
+      pushUniqueSnapshots(exactBaseSnapHits);
+    }
+
+    if (groups.length + cleanSnapshots.length < 10) {
+      const snapHits = await db
+        .collection('roster_snapshots')
+        .find({ name: exactRegex }, { projection: SNAPSHOT_PROJECTION })
+        .limit(10)
+        .toArray();
+      pushUniqueSnapshots(snapHits);
     }
 
     if (
@@ -512,13 +594,7 @@ export async function searchCharacters(db, query) {
         .find({ name: diacriticRegex }, { projection: SNAPSHOT_PROJECTION })
         .limit(10)
         .toArray();
-
-      for (const snap of diacriticSnapHits) {
-        const key = normalizeNameKey(snap?.name);
-        if (!key || nameToGroup.has(key) || seenSnapKeys.has(key)) continue;
-        seenSnapKeys.add(key);
-        cleanSnapshots.push(snap);
-      }
+      pushUniqueSnapshots(diacriticSnapHits);
     }
   }
 
