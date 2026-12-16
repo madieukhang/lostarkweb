@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronDown, ChevronRight, Lock } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Eye, EyeOff, Lock } from 'lucide-react';
 import ClassIcon from '@/components/ClassIcon';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -62,7 +62,14 @@ function computeMemberProgress(member) {
   return { done, total, pending: total - done, pendingSup, pendingDps, totalChars };
 }
 
-export default function MemberRaidCard({ member, expanded, onToggle, nowMs }) {
+export default function MemberRaidCard({
+  member,
+  expanded,
+  onToggle,
+  nowMs,
+  isHidden = false,
+  onToggleHidden,
+}) {
   const syncMeta = SYNC_MODE_META[member.syncMode] || SYNC_MODE_META.off;
   const stats = computeMemberProgress(member);
   const syncStale =
@@ -71,84 +78,118 @@ export default function MemberRaidCard({ member, expanded, onToggle, nowMs }) {
   return (
     <article className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/85 shadow-sm">
       {/* Collapsible header */}
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={expanded}
-        className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-zinc-800/40"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="text-zinc-400">
-            {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          </span>
-
-          {member.avatarUrl ? (
-            <img
-              src={member.avatarUrl}
-              alt={member.displayName}
-              className="h-8 w-8 shrink-0 rounded-full border border-zinc-700 object-cover"
-            />
-          ) : (
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800 text-xs font-semibold text-zinc-200">
-              {String(member.displayName || '?').slice(0, 1).toUpperCase()}
+      <div className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3.5 transition hover:bg-zinc-800/40">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 text-left"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="text-zinc-400">
+              {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             </span>
-          )}
 
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {member.isManagerRoster && (
-                <span title="Raid Manager" aria-label="Raid Manager">
-                  👑
+            {member.avatarUrl ? (
+              <img
+                src={member.avatarUrl}
+                alt={member.displayName}
+                className="h-8 w-8 shrink-0 rounded-full border border-zinc-700 object-cover"
+              />
+            ) : (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800 text-xs font-semibold text-zinc-200">
+                {String(member.displayName || '?').slice(0, 1).toUpperCase()}
+              </span>
+            )}
+
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {member.isManagerRoster && (
+                  <span title="Raid Manager" aria-label="Raid Manager">
+                    👑
+                  </span>
+                )}
+                <span className="truncate text-sm font-semibold text-white">{member.displayName}</span>
+
+                <Badge className={`text-[11px] ${syncMeta.className}`}>{syncMeta.label}</Badge>
+
+                {isHidden && (
+                  <Badge className="border-zinc-700 bg-zinc-800 text-[11px] text-zinc-300">
+                    Đang ẩn
+                  </Badge>
+                )}
+
+                {member.inGuild === false && (
+                  <Badge variant="destructive" className="text-[11px]">
+                    Rời server
+                  </Badge>
+                )}
+              </div>
+
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-400">
+                {member.username && <span className="font-mono">@{member.username}</span>}
+                <span>
+                  {member.username ? '· ' : ''}
+                  {stats.totalChars} char
                 </span>
-              )}
-              <span className="truncate text-sm font-semibold text-white">{member.displayName}</span>
-
-              <Badge className={`text-[11px] ${syncMeta.className}`}>{syncMeta.label}</Badge>
-
-              {member.inGuild === false && (
-                <Badge variant="destructive" className="text-[11px]">
-                  Rời server
-                </Badge>
-              )}
-            </div>
-
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-400">
-              {member.username && <span className="font-mono">@{member.username}</span>}
-              <span className="font-mono text-zinc-500">{member.discordId}</span>
-              <span>· {stats.totalChars} char</span>
-              {member.syncMode === 'auto' && (
-                <span className={syncStale ? 'text-amber-300' : 'text-zinc-400'}>
-                  · Sync: {formatRelativeTimeVi(member.lastAutoManageSyncAt, nowMs)}
-                </span>
-              )}
+                {member.syncMode === 'auto' && (
+                  <span className={syncStale ? 'text-amber-300' : 'text-zinc-400'}>
+                    · Sync: {formatRelativeTimeVi(member.lastAutoManageSyncAt, nowMs)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
-          {stats.pending > 0 ? (
-            <>
-              {stats.pendingSup > 0 && (
-                <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
-                  SUP {stats.pendingSup}
-                </span>
-              )}
-              {stats.pendingDps > 0 && (
-                <span className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
-                  DPS {stats.pendingDps}
-                </span>
-              )}
-              <Badge className="border-amber-400/30 bg-amber-400/15 text-amber-200">
-                {stats.done}/{stats.total} xong
+          <div className="flex shrink-0 flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
+            {stats.pending > 0 ? (
+              <>
+                {stats.pendingSup > 0 && (
+                  <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
+                    SUP {stats.pendingSup}
+                  </span>
+                )}
+                {stats.pendingDps > 0 && (
+                  <span className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+                    DPS {stats.pendingDps}
+                  </span>
+                )}
+                <Badge className="border-amber-400/30 bg-amber-400/15 text-amber-200">
+                  {stats.done}/{stats.total} xong
+                </Badge>
+              </>
+            ) : (
+              <Badge className="border-emerald-500/30 bg-emerald-500/15 text-emerald-300">
+                ✓ {stats.done}/{stats.total} xong
               </Badge>
-            </>
+            )}
+          </div>
+        </button>
+
+        {typeof onToggleHidden === 'function' &&
+          (isHidden ? (
+            <button
+              type="button"
+              onClick={onToggleHidden}
+              title="Hiện lại member này trong Raid Check"
+              aria-label="Hiện lại member"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800/90 px-2 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-violet-500/50 hover:bg-zinc-800 hover:text-white"
+            >
+              <Eye className="h-3.5 w-3.5 text-violet-300" />
+              <span>Hiện lại</span>
+            </button>
           ) : (
-            <Badge className="border-emerald-500/30 bg-emerald-500/15 text-emerald-300">
-              ✓ {stats.done}/{stats.total} xong
-            </Badge>
-          )}
-        </div>
-      </button>
+            <button
+              type="button"
+              onClick={onToggleHidden}
+              title="Ẩn member này khỏi Raid Check"
+              aria-label="Ẩn member"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200"
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+            </button>
+          ))}
+      </div>
 
       {/* Expanded body */}
       {expanded && (

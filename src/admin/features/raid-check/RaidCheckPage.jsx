@@ -1,11 +1,13 @@
-import { AlertCircle, Database, RefreshCw, SearchX } from 'lucide-react';
+import { AlertCircle, Database, Eye, EyeOff, RefreshCw, SearchX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import MemberRaidCard from './components/MemberRaidCard';
 import RaidCheckFilters from './components/RaidCheckFilters';
 import RaidKpiBar from './components/RaidKpiBar';
+import { loadHiddenMemberIds, saveHiddenMemberIds } from './hiddenMembers';
 import { useRaidCheckOverview } from './queries';
 import {
   computeMemberFilterOptions,
@@ -19,6 +21,8 @@ export default function RaidCheckPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [expandAllOverride, setExpandAllOverride] = useState(null);
+  const [hiddenIds, setHiddenIds] = useState(() => loadHiddenMemberIds());
+  const [showHidden, setShowHidden] = useState(false);
 
   const { data: response, isLoading, isFetching, isError, error, refetch } = useRaidCheckOverview();
 
@@ -50,19 +54,72 @@ export default function RaidCheckPage() {
   const raidOptions = response?.data?.raidOptions || [];
   const meta = response?.meta || {};
 
+  const activeMembers = useMemo(
+    () => allMembers.filter((m) => !hiddenIds.has(m.discordId)),
+    [allMembers, hiddenIds],
+  );
+
+  const hiddenMembers = useMemo(
+    () => allMembers.filter((m) => hiddenIds.has(m.discordId)),
+    [allMembers, hiddenIds],
+  );
+
+  const viewingHidden = showHidden && hiddenMembers.length > 0;
+
+  const updateHiddenIds = (updater) => {
+    setHiddenIds((prev) => {
+      const next = updater(prev);
+      saveHiddenMemberIds(next);
+      return next;
+    });
+  };
+
+  const unhideMember = (discordId) => {
+    updateHiddenIds((prev) => {
+      const next = new Set(prev);
+      next.delete(discordId);
+      if (next.size === 0) setShowHidden(false);
+      return next;
+    });
+  };
+
+  const hideMember = (member) => {
+    updateHiddenIds((prev) => {
+      const next = new Set(prev);
+      next.add(member.discordId);
+      return next;
+    });
+    if (filters.userId === member.discordId) {
+      updateFilters({ userId: '', accountKey: '' });
+    }
+    toast(`Đã ẩn ${member.displayName} khỏi Raid Check`, {
+      action: {
+        label: 'Hoàn tác',
+        onClick: () => unhideMember(member.discordId),
+      },
+    });
+  };
+
+  const unhideAllMembers = () => {
+    const empty = new Set();
+    saveHiddenMemberIds(empty);
+    setHiddenIds(empty);
+    setShowHidden(false);
+  };
+
   const selectedMember = useMemo(
-    () => (filters.userId ? allMembers.find((m) => m.discordId === filters.userId) || null : null),
-    [allMembers, filters.userId],
+    () => (filters.userId ? activeMembers.find((m) => m.discordId === filters.userId) || null : null),
+    [activeMembers, filters.userId],
   );
 
   const memberOptions = useMemo(
-    () => computeMemberFilterOptions(allMembers, { raidId: filters.raidId }),
-    [allMembers, filters.raidId],
+    () => computeMemberFilterOptions(activeMembers, { raidId: filters.raidId }),
+    [activeMembers, filters.raidId],
   );
 
   const filteredMembers = useMemo(
-    () => filterRaidCheckMembers(allMembers, filters),
-    [allMembers, filters],
+    () => filterRaidCheckMembers(activeMembers, filters),
+    [activeMembers, filters],
   );
 
   const summary = useMemo(
@@ -72,16 +129,18 @@ export default function RaidCheckPage() {
 
   const breakdown = useMemo(
     () =>
-      computeRaidBreakdown(allMembers, raidOptions, {
+      computeRaidBreakdown(activeMembers, raidOptions, {
         userId: filters.userId,
         accountKey: filters.accountKey,
       }),
-    [allMembers, raidOptions, filters.userId, filters.accountKey],
+    [activeMembers, raidOptions, filters.userId, filters.accountKey],
   );
+
+  const visibleList = viewingHidden ? hiddenMembers : filteredMembers;
 
   // Default expand when filtering to a single user or a specific raid/status;
   // collapse by default on full overview so managers can scan easily.
-  const autoExpandedByFilter = Boolean(filters.userId || filters.raidId);
+  const autoExpandedByFilter = !viewingHidden && Boolean(filters.userId || filters.raidId);
 
   const isMemberExpanded = (discordId) => {
     if (expandAllOverride !== null) return expandAllOverride;
@@ -92,7 +151,7 @@ export default function RaidCheckPage() {
   const toggleMemberCard = (discordId) => {
     if (expandAllOverride !== null) {
       const nextSet = new Set();
-      for (const m of filteredMembers) {
+      for (const m of visibleList) {
         const current = expandAllOverride;
         const target = m.discordId === discordId ? !current : current;
         if (target !== autoExpandedByFilter) nextSet.add(m.discordId);
@@ -111,7 +170,7 @@ export default function RaidCheckPage() {
   };
 
   const allExpanded =
-    filteredMembers.length > 0 && filteredMembers.every((m) => isMemberExpanded(m.discordId));
+    visibleList.length > 0 && visibleList.every((m) => isMemberExpanded(m.discordId));
 
   const toggleExpandAll = () => {
     setExpandedIds(new Set());
@@ -199,10 +258,58 @@ export default function RaidCheckPage() {
         onToggleExpandAll={toggleExpandAll}
         onRefreshData={() => refetch()}
         isFetching={isFetching}
-        visibleCount={filteredMembers.length}
+        visibleCount={visibleList.length}
+        hiddenCount={hiddenMembers.length}
+        showHidden={viewingHidden}
+        onToggleShowHidden={() => setShowHidden((v) => !v)}
       />
 
-      {filteredMembers.length === 0 ? (
+      {viewingHidden ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-violet-500/30 bg-violet-500/10 px-4 py-3 text-xs text-violet-100">
+            <div className="flex items-center gap-2">
+              <EyeOff className="h-4 w-4 shrink-0 text-violet-300" />
+              <span>
+                Đang xem <strong>{hiddenMembers.length}</strong> member đã ẩn — chỉ lưu trên trình duyệt này, không sửa dữ liệu DB. Các member này không được tính vào KPI.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowHidden(false)}
+                className="h-7 border-violet-400/30 bg-zinc-900/70 text-xs text-zinc-200 hover:bg-zinc-800"
+              >
+                Quay lại danh sách
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={unhideAllMembers}
+                className="h-7 gap-1 bg-violet-600 text-xs text-white hover:bg-violet-500"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                <span>Hiện lại tất cả</span>
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {hiddenMembers.map((member) => (
+              <MemberRaidCard
+                key={member.discordId}
+                member={member}
+                expanded={isMemberExpanded(member.discordId)}
+                onToggle={() => toggleMemberCard(member.discordId)}
+                nowMs={nowMs}
+                isHidden
+                onToggleHidden={() => unhideMember(member.discordId)}
+              />
+            ))}
+          </div>
+        </div>
+      ) : filteredMembers.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-4 py-14 text-center">
           <SearchX className="h-8 w-8 text-zinc-500" />
           <p className="mt-3 text-sm font-medium text-zinc-200">
@@ -232,6 +339,8 @@ export default function RaidCheckPage() {
               expanded={isMemberExpanded(member.discordId)}
               onToggle={() => toggleMemberCard(member.discordId)}
               nowMs={nowMs}
+              isHidden={false}
+              onToggleHidden={() => hideMember(member)}
             />
           ))}
         </div>

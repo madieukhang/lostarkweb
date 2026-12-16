@@ -12,6 +12,8 @@ DISCORD_CLIENT_ID=
 DISCORD_CLIENT_SECRET=
 DISCORD_REDIRECT_URI=https://la-general.pages.dev/api/auth/discord/callback
 
-# Optional: Discord guild enrichment for nicknames, avatars, and server membership
+# Optional: Discord enrichment for avatars and nicknames.
+# Set RAID_DISCORD_BOT_TOKEN to fetch global Discord avatars/names for any user.
+# Optionally add RAID_GUILD_ID (single ID or comma-separated server IDs) to prefer server nicknames/avatars.
 RAID_DISCORD_BOT_TOKEN=
 RAID_GUILD_ID=

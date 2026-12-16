@@ -113,7 +113,12 @@ export function toRaidCheckMemberDTO(
 
   const isManagerRoster = managerIds instanceof Set ? managerIds.has(discordId) : false;
   const guildMember = guildMemberMap ? guildMemberMap.get(discordId) || null : null;
-  const inGuild = guildMemberMap ? Boolean(guildMember) : null;
+  const inGuild =
+    guildMember && 'inGuild' in guildMember
+      ? guildMember.inGuild
+      : guildMemberMap
+        ? Boolean(guildMember)
+        : null;
 
   const displayName =
     cleanStr(guildMember?.displayName) ||

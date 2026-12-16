@@ -2,6 +2,7 @@ import {
   Check,
   ChevronsDownUp,
   ChevronsUpDown,
+  EyeOff,
   RefreshCw,
   RotateCcw,
   Search,
@@ -36,6 +37,9 @@ export default function RaidCheckFilters({
   onRefreshData,
   isFetching,
   visibleCount,
+  hiddenCount = 0,
+  showHidden = false,
+  onToggleShowHidden,
 }) {
   const [memberOpen, setMemberOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
@@ -104,7 +108,7 @@ export default function RaidCheckFilters({
               <Input
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
-                placeholder="Tìm tên Discord hoặc ID..."
+                placeholder="Tìm tên member..."
                 className="h-8 pl-8 text-xs"
               />
             </div>
@@ -141,20 +145,34 @@ export default function RaidCheckFilters({
                         active ? 'bg-zinc-800 text-white' : 'text-zinc-300 hover:bg-zinc-900'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          {m.isManagerRoster && <span title="Raid Manager">👑</span>}
-                          <span className="truncate font-medium">{m.displayName}</span>
-                          {m.inGuild === false && (
-                            <span className="rounded bg-red-500/15 px-1 py-0.2 text-[10px] text-red-300">
-                              Out
-                            </span>
+                      <div className="flex min-w-0 items-center gap-2">
+                        {m.avatarUrl ? (
+                          <img
+                            src={m.avatarUrl}
+                            alt={m.displayName}
+                            className="h-5 w-5 shrink-0 rounded-full border border-zinc-700 object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-800 text-[10px] font-semibold text-zinc-300">
+                            {String(m.displayName || '?').slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            {m.isManagerRoster && <span title="Raid Manager">👑</span>}
+                            <span className="truncate font-medium">{m.displayName}</span>
+                            {m.inGuild === false && (
+                              <span className="rounded bg-red-500/15 px-1 py-0.2 text-[10px] text-red-300">
+                                Out
+                              </span>
+                            )}
+                          </div>
+                          {m.username && (
+                            <p className="truncate font-mono text-[10px] text-zinc-500">
+                              @{m.username}
+                            </p>
                           )}
                         </div>
-                        <p className="truncate font-mono text-[10px] text-zinc-500">
-                          {m.username ? `@${m.username} · ` : ''}
-                          {m.discordId}
-                        </p>
                       </div>
 
                       <Badge
@@ -242,6 +260,23 @@ export default function RaidCheckFilters({
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Đặt lại</span>
+            </Button>
+          )}
+
+          {hiddenCount > 0 && typeof onToggleShowHidden === 'function' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onToggleShowHidden}
+              className={`h-8 gap-1.5 text-xs ${
+                showHidden
+                  ? 'border-violet-500/50 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
+                  : 'border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:bg-zinc-800 hover:text-white'
+              }`}
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+              <span>Đã ẩn ({hiddenCount})</span>
             </Button>
           )}
 

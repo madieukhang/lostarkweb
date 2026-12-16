@@ -4,7 +4,10 @@ import {
   parseManagerIds,
 } from '../../../lib/adminAuth.js';
 import { serializeMongoError, withRaidDatabase } from '../../../lib/mongodb.js';
-import { fetchGuildMembersCached } from '../../../lib/raidCheck/discordGuildCache.js';
+import {
+  enrichMissingDiscordUsers,
+  fetchGuildMembersCached,
+} from '../../../lib/raidCheck/discordGuildCache.js';
 import {
   RAID_CHECK_USER_PROJECTION,
   buildRaidCheckOverview,
@@ -22,7 +25,7 @@ export async function onRequestGet({ env, waitUntil }) {
   const collectionName = String(env.RAID_MONGODB_COLLECTION || 'users').trim() || 'users';
 
   try {
-    const [docs, guildMemberMap] = await Promise.all([
+    const [docs, guildResult] = await Promise.all([
       withRaidDatabase(env, waitUntil, (db) =>
         db
           .collection(collectionName)
@@ -38,6 +41,14 @@ export async function onRequestGet({ env, waitUntil }) {
       ),
       fetchGuildMembersCached(env, waitUntil),
     ]);
+
+    const discordIds = docs.map((d) => String(d?.discordId || '').trim()).filter(Boolean);
+    const guildMemberMap = await enrichMissingDiscordUsers(
+      env,
+      waitUntil,
+      discordIds,
+      guildResult,
+    );
 
     const overview = buildRaidCheckOverview(docs, {
       guildMemberMap,

@@ -6,6 +6,10 @@ import {
 } from '../functions/lib/adminAuth.js';
 import { resolveClassInfo } from '../functions/lib/raidCheck/characterViewModel.js';
 import {
+  buildDefaultDiscordAvatarUrl,
+  parseGuildIds,
+} from '../functions/lib/raidCheck/discordGuildCache.js';
+import {
   buildRaidCheckOverview,
   toRaidCheckMemberDTO,
 } from '../functions/lib/raidCheck/dto.js';
@@ -215,4 +219,79 @@ test('Admin session HMAC signs, verifies, and rejects expired or tampered tokens
   const flippedSig = `${sigPart[0] === 'a' ? 'b' : 'a'}${sigPart.slice(1)}`;
   const invalid = await verifyAdminSession(`${payloadPart}.${flippedSig}`, secret, nowMs + 60_000);
   assert.equal(invalid, null);
+});
+
+test('parseGuildIds, buildDefaultDiscordAvatarUrl, and inGuild null/false DTO handling', () => {
+  assert.deepEqual(
+    parseGuildIds({
+      RAID_GUILD_ID: ' 123456789012345678, invalid, 234567890123456789 ; 123456789012345678 ',
+    }),
+    ['123456789012345678', '234567890123456789'],
+  );
+
+  assert.equal(
+    buildDefaultDiscordAvatarUrl('123456789012345678', '0'),
+    'https://cdn.discordapp.com/embed/avatars/0.png',
+  );
+  assert.equal(
+    buildDefaultDiscordAvatarUrl('123456789012345678', '1234'),
+    'https://cdn.discordapp.com/embed/avatars/4.png',
+  );
+  assert.equal(buildDefaultDiscordAvatarUrl('bad-id', '0'), null);
+
+  const now = new Date('2026-12-16T12:00:00.000Z');
+  const resetKey = getTargetResetKey(now);
+  const baseDoc = {
+    discordId: '123456789012345678',
+    weeklyResetKey: resetKey,
+    accounts: [
+      {
+        accountName: 'Main',
+        characters: [
+          {
+            id: 'c1',
+            name: 'CharA',
+            class: 'Bard',
+            itemLevel: 1730,
+            assignedRaids: { armoche: { modeKey: 'hard' } },
+          },
+        ],
+      },
+    ],
+  };
+
+  const mapNullGuild = new Map([
+    [
+      '123456789012345678',
+      {
+        displayName: 'GlobalAlice',
+        username: 'alice',
+        avatarUrl: 'https://cdn.discordapp.com/embed/avatars/4.png',
+        inGuild: null,
+      },
+    ],
+  ]);
+  const dtoNullGuild = toRaidCheckMemberDTO(baseDoc, {
+    guildMemberMap: mapNullGuild,
+    now: now.getTime(),
+  });
+  assert.equal(dtoNullGuild?.inGuild, null);
+  assert.equal(dtoNullGuild?.displayName, 'GlobalAlice');
+
+  const mapOutGuild = new Map([
+    [
+      '123456789012345678',
+      {
+        displayName: 'GlobalAlice',
+        username: 'alice',
+        avatarUrl: 'https://cdn.discordapp.com/embed/avatars/4.png',
+        inGuild: false,
+      },
+    ],
+  ]);
+  const dtoOutGuild = toRaidCheckMemberDTO(baseDoc, {
+    guildMemberMap: mapOutGuild,
+    now: now.getTime(),
+  });
+  assert.equal(dtoOutGuild?.inGuild, false);
 });
