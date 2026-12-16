@@ -4,4 +4,4 @@ compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "dist"
 
 [placement]
-region = "gcp:asia-southeast1"
+mode = "smart"
