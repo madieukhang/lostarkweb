@@ -1,0 +1,68 @@
+import { AlertCircle, ArrowLeft, LogIn, ShieldAlert } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import BrandLogo from '@/components/BrandLogo';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+
+const ERROR_MESSAGES = {
+  forbidden: 'Tài khoản Discord của bạn không nằm trong danh sách Raid Manager (RAID_MANAGER_ID).',
+  config: 'Hệ thống Admin chưa được cấu hình đầy đủ biến môi trường OAuth/Session.',
+  oauth_denied: 'Bạn đã hủy bước xác thực Discord.',
+  oauth_failed: 'Không thể xác thực với Discord lúc này. Vui lòng thử lại.',
+  state: 'Phiên xác thực không hợp lệ hoặc đã hết hạn. Vui lòng bấm đăng nhập lại.',
+};
+
+export default function AdminLogin() {
+  const [searchParams] = useSearchParams();
+  const errorKey = searchParams.get('error') || '';
+  const errorMsg = ERROR_MESSAGES[errorKey] || '';
+  const nextParam = searchParams.get('next') || '/admin/raid-check';
+
+  const loginHref = `/api/auth/discord/login?next=${encodeURIComponent(nextParam)}`;
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#09090b] px-4 py-12">
+      <div className="mb-6">
+        <BrandLogo variant="full" />
+      </div>
+
+      <Card className="w-full max-w-md border-zinc-800 bg-zinc-900/90 shadow-2xl shadow-black/50">
+        <CardHeader className="space-y-2 text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/15 text-violet-300">
+            <ShieldAlert className="h-5 w-5" />
+          </div>
+          <CardTitle className="text-lg text-white">Admin Raid Dashboard</CardTitle>
+          <CardDescription className="text-zinc-400">
+            Đăng nhập bằng Discord để kiểm tra quyền Raid Manager trước khi xem tiến độ raid thành viên.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {errorMsg && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <Button asChild className="w-full gap-2 rounded-xl bg-violet-600 text-white hover:bg-violet-500" size="lg">
+            <a href={loginHref}>
+              <LogIn className="h-4 w-4" />
+              <span>Đăng nhập với Discord</span>
+            </a>
+          </Button>
+
+          <div className="pt-1 text-center">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs text-zinc-400 transition hover:text-zinc-200"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Quay lại trang tra cứu cộng đồng</span>
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

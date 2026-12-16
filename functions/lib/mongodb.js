@@ -2,7 +2,7 @@ import { connect } from 'cloudflare:sockets';
 import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import dns from 'node:dns';
-import { BSON, Binary } from 'bson';
+import { BSON, Binary, Long } from 'bson';
 
 const CONNECT_TIMEOUT_MS = 8000;
 const SOCKET_TIMEOUT_MS = 10000;
@@ -455,6 +455,14 @@ async function openAuthenticatedConnection(config) {
   throw lastError || new Error('MongoDB server selection failed.');
 }
 
+function isZeroCursorId(cursorId) {
+  if (cursorId === null || cursorId === undefined || cursorId === 0 || cursorId === 0n) return true;
+  if (typeof cursorId === 'object' && typeof cursorId.isZero === 'function') {
+    return cursorId.isZero();
+  }
+  return String(cursorId) === '0';
+}
+
 function createCollectionAdapter(runCommand, dbName, collectionName) {
   async function executeFind(filter, options, limitValue) {
     const cmd = {
@@ -471,6 +479,9 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
     if (options.sort) {
       cmd.sort = options.sort;
     }
+    if (typeof options.batchSize === 'number' && options.batchSize > 0) {
+      cmd.batchSize = options.batchSize;
+    }
     if (typeof limitValue === 'number') {
       cmd.limit = limitValue;
     }
@@ -480,7 +491,35 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
       throw new Error(`MongoDB query failed (${response.codeName || response.code || 'Error'}): ${response.errmsg || 'Unknown error'}`);
     }
 
-    return response.cursor?.firstBatch || [];
+    const docs = [...(response.cursor?.firstBatch || [])];
+    if (!options.drainCursor) {
+      return docs;
+    }
+
+    let cursorId = response.cursor?.id;
+    let safetyPages = 0;
+    while (!isZeroCursorId(cursorId) && safetyPages < 50) {
+      safetyPages += 1;
+      const getMoreCmd = {
+        getMore: Long.fromValue(cursorId),
+        collection: collectionName,
+      };
+      if (typeof options.batchSize === 'number' && options.batchSize > 0) {
+        getMoreCmd.batchSize = options.batchSize;
+      }
+      const nextRes = await runCommand(getMoreCmd, dbName);
+      if (nextRes.ok !== 1) {
+        throw new Error(`MongoDB getMore failed (${nextRes.codeName || nextRes.code || 'Error'}): ${nextRes.errmsg || 'Unknown error'}`);
+      }
+      const nextBatch = nextRes.cursor?.nextBatch || [];
+      docs.push(...nextBatch);
+      cursorId = nextRes.cursor?.id;
+      if (typeof limitValue === 'number' && docs.length >= limitValue) {
+        return docs.slice(0, limitValue);
+      }
+    }
+
+    return docs;
   }
 
   async function executeAggregate(pipeline, options = {}) {
@@ -528,17 +567,17 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
   };
 }
 
-export async function withDatabase(env, waitUntil, callback) {
-  if (!env.MONGODB_URI || !env.MONGODB_DB) {
-    throw new Error('Required MongoDB environment variables are missing.');
+export async function withCustomDatabase({ uri, dbName }, waitUntil, callback) {
+  if (!uri || !dbName) {
+    throw new Error('Required MongoDB connection parameters are missing.');
   }
 
-  const config = await parseMongoUri(env.MONGODB_URI);
+  const config = await parseMongoUri(uri);
   const session = await openAuthenticatedConnection(config);
   const connRef = { current: session.conn };
   let activeHello = session.hello;
 
-  async function runCommand(cmd, targetDb = env.MONGODB_DB) {
+  async function runCommand(cmd, targetDb = dbName) {
     let response = await connRef.current.sendCommand(targetDb, cmd);
     if (
       response.ok !== 1 &&
@@ -559,11 +598,11 @@ export async function withDatabase(env, waitUntil, callback) {
 
   try {
     const db = {
-      name: env.MONGODB_DB,
+      name: dbName,
       collection(collectionName) {
-        return createCollectionAdapter(runCommand, env.MONGODB_DB, collectionName);
+        return createCollectionAdapter(runCommand, dbName, collectionName);
       },
-      command(cmd, targetDb = env.MONGODB_DB) {
+      command(cmd, targetDb = dbName) {
         return runCommand(cmd, targetDb);
       },
     };
@@ -576,6 +615,24 @@ export async function withDatabase(env, waitUntil, callback) {
       await closing;
     }
   }
+}
+
+export async function withDatabase(env, waitUntil, callback) {
+  if (!env.MONGODB_URI || !env.MONGODB_DB) {
+    throw new Error('Required MongoDB environment variables are missing.');
+  }
+  return withCustomDatabase({ uri: env.MONGODB_URI, dbName: env.MONGODB_DB }, waitUntil, callback);
+}
+
+export async function withRaidDatabase(env, waitUntil, callback) {
+  const uri = String(env.RAID_MONGODB_URI || '').trim();
+  const dbName = String(env.RAID_MONGODB_DB || 'manage').trim();
+  if (!uri || !dbName) {
+    const err = new Error('Required RAID_MONGODB_URI environment variable is missing.');
+    err.code = 'CONFIG_ERROR';
+    throw err;
+  }
+  return withCustomDatabase({ uri, dbName }, waitUntil, callback);
 }
 
 export async function withCollection(env, waitUntil, callback) {

@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  signAdminSession,
+  verifyAdminSession,
+} from '../functions/lib/adminAuth.js';
+import { resolveClassInfo } from '../functions/lib/raidCheck/characterViewModel.js';
+import {
+  buildRaidCheckOverview,
+  toRaidCheckMemberDTO,
+} from '../functions/lib/raidCheck/dto.js';
+import {
+  ensureFreshWeekInMemory,
+  getTargetResetKey,
+  weeklyResetStartMs,
+} from '../functions/lib/raidCheck/weeklyReset.js';
+
+test('DTO allowlist strips sideTasks, sharedTasks, lastLocalSyncToken, and raw assignedRaids', () => {
+  const now = new Date('2026-12-16T12:00:00.000Z'); // After Wed 10:00 UTC
+  const resetKey = getTargetResetKey(now);
+
+  const rawDoc = {
+    discordId: '123456789012345678',
+    discordDisplayName: 'Alice',
+    discordUsername: 'alice_la',
+    weeklyResetKey: resetKey,
+    autoManageEnabled: true,
+    localSyncEnabled: false,
+    lastLocalSyncToken: 'SECRET_TOKEN_DO_NOT_LEAK',
+    lastLocalSyncTokenExpAt: 9999999999,
+    accounts: [
+      {
+        accountName: 'MainRoster',
+        lastRefreshedAt: now.getTime() - 60_000,
+        sharedTasks: [{ taskId: 's1', name: 'PRIVATE_SHARED_TASK' }],
+        characters: [
+          {
+            id: 'char-1',
+            name: 'AriaBard',
+            class: 'Bard',
+            itemLevel: 1735,
+            sideTasks: [{ taskId: 't1', name: 'PRIVATE_SIDE_TASK' }],
+            assignedRaids: {
+              armoche: {
+                modeKey: 'hard',
+                G1: { difficulty: 'Hard', completedDate: now.getTime() - 1000 },
+                G2: { difficulty: 'Hard', completedDate: null },
+              },
+              kazeros: {
+                modeKey: 'hard',
+                G1: { difficulty: 'Hard', completedDate: null },
+                G2: { difficulty: 'Hard', completedDate: null },
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  const overview = buildRaidCheckOverview([rawDoc], {
+    managerIds: new Set(['123456789012345678']),
+    now,
+  });
+
+  const serialized = JSON.stringify(overview);
+  assert.equal(serialized.includes('SECRET_TOKEN_DO_NOT_LEAK'), false);
+  assert.equal(serialized.includes('lastLocalSyncToken'), false);
+  assert.equal(serialized.includes('sideTasks'), false);
+  assert.equal(serialized.includes('sharedTasks'), false);
+  assert.equal(serialized.includes('PRIVATE_SIDE_TASK'), false);
+  assert.equal(serialized.includes('PRIVATE_SHARED_TASK'), false);
+  assert.equal(serialized.includes('assignedRaids'), false);
+
+  assert.equal(overview.data.members.length, 1);
+  const member = overview.data.members[0];
+  assert.equal(member.isManagerRoster, true);
+  assert.equal(member.syncMode, 'auto');
+  assert.equal(member.accounts[0].characters[0].role, 'support');
+  assert.equal(member.accounts[0].characters[0].classId, 'bard');
+});
+
+test('Weekly reset clears pre-reset gates, preserves post-reset gates, and applies pendingModeKey', () => {
+  const now = new Date('2026-12-16T12:00:00.000Z'); // Wed 12:00 UTC (reset at 10:00 UTC)
+  const resetStart = weeklyResetStartMs(now);
+  const oldTime = resetStart - 3600_000;
+  const freshTime = resetStart + 60_000;
+
+  const doc = {
+    discordId: '111111111111111111',
+    weeklyResetKey: '2026-W49',
+    accounts: [
+      {
+        accountName: 'Acc1',
+        characters: [
+          {
+            id: 'c1',
+            name: 'Zerk',
+            class: 'Berserker',
+            itemLevel: 1750,
+            assignedRaids: {
+              armoche: {
+                modeKey: 'normal',
+                pendingModeKey: 'hard',
+                G1: { difficulty: 'Normal', completedDate: oldTime },
+                G2: { difficulty: 'Normal', completedDate: oldTime },
+              },
+              kazeros: {
+                modeKey: 'hard',
+                G1: { difficulty: 'Hard', completedDate: freshTime },
+                G2: { difficulty: 'Hard', completedDate: oldTime },
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  const changed = ensureFreshWeekInMemory(doc, now);
+  assert.equal(changed, true);
+  assert.equal(doc.weeklyResetKey, getTargetResetKey(now));
+
+  const char = doc.accounts[0].characters[0];
+  // Armoche had no preserved clears -> pendingModeKey promoted to hard and gates reset
+  assert.equal(char.assignedRaids.armoche.modeKey, 'hard');
+  assert.equal(char.assignedRaids.armoche.pendingModeKey, undefined);
+  assert.equal(char.assignedRaids.armoche.G1.completedDate, null);
+
+  // Kazeros kept G1 (after reset boundary), cleared G2 (before boundary)
+  assert.equal(char.assignedRaids.kazeros.G1.completedDate, freshTime);
+  assert.equal(char.assignedRaids.kazeros.G2.completedDate, null);
+});
+
+test('Visibility filters (<1720, solo, hidden), 3-raid gold cap, and retired Horizon modes match bot rules', () => {
+  const now = new Date('2026-12-16T12:00:00.000Z');
+  const resetKey = getTargetResetKey(now);
+  const doneTs = now.getTime() - 5000;
+
+  const userDoc = {
+    discordId: '222222222222222222',
+    discordUsername: 'bob',
+    weeklyResetKey: resetKey,
+    accounts: [
+      {
+        accountName: 'BobMain',
+        characters: [
+          {
+            id: 'low-ilvl',
+            name: 'LowAlt',
+            class: 'Bard',
+            itemLevel: 1719.99,
+            assignedRaids: {},
+          },
+          {
+            id: 'high-char',
+            name: 'MainDps',
+            class: 'Shadowhunter',
+            itemLevel: 1785,
+            assignedRaids: {
+              // 4 raids eligible at 1785; Belgardin, Serca, Kazeros have higher gold than Act 4
+              // Also set Act 4 to solo (excluded), Horizon to Level 2 retired forced include
+              armoche: { modeKey: 'solo' },
+              kazeros: { modeKey: 'hard', hidden: true },
+              serca: { modeKey: 'nightmare', G1: { difficulty: 'Nightmare', completedDate: doneTs }, G2: { difficulty: 'Nightmare', completedDate: doneTs } },
+              horizon: { modeKey: 'hard', goldOverride: 'include', G1: { difficulty: 'Hard', completedDate: doneTs }, G2: { difficulty: 'Hard', completedDate: doneTs } },
+              belgardin: { modeKey: 'nightmare' },
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  const dto = toRaidCheckMemberDTO(userDoc, { now: now.getTime() });
+  assert.ok(dto);
+  const chars = dto.accounts[0].characters;
+  assert.equal(chars.length, 1);
+  assert.equal(chars[0].id, 'high-char');
+  assert.equal(chars[0].classId, 'demonic');
+  assert.equal(chars[0].role, 'dps');
+
+  const raidIds = chars[0].raids.map((r) => r.raidId);
+  // Solo (armoche) & hidden (kazeros) excluded; serca, horizon (retired forced), belgardin included
+  assert.deepEqual(raidIds, ['serca:nightmare', 'horizon:hard', 'belgardin:nightmare']);
+  const horizonRaid = chars[0].raids.find((r) => r.raidKey === 'horizon');
+  assert.equal(horizonRaid.retired, true);
+  assert.equal(horizonRaid.status, 'done');
+});
+
+test('resolveClassInfo maps support and dps class variants consistently', () => {
+  assert.deepEqual(resolveClassInfo('Paladin'), { classId: 'holyknight', className: 'Paladin', role: 'support' });
+  assert.deepEqual(resolveClassInfo('yinyangshi'), { classId: 'yinyangshi', className: 'Artist', role: 'support' });
+  assert.deepEqual(resolveClassInfo('Valkyrie'), { classId: 'holyknight_female', className: 'Valkyrie', role: 'support' });
+  assert.deepEqual(resolveClassInfo('Shadow Hunter'), { classId: 'demonic', className: 'Shadow Hunter', role: 'dps' });
+  assert.deepEqual(resolveClassInfo('Shadowhunter'), { classId: 'demonic', className: 'Shadow Hunter', role: 'dps' });
+});
+
+test('Admin session HMAC signs, verifies, and rejects expired or tampered tokens', async () => {
+  const secret = '0123456789abcdef0123456789abcdef';
+  const nowMs = 1_765_872_000_000;
+  const token = await signAdminSession(
+    { sub: '123456789012345678', username: 'leader', displayName: 'Leader' },
+    secret,
+    nowMs,
+  );
+
+  const valid = await verifyAdminSession(token, secret, nowMs + 60_000);
+  assert.equal(valid?.sub, '123456789012345678');
+
+  const expired = await verifyAdminSession(token, secret, nowMs + 13 * 3600 * 1000);
+  assert.equal(expired, null);
+
+  const [payloadPart, sigPart] = token.split('.');
+  const flippedSig = `${sigPart[0] === 'a' ? 'b' : 'a'}${sigPart.slice(1)}`;
+  const invalid = await verifyAdminSession(`${payloadPart}.${flippedSig}`, secret, nowMs + 60_000);
+  assert.equal(invalid, null);
+});

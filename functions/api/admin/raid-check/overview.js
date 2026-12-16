@@ -1,0 +1,66 @@
+import {
+  adminError,
+  adminOk,
+  parseManagerIds,
+} from '../../../lib/adminAuth.js';
+import { serializeMongoError, withRaidDatabase } from '../../../lib/mongodb.js';
+import { fetchGuildMembersCached } from '../../../lib/raidCheck/discordGuildCache.js';
+import {
+  RAID_CHECK_USER_PROJECTION,
+  buildRaidCheckOverview,
+} from '../../../lib/raidCheck/dto.js';
+
+export async function onRequestGet({ env, waitUntil }) {
+  if (!String(env.RAID_MONGODB_URI || '').trim()) {
+    return adminError(
+      'CONFIG_ERROR',
+      'Chưa cấu hình biến môi trường RAID_MONGODB_URI trên Cloudflare Pages.',
+      503,
+    );
+  }
+
+  const collectionName = String(env.RAID_MONGODB_COLLECTION || 'users').trim() || 'users';
+
+  try {
+    const [docs, guildMemberMap] = await Promise.all([
+      withRaidDatabase(env, waitUntil, (db) =>
+        db
+          .collection(collectionName)
+          .find(
+            { 'accounts.0': { $exists: true } },
+            {
+              projection: RAID_CHECK_USER_PROJECTION,
+              batchSize: 500,
+              drainCursor: true,
+            },
+          )
+          .toArray(),
+      ),
+      fetchGuildMembersCached(env, waitUntil),
+    ]);
+
+    const overview = buildRaidCheckOverview(docs, {
+      guildMemberMap,
+      managerIds: parseManagerIds(env),
+      now: new Date(),
+    });
+
+    return adminOk(overview.data, overview.meta);
+  } catch (err) {
+    if (err?.code === 'CONFIG_ERROR') {
+      return adminError('CONFIG_ERROR', err.message, 503);
+    }
+    const mongoErr = serializeMongoError(err, {
+      MONGODB_URI: env.RAID_MONGODB_URI,
+      MONGODB_DB: env.RAID_MONGODB_DB || 'manage',
+      MONGODB_COLLECTION: collectionName,
+    });
+    console.error('[admin/raid-check/overview] failed:', mongoErr);
+    return adminError(
+      'UPSTREAM_UNAVAILABLE',
+      'Không thể tải dữ liệu Raid từ MongoDB lúc này. Vui lòng thử lại sau.',
+      503,
+      { reason: mongoErr.code },
+    );
+  }
+}

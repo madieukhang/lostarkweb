@@ -1,3 +1,17 @@
 MONGODB_URI=
 MONGODB_DB=la_blacklist
 MONGODB_COLLECTION=blacklist
+
+# Raid Admin Dashboard (/admin/raid-check)
+RAID_MONGODB_URI=
+RAID_MONGODB_DB=manage
+RAID_MONGODB_COLLECTION=users
+RAID_MANAGER_ID=
+ADMIN_SESSION_SECRET=
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+DISCORD_REDIRECT_URI=https://la-general.pages.dev/api/auth/discord/callback
+
+# Optional: Discord guild enrichment for nicknames, avatars, and server membership
+RAID_DISCORD_BOT_TOKEN=
+RAID_GUILD_ID=
