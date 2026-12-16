@@ -27,7 +27,7 @@ export default function AdminApp() {
   return (
     <div className="admin-root min-h-screen bg-background text-foreground antialiased">
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider delayDuration={250}>
+        <TooltipProvider delayDuration={250} disableHoverableContent>
           <Routes>
             <Route path="login" element={<AdminLogin />} />
             <Route element={<RequireManager />}>

@@ -7,6 +7,13 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
 
+/* Prevent Radix RemoveScroll from double-compensating scrollbar width when html already reserves scrollbar-gutter */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+  padding-right: 0 !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
 .admin-root {
   --background: 240 10% 3.9%;
   --foreground: 0 0% 98%;

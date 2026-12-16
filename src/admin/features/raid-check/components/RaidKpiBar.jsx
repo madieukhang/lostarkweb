@@ -238,7 +238,7 @@ export default function RaidKpiBar({
                         </div>
                       </button>
                     </TooltipTrigger>
-                    <TooltipContent>
+                    <TooltipContent side="bottom">
                       {active
                         ? `Đang lọc theo ${item.label} — bấm để bỏ lọc`
                         : `Lọc danh sách theo ${item.label}`}
