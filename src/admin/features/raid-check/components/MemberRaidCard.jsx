@@ -34,22 +34,10 @@ const SYNC_MODE_META = {
   },
 };
 
-const RAID_STATUS_STYLES = {
-  done: {
-    boxClass: 'border-emerald-500/25 bg-emerald-500/10',
-    labelClass: 'text-emerald-200',
-    countClass: 'text-emerald-300',
-  },
-  partial: {
-    boxClass: 'border-amber-400/30 bg-amber-400/10',
-    labelClass: 'text-amber-100',
-    countClass: 'text-amber-300',
-  },
-  pending: {
-    boxClass: 'border-zinc-800 bg-zinc-950/75',
-    labelClass: 'text-zinc-300',
-    countClass: 'text-zinc-500',
-  },
+const RAID_PILL_STYLES = {
+  done: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300 hover:bg-emerald-500/20',
+  partial: 'border-amber-400/35 bg-amber-400/12 text-amber-200 hover:bg-amber-400/20',
+  pending: 'border-zinc-800 bg-zinc-950/90 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200',
 };
 
 function computeAccountProgress(account) {
@@ -100,6 +88,8 @@ export default function MemberRaidCard({
   onToggleHidden,
   onOpenDetail,
   onCopyReminder,
+  selectedRaidId = '',
+  onSelectRaidId,
 }) {
   const [expandedAccounts, setExpandedAccounts] = useState(() => new Set());
   const [menuOpen, setMenuOpen] = useState(false);
@@ -430,108 +420,111 @@ export default function MemberRaidCard({
                 )}
 
                 {accountExpanded && (
-                  <div className={`space-y-2 ${multiRoster ? 'mt-2.5' : ''}`}>
+                  <div className={`grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 ${multiRoster ? 'mt-2.5' : ''}`}>
                     {account.characters.map((character) => (
                       <div
                         key={character.id}
-                        className="flex flex-col gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/75 p-3 lg:flex-row lg:items-center lg:justify-between"
+                        className="space-y-2.5 rounded-xl border border-zinc-800/90 bg-zinc-900/75 p-3 transition hover:border-zinc-700/90"
                       >
-                        {/* Character identity */}
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          <ClassIcon classId={character.classId} size="md" />
-
-                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <span className="text-sm font-medium text-zinc-100">
-                              {character.name}
-                            </span>
-                            {character.renamedFrom && (
-                              <span className="text-[11px] text-zinc-500">
-                                (↳ {character.renamedFrom})
-                              </span>
-                            )}
+                        {/* Top row: Character + iLvl/Role */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ClassIcon classId={character.classId} size="md" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-sm font-medium text-white">
+                                  {character.name}
+                                </span>
+                                {character.publicLogDisabled && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <span className="inline-flex shrink-0 text-amber-300">
+                                        <Lock className="h-3 w-3" />
+                                      </span>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom">
+                                      lostark.bible báo Logs not enabled cho nhân vật này
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
+                              </div>
+                              {character.renamedFrom && (
+                                <p className="truncate text-[11px] text-zinc-500">
+                                  ↳ {character.renamedFrom}
+                                </p>
+                              )}
+                            </div>
                           </div>
 
-                          <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-xs tabular-nums text-zinc-200">
-                            {character.itemLevel.toFixed(2)}
-                          </code>
-
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                              character.role === 'support'
-                                ? 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                                : 'border border-zinc-700 bg-zinc-800 text-zinc-300'
-                            }`}
-                          >
-                            {character.role === 'support' ? 'SUP' : 'DPS'}
-                          </span>
-
-                          {character.publicLogDisabled && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className="inline-flex items-center gap-1 rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300">
-                                  <Lock className="h-2.5 w-2.5" />
-                                  <span>Private Log</span>
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                lostark.bible báo Logs not enabled cho nhân vật này
-                              </TooltipContent>
-                            </Tooltip>
-                          )}
+                          <div className="shrink-0 font-mono text-xs tabular-nums">
+                            <span className="text-zinc-200">{character.itemLevel.toFixed(0)}</span>
+                            <span className="mx-1 text-zinc-600">·</span>
+                            <span
+                              className={
+                                character.role === 'support'
+                                  ? 'font-semibold text-emerald-300'
+                                  : 'text-zinc-300'
+                              }
+                            >
+                              {character.role === 'support' ? 'SUP' : 'DPS'}
+                            </span>
+                          </div>
                         </div>
 
-                        {/* Segmented Gate Progress Tiles */}
-                        <div className="grid gap-2 sm:grid-cols-3 lg:min-w-[430px]">
-                          {character.raids.map((raid) => {
-                            const style =
-                              RAID_STATUS_STYLES[raid.status] || RAID_STATUS_STYLES.pending;
+                        {/* Bottom row: Color-coded Raid Pills */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {(character.raids || []).map((raid) => {
                             const gates = raid.gates || [];
                             const doneGates = gates.filter((g) => g.done).length;
+                            const active = selectedRaidId === raid.raidId;
+                            const pillStyle =
+                              RAID_PILL_STYLES[raid.status] || RAID_PILL_STYLES.pending;
+                            const gateSummary = gates
+                              .map((g) => `${g.key} ${g.done ? '✓' : '○'}`)
+                              .join(' · ');
+                            const lastCompletedAt = gates
+                              .map((g) => g.completedAt)
+                              .filter((ts) => Number.isFinite(ts) && ts > 0)
+                              .sort((a, b) => b - a)[0];
 
                             return (
-                              <div
-                                key={raid.raidId}
-                                className={`rounded-lg border px-2.5 py-1.5 ${style.boxClass}`}
-                              >
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                  <span className={`truncate font-medium ${style.labelClass}`}>
-                                    {raid.label}
-                                    {raid.retired ? ' (retired)' : ''}
-                                  </span>
-                                  <span
-                                    className={`shrink-0 font-mono text-[11px] tabular-nums ${style.countClass}`}
+                              <Tooltip key={raid.raidId}>
+                                <TooltipTrigger asChild>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      typeof onSelectRaidId === 'function' &&
+                                      onSelectRaidId(active ? '' : raid.raidId)
+                                    }
+                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition ${pillStyle} ${
+                                      active ? 'ring-1 ring-violet-500/60' : ''
+                                    }`}
                                   >
-                                    {doneGates}/{gates.length}
-                                  </span>
-                                </div>
-
-                                <div className="mt-1.5 flex items-center gap-1">
-                                  {gates.map((gate) => (
-                                    <Tooltip key={gate.key}>
-                                      <TooltipTrigger asChild>
-                                        <span
-                                          className={`h-1.5 flex-1 rounded-full transition-colors ${
-                                            gate.done
-                                              ? 'bg-emerald-400'
-                                              : raid.status === 'partial'
-                                                ? 'bg-amber-400/40'
-                                                : 'bg-zinc-700'
-                                          }`}
-                                        />
-                                      </TooltipTrigger>
-                                      <TooltipContent>
-                                        {gate.done && gate.completedAt
-                                          ? `${gate.key}: hoàn thành lúc ${new Date(
-                                              gate.completedAt,
-                                            ).toLocaleString('vi-VN')}`
-                                          : gate.done
-                                            ? `${gate.key}: đã hoàn thành`
-                                            : `${gate.key}: chưa xong`}
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  ))}
-                                </div>
-                              </div>
+                                    {raid.status === 'done' && <span>✓</span>}
+                                    <span>
+                                      {raid.label}
+                                      {raid.retired ? ' (retired)' : ''}
+                                    </span>
+                                    {raid.status === 'partial' && (
+                                      <span className="rounded bg-amber-400/20 px-1 font-mono text-[10px] tabular-nums text-amber-200">
+                                        {doneGates}/{gates.length}
+                                      </span>
+                                    )}
+                                  </button>
+                                </TooltipTrigger>
+                                <TooltipContent side="bottom">
+                                  <div className="space-y-0.5">
+                                    <p className="font-medium text-white">
+                                      {raid.label}: {gateSummary || `${doneGates}/${gates.length}`}
+                                    </p>
+                                    {lastCompletedAt && (
+                                      <p className="text-[11px] text-zinc-400">
+                                        Cập nhật: {new Date(lastCompletedAt).toLocaleString('vi-VN')}
+                                      </p>
+                                    )}
+                                  </div>
+                                </TooltipContent>
+                              </Tooltip>
                             );
                           })}
                         </div>
