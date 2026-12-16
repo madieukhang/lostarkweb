@@ -8,6 +8,9 @@ const ERROR_MESSAGES = {
   forbidden: 'Tài khoản Discord của bạn không nằm trong danh sách Raid Manager (RAID_MANAGER_ID).',
   config: 'Hệ thống Admin chưa được cấu hình đầy đủ biến môi trường OAuth/Session.',
   oauth_denied: 'Bạn đã hủy bước xác thực Discord.',
+  oauth_client: 'Sai DISCORD_CLIENT_ID hoặc DISCORD_CLIENT_SECRET (lưu ý dùng OAuth2 Client Secret trong Discord Developer Portal, không phải Bot Token).',
+  oauth_grant: 'Mã xác thực Discord không hợp lệ hoặc DISCORD_REDIRECT_URI không khớp với cấu hình trên Discord Developer Portal.',
+  oauth_rate_limit: 'Discord đang giới hạn tần suất yêu cầu từ IP máy chủ (429). Vui lòng thử lại sau ít phút.',
   oauth_failed: 'Không thể xác thực với Discord lúc này. Vui lòng thử lại.',
   state: 'Phiên xác thực không hợp lệ hoặc đã hết hạn. Vui lòng bấm đăng nhập lại.',
 };
@@ -15,7 +18,12 @@ const ERROR_MESSAGES = {
 export default function AdminLogin() {
   const [searchParams] = useSearchParams();
   const errorKey = searchParams.get('error') || '';
-  const errorMsg = ERROR_MESSAGES[errorKey] || '';
+  const reason = searchParams.get('reason') || '';
+  const baseErrorMsg = ERROR_MESSAGES[errorKey] || '';
+  const errorMsg =
+    baseErrorMsg && errorKey === 'oauth_failed' && /^[a-z0-9_]{1,24}$/i.test(reason)
+      ? `${baseErrorMsg} (${reason})`
+      : baseErrorMsg;
   const nextParam = searchParams.get('next') || '/admin/raid-check';
 
   const loginHref = `/api/auth/discord/login?next=${encodeURIComponent(nextParam)}`;

@@ -10,6 +10,7 @@ import {
 } from '../../../lib/adminAuth.js';
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
+const DISCORD_USER_AGENT = 'LA-General-Admin (https://la-general.pages.dev, 1.0)';
 
 function sanitizeNextPath(rawNext) {
   const value = String(rawNext || '').trim();
@@ -68,6 +69,8 @@ export async function onRequestGet({ request, env }) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': DISCORD_USER_AGENT,
+        Accept: 'application/json',
       },
       body: new URLSearchParams({
         client_id: clientId,
@@ -75,12 +78,36 @@ export async function onRequestGet({ request, env }) {
         grant_type: 'authorization_code',
         code,
         redirect_uri: getDiscordRedirectUri(request, env),
-      }),
+      }).toString(),
       signal: AbortSignal.timeout(8000),
     });
 
     if (!tokenRes.ok) {
-      return redirectWithStateClear(request, `${origin}/admin/login?error=oauth_failed`);
+      let discordError = '';
+      try {
+        const errPayload = await tokenRes.json();
+        discordError = typeof errPayload?.error === 'string' ? errPayload.error : '';
+      } catch {
+        discordError = '';
+      }
+      console.error('[auth/discord/callback] token exchange failed:', {
+        status: tokenRes.status,
+        discordError,
+      });
+
+      if (discordError === 'invalid_client' || tokenRes.status === 401) {
+        return redirectWithStateClear(request, `${origin}/admin/login?error=oauth_client`);
+      }
+      if (discordError === 'invalid_grant') {
+        return redirectWithStateClear(request, `${origin}/admin/login?error=oauth_grant`);
+      }
+      if (tokenRes.status === 429) {
+        return redirectWithStateClear(request, `${origin}/admin/login?error=oauth_rate_limit`);
+      }
+      return redirectWithStateClear(
+        request,
+        `${origin}/admin/login?error=oauth_failed&reason=token_${tokenRes.status}`,
+      );
     }
 
     const tokenPayload = await tokenRes.json();
@@ -92,13 +119,19 @@ export async function onRequestGet({ request, env }) {
     const meRes = await fetch(`${DISCORD_API_BASE}/users/@me`, {
       headers: {
         Authorization: `Bearer ${accessToken}`,
+        'User-Agent': DISCORD_USER_AGENT,
+        Accept: 'application/json',
       },
       signal: AbortSignal.timeout(8000),
     });
     // Discard accessToken immediately after fetching user identity.
 
     if (!meRes.ok) {
-      return redirectWithStateClear(request, `${origin}/admin/login?error=oauth_failed`);
+      console.error('[auth/discord/callback] /users/@me failed:', { status: meRes.status });
+      return redirectWithStateClear(
+        request,
+        `${origin}/admin/login?error=oauth_failed&reason=me_${meRes.status}`,
+      );
     }
 
     const discordUser = await meRes.json();
@@ -125,7 +158,10 @@ export async function onRequestGet({ request, env }) {
 
     return new Response(null, { status: 302, headers });
   } catch (err) {
-    console.error('[auth/discord/callback] error:', err?.message || err);
-    return redirectWithStateClear(request, `${origin}/admin/login?error=oauth_failed`);
+    console.error('[auth/discord/callback] error:', err?.name || 'Error', err?.message || err);
+    return redirectWithStateClear(
+      request,
+      `${origin}/admin/login?error=oauth_failed&reason=exception`,
+    );
   }
 }
