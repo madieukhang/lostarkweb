@@ -6,9 +6,9 @@ import ClassIcon from './ClassIcon';
 
 const FEED_TABS = [
   { key: 'all', label: 'Tất cả' },
-  { key: 'black', label: '⛔ Blacklist' },
-  { key: 'watch', label: '⚠️ Watchlist' },
-  { key: 'white', label: '✅ Whitelist' },
+  { key: 'black', label: 'Blacklist', dotClass: 'bg-red-500' },
+  { key: 'watch', label: 'Watchlist', dotClass: 'bg-amber-400' },
+  { key: 'white', label: 'Whitelist', dotClass: 'bg-emerald-500' },
 ];
 
 const FEED_LIMIT = 6;
@@ -63,6 +63,18 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
     setActiveTab(nextTab);
   };
 
+  const handleTabKeyDown = (event) => {
+    const idx = FEED_TABS.findIndex((t) => t.key === activeTab);
+    if (idx < 0) return;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      handleTabChange(FEED_TABS[(idx + 1) % FEED_TABS.length].key);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      handleTabChange(FEED_TABS[(idx - 1 + FEED_TABS.length) % FEED_TABS.length].key);
+    }
+  };
+
   const hasTabData = Object.prototype.hasOwnProperty.call(cache, activeTab);
   const isFetching = loading || (!hasTabData && !error);
   const visibleItems = hasTabData ? cache[activeTab] : previousItems;
@@ -81,19 +93,28 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/90 p-1">
+        <div
+          role="radiogroup"
+          aria-label="Lọc danh sách mới cập nhật"
+          className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-white/10 bg-zinc-900/90 p-0.5"
+        >
           {FEED_TABS.map((tab) => {
             const active = activeTab === tab.key;
             return (
               <button
                 key={tab.key}
                 type="button"
+                role="radio"
+                aria-checked={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => handleTabChange(tab.key)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                onKeyDown={handleTabKeyDown}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
                   active ? 'bg-violet-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                {tab.label}
+                {tab.dotClass && <span className={`h-2 w-2 rounded-full ${tab.dotClass}`} />}
+                <span>{tab.label}</span>
               </button>
             );
           })}
@@ -107,24 +128,26 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
           minHeight: minHeight ? `${minHeight}px` : undefined,
           overflowAnchor: 'none',
         }}
-        className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/75 shadow-lg shadow-black/20"
       >
         {showInitialSkeleton && (
-          <div className="divide-y divide-zinc-800/70">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {Array.from({ length: FEED_LIMIT }).map((_, idx) => (
-              <div key={idx} className="animate-pulse px-4 py-3">
+              <div
+                key={idx}
+                className="animate-pulse space-y-2 rounded-xl border border-zinc-800 bg-[#111114] p-3"
+              >
                 <div className="flex items-center justify-between gap-3">
-                  <div className="h-4 w-48 rounded bg-zinc-800" />
-                  <div className="h-3 w-20 rounded bg-zinc-800" />
+                  <div className="h-4 w-36 rounded bg-zinc-800" />
+                  <div className="h-3 w-14 rounded bg-zinc-800" />
                 </div>
-                <div className="mt-2 h-3 w-3/4 rounded bg-zinc-800/70" />
+                <div className="h-3 w-5/6 rounded bg-zinc-800/70" />
               </div>
             ))}
           </div>
         )}
 
         {!isFetching && error && (
-          <div className="flex items-center gap-2 p-4 text-sm text-red-300">
+          <div className="flex items-center gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/75 p-4 text-sm text-red-300">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
             <button
@@ -138,12 +161,14 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
         )}
 
         {!isFetching && !error && visibleItems.length === 0 && (
-          <div className="p-4 text-center text-sm text-zinc-400">Chưa có dữ liệu gần đây.</div>
+          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/75 p-4 text-center text-sm text-zinc-400">
+            Chưa có dữ liệu gần đây.
+          </div>
         )}
 
         {visibleItems.length > 0 && (hasTabData || showUpdatingState) && (
           <div
-            className={`divide-y divide-zinc-800/70 transition-opacity ${
+            className={`grid gap-2.5 sm:grid-cols-2 transition-opacity ${
               showUpdatingState ? 'pointer-events-none opacity-55' : ''
             }`}
           >
@@ -163,33 +188,57 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
                   key={`${item.status}:${item.id}`}
                   type="button"
                   onClick={() => onSelect(item)}
-                  className={`w-full border-l-2 ${meta.borderClass} px-4 py-3 text-left transition ${
-                    isSelected ? 'bg-zinc-800/90' : 'hover:bg-zinc-800/60'
+                  className={`flex flex-col justify-between gap-1.5 rounded-xl border border-zinc-800/90 border-l-2 ${meta.borderClass} p-3 text-left transition ${
+                    isSelected
+                      ? 'bg-zinc-800/90 ring-1 ring-violet-500/40'
+                      : 'bg-[#111114] hover:border-zinc-700'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
-                      >
-                        <span>{meta.icon}</span>
-                        <span className="hidden sm:inline">{meta.label}</span>
-                      </span>
+                        className={`h-2 w-2 shrink-0 rounded-full ${meta.dotClass}`}
+                        title={meta.label}
+                      />
                       <ClassIcon classId={item.classId} size="sm" />
-                      <span className="truncate text-sm font-medium text-zinc-100">{item.name}</span>
+                      <span className="truncate text-sm font-medium text-zinc-100">
+                        {item.name}
+                      </span>
                       {ilvlText && (
-                        <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-zinc-400">
                           {ilvlText}
-                        </code>
+                        </span>
                       )}
+                    </div>
+
+                    {latestAt && (
+                      <span
+                        className="shrink-0 font-mono text-[11px] text-zinc-500"
+                        title={
+                          isUpdated
+                            ? `Cập nhật gần nhất (thêm lần đầu ${formatShortDate(item.addedAt)})`
+                            : undefined
+                        }
+                      >
+                        {formatShortDate(latestAt)}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="line-clamp-1 text-xs text-zinc-400">
+                    {item.reason || 'Chưa cập nhật lý do'}
+                  </p>
+
+                  {(item.raid || hasMultipleNotes || item.hasEvidence || altCount > 0) && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
                       {item.raid && (
-                        <code className="rounded bg-zinc-950/90 px-1.5 py-0.5 font-mono text-[11px] text-zinc-400">
+                        <code className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-zinc-300">
                           {item.raid}
                         </code>
                       )}
                       {hasMultipleNotes && (
                         <span
-                          className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-300"
+                          className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-300"
                           title={`Có ${item.noteCount} ghi chú lịch sử`}
                         >
                           <FileText className="h-3 w-3" />
@@ -198,34 +247,17 @@ export default function RecentEntries({ selectedId = null, onSelect }) {
                       )}
                       {item.hasEvidence && (
                         <span
-                          className="inline-flex items-center rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] text-violet-300"
+                          className="inline-flex items-center rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-300"
                           title="Có ảnh bằng chứng"
                         >
                           <ImageIcon className="h-3 w-3" />
                         </span>
                       )}
+                      {altCount > 0 && (
+                        <span className="ml-auto font-mono text-zinc-500">+{altCount} alts</span>
+                      )}
                     </div>
-
-                    {latestAt && (
-                      <span
-                        className="shrink-0 text-xs text-zinc-500"
-                        title={isUpdated ? `Cập nhật gần nhất (thêm lần đầu ${formatShortDate(item.addedAt)})` : undefined}
-                      >
-                        {formatShortDate(latestAt)}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-1 flex items-center justify-between gap-2 pl-1">
-                    <p className="line-clamp-1 text-xs text-zinc-400">
-                      {item.reason || 'Chưa cập nhật lý do'}
-                    </p>
-                    {altCount > 0 && (
-                      <span className="shrink-0 rounded bg-zinc-800/90 px-1.5 py-0.5 text-[11px] text-zinc-400">
-                        +{altCount} alts
-                      </span>
-                    )}
-                  </div>
+                  )}
                 </button>
               );
             })}

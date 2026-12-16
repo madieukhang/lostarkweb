@@ -7,9 +7,9 @@ export default function Navbar({ onOpenAddModal }) {
   const isSearchActive = pathname === '/' || pathname.startsWith('/c/');
 
   const pillLinkClass = (active) =>
-    `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition sm:px-3.5 sm:text-sm ${
+    `inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition sm:px-4 sm:text-sm ${
       active
-        ? 'bg-zinc-800 text-white shadow-sm ring-1 ring-violet-500/30'
+        ? 'bg-zinc-800 text-white shadow-sm ring-1 ring-violet-500/40'
         : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
     }`;
 
@@ -17,7 +17,7 @@ export default function Navbar({ onOpenAddModal }) {
     <nav
       data-scroll-lock-fixed=""
       style={{ paddingRight: 'var(--scrollbar-comp, 0px)' }}
-      className="fixed inset-x-0 top-0 z-20 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur"
+      className="public-glass fixed inset-x-0 top-0 z-20 border-b border-white/10"
     >
       <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-6">
         <NavLink
@@ -31,7 +31,7 @@ export default function Navbar({ onOpenAddModal }) {
         <div
           role="navigation"
           aria-label="Primary navigation"
-          className="inline-flex justify-self-center items-center gap-1 rounded-xl border border-zinc-800/90 bg-zinc-900/90 p-1 shadow-inner shadow-black/30"
+          className="inline-flex justify-self-center items-center gap-1 rounded-full border border-white/10 bg-zinc-900/90 p-1 shadow-inner shadow-black/30"
         >
           <NavLink to="/" className={() => pillLinkClass(isSearchActive)}>
             <Search

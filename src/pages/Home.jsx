@@ -1,11 +1,30 @@
-import { Check, Flag, Link2, LoaderCircle, Plus } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Flag,
+  LayoutGrid,
+  LayoutList,
+  Link2,
+  LoaderCircle,
+  Plus,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import CharacterCard from '../components/CharacterCard';
+import ClassIcon from '../components/ClassIcon';
 import RecentEntries from '../components/RecentEntries';
 import SearchBox from '../components/SearchBox';
 import { checkNames, extractNamesFromImage, parseNameList } from '../lib/api';
-import { getRosterUrl } from '../lib/classes';
+import {
+  STATUS_META,
+  formatCombatScore,
+  formatItemLevel,
+  getClassName,
+  getRosterUrl,
+  isSupportClass,
+} from '../lib/classes';
 
 const RECENT_KEY = 'lostark-recent-searches';
 
@@ -29,6 +48,9 @@ export default function Home({ onReportCharacter = null }) {
   const [lobbyLinkCopied, setLobbyLinkCopied] = useState(false);
   const [lastCheckedNames, setLastCheckedNames] = useState([]);
   const [syncedBatch, setSyncedBatch] = useState({ key: 0, text: '' });
+  const [lobbyStatusFilter, setLobbyStatusFilter] = useState('all');
+  const [lobbyViewMode, setLobbyViewMode] = useState('compact');
+  const [expandedLobbyKeys, setExpandedLobbyKeys] = useState(() => new Set());
 
   const batchController = useRef(null);
   const singleUrlController = useRef(null);
@@ -110,6 +132,8 @@ export default function Home({ onReportCharacter = null }) {
     setBatchError('');
     setOcrNotice('');
     setLastCheckedNames(names);
+    setLobbyStatusFilter('all');
+    setExpandedLobbyKeys(new Set());
 
     if (syncUrl) {
       syncQueryParam({ lobby: names.join(',') });
@@ -157,6 +181,8 @@ export default function Home({ onReportCharacter = null }) {
 
       onExtracted?.(ocr.names);
       setLastCheckedNames(ocr.names);
+      setLobbyStatusFilter('all');
+      setExpandedLobbyKeys(new Set());
       syncQueryParam({ lobby: ocr.names.join(',') });
 
       if (ocr.truncated) {
@@ -248,6 +274,31 @@ export default function Home({ onReportCharacter = null }) {
   );
   const counts = batchResult?.counts || { black: 0, watch: 0, white: 0, trusted: 0, clean: 0 };
 
+  const visibleBatchCards =
+    lobbyStatusFilter === 'all'
+      ? batchCards
+      : batchCards.filter((item) => item.status === lobbyStatusFilter);
+  const showUnlistedSection =
+    (lobbyStatusFilter === 'all' || lobbyStatusFilter === 'clean') && unlistedNoSnap.length > 0;
+
+  const toggleLobbyExpanded = (key) => {
+    setExpandedLobbyKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const verdictChips = [
+    { key: 'all', label: `Tất cả ${batchItems.length}`, dotClass: null, count: batchItems.length },
+    { key: 'black', label: `Blacklist ${counts.black}`, dotClass: STATUS_META.black.dotClass, count: counts.black },
+    { key: 'watch', label: `Watchlist ${counts.watch}`, dotClass: STATUS_META.watch.dotClass, count: counts.watch },
+    { key: 'white', label: `Whitelist ${counts.white}`, dotClass: STATUS_META.white.dotClass, count: counts.white },
+    { key: 'trusted', label: `Trusted ${counts.trusted}`, dotClass: STATUS_META.trusted.dotClass, count: counts.trusted },
+    { key: 'clean', label: `Chưa có ${counts.clean}`, dotClass: STATUS_META.clean.dotClass, count: counts.clean },
+  ].filter((chip) => chip.key === 'all' || chip.count > 0);
+
   const handleCopyLobbyLink = async () => {
     const namesToShare = lastCheckedNames.length > 0
       ? lastCheckedNames
@@ -268,7 +319,7 @@ export default function Home({ onReportCharacter = null }) {
   };
 
   return (
-    <main className="min-h-screen px-4 pb-20 pt-24 sm:pt-28">
+    <main className="public-hero-spotlight min-h-screen px-4 pb-20 pt-24 sm:pt-28">
       <section className="mx-auto flex w-full max-w-3xl flex-col items-center text-center">
         <p className="mb-3 text-sm font-medium uppercase tracking-[0.25em] text-violet-400">
           LostArk Search
@@ -326,39 +377,74 @@ export default function Home({ onReportCharacter = null }) {
 
         {mode === 'batch' && batchResult && (
           <div className="mt-8 w-full space-y-4 text-left">
-            {/* Summary breakdown bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-4 py-3 text-xs sm:text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-zinc-200">
-                  🔍 Đã kiểm tra {batchItems.length} tên
-                </span>
-                {counts.black > 0 && (
-                  <span className="rounded-full border border-red-500/30 bg-red-500/15 px-2.5 py-0.5 text-xs font-medium text-red-300">
-                    ⛔ {counts.black}
-                  </span>
-                )}
-                {counts.watch > 0 && (
-                  <span className="rounded-full border border-amber-400/30 bg-amber-400/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
-                    ⚠️ {counts.watch}
-                  </span>
-                )}
-                {counts.white > 0 && (
-                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-300">
-                    ✅ {counts.white}
-                  </span>
-                )}
-                {counts.trusted > 0 && (
-                  <span className="rounded-full border border-violet-400/30 bg-violet-500/15 px-2.5 py-0.5 text-xs font-medium text-violet-300">
-                    🛡️ {counts.trusted}
-                  </span>
-                )}
-                {counts.clean > 0 && (
-                  <span className="rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-0.5 text-xs text-zinc-300">
-                    ❓ {counts.clean} chưa có trong list
-                  </span>
-                )}
+            {/* Interactive Verdict Filter Bar + View Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/95 px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Lọc kết quả Lobby">
+                {verdictChips.map((chip) => {
+                  const active = lobbyStatusFilter === chip.key;
+                  const meta = STATUS_META[chip.key];
+                  return (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() =>
+                        setLobbyStatusFilter((prev) =>
+                          prev === chip.key && chip.key !== 'all' ? 'all' : chip.key,
+                        )
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                        chip.key === 'all'
+                          ? 'border-zinc-700 bg-zinc-800 text-zinc-100'
+                          : meta.badgeClass
+                      } ${active ? 'ring-2 ring-violet-500/70' : 'opacity-80 hover:opacity-100'}`}
+                    >
+                      {chip.dotClass && <span className={`h-2 w-2 rounded-full ${chip.dotClass}`} />}
+                      <span>{chip.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex items-center gap-2.5">
+
+              <div className="flex flex-wrap items-center gap-2">
+                {batchCards.length > 0 && (
+                  <div
+                    role="radiogroup"
+                    aria-label="Kiểu hiển thị kết quả Lobby"
+                    className="inline-flex rounded-full border border-zinc-800 bg-zinc-950 p-0.5"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={lobbyViewMode === 'compact'}
+                      onClick={() => setLobbyViewMode('compact')}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                        lobbyViewMode === 'compact'
+                          ? 'bg-violet-600 text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      <LayoutGrid className="h-3 w-3" />
+                      <span>Compact</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={lobbyViewMode === 'full'}
+                      onClick={() => setLobbyViewMode('full')}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                        lobbyViewMode === 'full'
+                          ? 'bg-zinc-800 text-white'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      <LayoutList className="h-3 w-3" />
+                      <span>Đầy đủ</span>
+                    </button>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleCopyLobbyLink}
@@ -372,23 +458,134 @@ export default function Home({ onReportCharacter = null }) {
                   )}
                   <span>{lobbyLinkCopied ? 'Đã chép' : 'Chia sẻ'}</span>
                 </button>
+
                 {batchResult.elapsedMs != null && (
-                  <span className="font-mono text-xs text-zinc-400">
-                    ⏱ {(batchResult.elapsedMs / 1000).toFixed(2)}s
+                  <span className="font-mono text-xs tabular-nums text-zinc-400">
+                    {(batchResult.elapsedMs / 1000).toFixed(2)}s
                   </span>
                 )}
               </div>
             </div>
 
-            {batchCards.map((item) => (
-              <CharacterCard
-                key={`${item.name}:${item.id}`}
-                item={item}
-                onReport={onReportCharacter}
-              />
-            ))}
+            {visibleBatchCards.length > 0 &&
+              (lobbyViewMode === 'compact' ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {visibleBatchCards.map((item) => {
+                    const cardKey = `${item.name}:${item.id}`;
+                    const expanded = expandedLobbyKeys.has(cardKey);
+                    if (expanded) {
+                      return (
+                        <div key={cardKey} className="space-y-2 sm:col-span-2">
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => toggleLobbyExpanded(cardKey)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:text-white"
+                            >
+                              <span>Thu gọn thẻ</span>
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <CharacterCard item={item} onReport={onReportCharacter} />
+                        </div>
+                      );
+                    }
 
-            {unlistedNoSnap.length > 0 && (
+                    const meta = STATUS_META[item.status] || STATUS_META.clean;
+                    const ilvlText = formatItemLevel(item.itemLevel);
+                    const cpText = formatCombatScore(item.combatScore);
+                    const support = isSupportClass(item.classId);
+                    const primaryList = Array.isArray(item.lists) ? item.lists[0] : null;
+                    const primaryReason =
+                      primaryList?.reason ||
+                      (item.status === 'clean'
+                        ? 'Chưa có ghi nhận trong danh sách cộng đồng.'
+                        : 'Chưa cập nhật lý do');
+
+                    return (
+                      <article
+                        key={cardKey}
+                        className={`flex flex-col justify-between gap-2.5 rounded-2xl border border-zinc-800 border-l-4 ${meta.borderClass} bg-[#111114] p-3.5 shadow-sm transition hover:border-zinc-700`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <ClassIcon classId={item.classId} size="md" />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <a
+                                  href={getRosterUrl(item.name)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 truncate text-sm font-semibold text-sky-400 hover:underline"
+                                  title={getClassName(item.classId) || item.name}
+                                >
+                                  <span className="truncate">{item.name}</span>
+                                  <ExternalLink className="h-3 w-3 shrink-0 opacity-60" />
+                                </a>
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${meta.badgeClass}`}
+                                >
+                                  <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
+                                  <span>{item.status === 'clean' ? 'Sạch' : meta.label}</span>
+                                </span>
+                              </div>
+
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] tabular-nums text-zinc-400">
+                                {ilvlText && <span className="text-zinc-200">{ilvlText}</span>}
+                                {cpText && (
+                                  <>
+                                    {ilvlText && <span className="text-zinc-700">·</span>}
+                                    <span>{cpText}</span>
+                                  </>
+                                )}
+                                {support && (
+                                  <>
+                                    <span className="text-zinc-700">·</span>
+                                    <span className="font-semibold text-emerald-300">SUP</span>
+                                  </>
+                                )}
+                                {item.world && (
+                                  <>
+                                    <span className="text-zinc-700">·</span>
+                                    <span>{item.world}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => toggleLobbyExpanded(cardKey)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1 text-xs text-zinc-300 transition hover:border-zinc-700 hover:text-white"
+                          >
+                            <span>Chi tiết</span>
+                            <ChevronDown className="h-3 w-3" />
+                          </button>
+                        </div>
+
+                        <p
+                          className={`line-clamp-1 rounded-lg border px-2.5 py-1.5 text-xs text-zinc-200 ${meta.reasonBoxClass}`}
+                        >
+                          {primaryReason}
+                        </p>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {visibleBatchCards.map((item) => (
+                    <CharacterCard
+                      key={`${item.name}:${item.id}`}
+                      item={item}
+                      onReport={onReportCharacter}
+                    />
+                  ))}
+                </div>
+              ))}
+
+            {showUnlistedSection && (
               <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-medium text-zinc-400">

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileText, Flag, Globe, Image as ImageIcon, Link2, ShieldCheck } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileText, Flag, Image as ImageIcon, Link2, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import {
   STATUS_META,
@@ -64,67 +64,50 @@ export default function CharacterCard({
     }
   };
 
+  const metaParts = [];
+  if (ilvlText) metaParts.push({ key: 'ilvl', content: `${ilvlText} iLvl`, className: 'font-semibold text-zinc-200' });
+  if (cpText) metaParts.push({ key: 'cp', content: cpText, className: 'text-zinc-300' });
+  if (support) metaParts.push({ key: 'sup', content: 'SUP', className: 'font-semibold text-emerald-300' });
+  if (item.world) metaParts.push({ key: 'world', content: item.world, className: 'text-zinc-400' });
+  if (item.isTrusted && item.status !== 'trusted') {
+    metaParts.push({
+      key: 'trusted',
+      content: (
+        <span className="inline-flex items-center gap-1 text-violet-300" title="Cũng có trong Trusted Users">
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span>Trusted</span>
+        </span>
+      ),
+      className: '',
+    });
+  }
+
   return (
     <article
-      className={`w-full rounded-2xl border border-zinc-800 border-l-4 ${meta.borderClass} bg-zinc-900/95 p-5 text-left shadow-xl shadow-black/30`}
+      className={`w-full rounded-2xl border border-zinc-800 border-l-4 ${meta.borderClass} bg-[#111114] p-5 text-left shadow-xl shadow-black/30`}
     >
-      {/* Header row: status + class icon + character name + stats */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}
-          >
-            <span>{meta.icon}</span>
-            <span>{meta.label}</span>
-          </span>
-
+      {/* Tier 1: Identity + Status pill + Action cluster */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           <ClassIcon classId={item.classId} size="md" />
 
           <a
             href={getRosterUrl(item.name)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-lg font-semibold text-sky-400 hover:text-sky-300 hover:underline"
+            className="inline-flex items-center gap-1 text-lg font-semibold tracking-tight text-sky-400 hover:text-sky-300 hover:underline"
             title={classLabel ? `${item.name} · ${classLabel}` : item.name}
           >
             <span>{item.name}</span>
             <ExternalLink className="h-3.5 w-3.5 opacity-60" />
           </a>
 
-          {item.isTrusted && item.status !== 'trusted' && (
-            <span
-              className="inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/15 px-1.5 py-0.5 text-xs text-violet-300"
-              title="Cũng có trong Trusted Users"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Trusted
-            </span>
-          )}
-
-          {support && (
-            <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
-              SUP
-            </span>
-          )}
-
-          {ilvlText && (
-            <code className="rounded-md border border-zinc-700/80 bg-zinc-800/90 px-2 py-0.5 font-mono text-xs font-medium text-zinc-200">
-              {ilvlText}
-            </code>
-          )}
-
-          {cpText && (
-            <code className="rounded-md border border-zinc-700/80 bg-zinc-800/90 px-2 py-0.5 font-mono text-xs text-zinc-300">
-              {cpText}
-            </code>
-          )}
-
-          {item.world && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950/70 px-2 py-0.5 text-xs text-zinc-400">
-              <Globe className="h-3 w-3" />
-              {item.world}
-            </span>
-          )}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}
+          >
+            <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+            <span>{meta.label}</span>
+          </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -150,7 +133,7 @@ export default function CharacterCard({
             <button
               type="button"
               onClick={() => onReport(item.name, item.status === 'watch' ? 'watch' : 'black')}
-              className="inline-flex items-center gap-1 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-xs text-violet-300 transition hover:border-violet-400/50 hover:bg-violet-500/20"
+              className="inline-flex items-center gap-1 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-xs font-medium text-violet-300 transition hover:border-violet-400/50 hover:bg-violet-500/20"
               title="Gửi yêu cầu thêm / cập nhật danh sách"
             >
               <Flag className="h-3.5 w-3.5" />
@@ -159,6 +142,18 @@ export default function CharacterCard({
           )}
         </div>
       </div>
+
+      {/* Tier 2: Clean Swiss metadata strip */}
+      {metaParts.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs tabular-nums text-zinc-400">
+          {metaParts.map((part, idx) => (
+            <span key={part.key} className="inline-flex items-center gap-2">
+              {idx > 0 && <span aria-hidden="true" className="text-zinc-700">·</span>}
+              <span className={part.className}>{part.content}</span>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Matched via main/alt context */}
       {(item.viaName || item.matchedFrom) && (

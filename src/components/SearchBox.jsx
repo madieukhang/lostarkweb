@@ -293,14 +293,36 @@ export default function SearchBox({
     }
   };
 
+  const handleModeKeyDown = (event) => {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      const nextMode = mode === 'single' ? 'batch' : 'single';
+      if (nextMode === 'batch') setOpen(false);
+      onModeChange(nextMode);
+    }
+  };
+
+  const handleRemoveToken = (indexToRemove) => {
+    const remaining = parsedBatchNames.filter((_, idx) => idx !== indexToRemove);
+    setBatchInput(remaining.join('\n'));
+  };
+
   return (
     <div ref={container} className="relative w-full max-w-2xl">
-      {/* Mode switcher */}
-      <div className="mb-3 inline-flex rounded-xl border border-zinc-800 bg-zinc-900/90 p-1">
+      {/* Mode switcher (Segmented Control) */}
+      <div
+        role="radiogroup"
+        aria-label="Chế độ tra cứu"
+        className="mb-3 inline-flex rounded-full border border-white/10 bg-zinc-900/90 p-1"
+      >
         <button
           type="button"
+          role="radio"
+          aria-checked={mode === 'single'}
+          tabIndex={mode === 'single' ? 0 : -1}
           onClick={() => onModeChange('single')}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+          onKeyDown={handleModeKeyDown}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition ${
             mode === 'single' ? 'bg-violet-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
@@ -309,11 +331,15 @@ export default function SearchBox({
         </button>
         <button
           type="button"
+          role="radio"
+          aria-checked={mode === 'batch'}
+          tabIndex={mode === 'batch' ? 0 : -1}
           onClick={() => {
             setOpen(false);
             onModeChange('batch');
           }}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+          onKeyDown={handleModeKeyDown}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition ${
             mode === 'batch' ? 'bg-violet-600 text-white shadow' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
@@ -324,94 +350,129 @@ export default function SearchBox({
 
       {mode === 'single' ? (
         <>
-          <div className="flex items-center rounded-2xl border border-zinc-700 bg-zinc-900 px-4 shadow-2xl shadow-black/20 focus-within:border-violet-500 sm:px-5">
-            <Search className="mr-3 h-5 w-5 shrink-0 text-zinc-500 sm:h-6 sm:w-6" />
-            <input
-              ref={singleInputRef}
-              autoFocus
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setOpen(true);
-              }}
-              onFocus={() => setOpen(true)}
-              onPaste={handleSinglePaste}
-              onKeyDown={onSingleKeyDown}
-              role="combobox"
-              aria-expanded={open}
-              aria-controls="search-results"
-              aria-activedescendant={active >= 0 ? `result-${active}` : undefined}
-              className="h-14 min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-500 sm:h-16 sm:text-lg"
-              placeholder="Tìm tên nhân vật hoặc alt... (phím /)"
-            />
-            {status === 'loading' && <LoaderCircle className="mr-2 h-5 w-5 animate-spin text-violet-400" />}
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setResults([]);
-                  setStatus('idle');
-                  singleInputRef.current?.focus();
+          <div className="relative">
+            <div className="flex items-center rounded-2xl border border-zinc-700/90 bg-zinc-900/95 px-4 shadow-2xl shadow-violet-950/20 transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20 sm:px-5">
+              <Search className="mr-3 h-5 w-5 shrink-0 text-zinc-500 sm:h-6 sm:w-6" />
+              <input
+                ref={singleInputRef}
+                autoFocus
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setOpen(true);
                 }}
-                aria-label="Xóa từ khóa"
-                className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                onFocus={() => setOpen(true)}
+                onPaste={handleSinglePaste}
+                onKeyDown={onSingleKeyDown}
+                role="combobox"
+                aria-expanded={open}
+                aria-controls="search-results"
+                aria-activedescendant={active >= 0 ? `result-${active}` : undefined}
+                className="h-14 min-w-0 flex-1 bg-transparent text-base text-white outline-none placeholder:text-zinc-500 sm:h-16 sm:text-lg"
+                placeholder="Tìm tên nhân vật hoặc alt..."
+              />
+              {status === 'loading' && <LoaderCircle className="mr-2 h-5 w-5 animate-spin text-violet-400" />}
+              {!query && status !== 'loading' && (
+                <kbd className="hidden rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 font-mono text-xs text-zinc-400 sm:inline">
+                  /
+                </kbd>
+              )}
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setResults([]);
+                    setStatus('idle');
+                    singleInputRef.current?.focus();
+                  }}
+                  aria-label="Xóa từ khóa"
+                  className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+
+            {open && (query.trim() || recentItems.length > 0) && (
+              <div
+                id="search-results"
+                role="listbox"
+                className="absolute left-0 right-0 top-[calc(100%+0.5rem)] z-20 max-h-[28rem] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/50"
               >
-                <X className="h-4 w-4" />
-              </button>
+                {!query.trim() && (
+                  <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
+                    <span>Tìm gần đây</span>
+                    {onClearRecent && (
+                      <button
+                        type="button"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          onClearRecent();
+                          setOpen(false);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-normal normal-case tracking-normal text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200"
+                        title="Xóa lịch sử tìm gần đây"
+                      >
+                        <X className="h-3 w-3" />
+                        <span>Xóa</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+                {status === 'error' && (
+                  <div className="flex items-center gap-2 p-4 text-sm text-red-300">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>Lỗi tìm kiếm.</span>
+                    <button type="button" className="underline" onClick={runSearch}>
+                      Thử lại
+                    </button>
+                  </div>
+                )}
+                {status === 'success' && !results.length && query.trim() && (
+                  <div className="p-4 text-sm text-zinc-400">Không tìm thấy kết quả.</div>
+                )}
+                {items.map((item, index) => (
+                  <ResultItem
+                    key={item.id}
+                    id={`result-${index}`}
+                    item={item}
+                    query={query}
+                    active={active === index}
+                    onClick={() => select(item)}
+                  />
+                ))}
+              </div>
             )}
           </div>
 
-          {open && (query.trim() || recentItems.length > 0) && (
-            <div
-              id="search-results"
-              role="listbox"
-              className="absolute left-0 right-0 top-[6.6rem] z-20 max-h-[28rem] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl shadow-black/50 sm:top-[7.1rem]"
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+            <span>
+              Phím{' '}
+              <kbd className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
+                /
+              </kbd>{' '}
+              tìm nhanh
+            </span>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onModeChange('batch');
+              }}
+              className="text-zinc-400 underline decoration-zinc-700 underline-offset-2 transition hover:text-violet-300"
             >
-              {!query.trim() && (
-                <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
-                  <span>Tìm gần đây</span>
-                  {onClearRecent && (
-                    <button
-                      type="button"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        onClearRecent();
-                        setOpen(false);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-normal normal-case tracking-normal text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200"
-                      title="Xóa lịch sử tìm gần đây"
-                    >
-                      <X className="h-3 w-3" />
-                      <span>Xóa</span>
-                    </button>
-                  )}
-                </div>
-              )}
-              {status === 'error' && (
-                <div className="flex items-center gap-2 p-4 text-sm text-red-300">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <span>Lỗi tìm kiếm.</span>
-                  <button type="button" className="underline" onClick={runSearch}>
-                    Thử lại
-                  </button>
-                </div>
-              )}
-              {status === 'success' && !results.length && query.trim() && (
-                <div className="p-4 text-sm text-zinc-400">Không tìm thấy kết quả.</div>
-              )}
-              {items.map((item, index) => (
-                <ResultItem
-                  key={item.id}
-                  id={`result-${index}`}
-                  item={item}
-                  query={query}
-                  active={active === index}
-                  onClick={() => select(item)}
-                />
-              ))}
-            </div>
-          )}
+              Dán nhiều tên check Lobby
+            </button>
+            <span aria-hidden="true">·</span>
+            <span>
+              <kbd className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
+                Ctrl+V
+              </kbd>{' '}
+              dán ảnh OCR
+            </span>
+          </div>
         </>
       ) : (
         <div
@@ -432,10 +493,20 @@ export default function SearchBox({
             const file = event.dataTransfer?.files?.[0];
             if (file) attachLobbyImage(file);
           }}
-          className={`rounded-2xl border bg-zinc-900 p-4 text-left shadow-2xl shadow-black/20 transition focus-within:border-violet-500 ${
-            isDraggingImage ? 'border-violet-400 bg-violet-950/20' : 'border-zinc-700'
+          className={`relative rounded-2xl border bg-zinc-900 p-4 text-left shadow-2xl shadow-black/20 transition focus-within:border-violet-500 ${
+            isDraggingImage ? 'border-dashed border-violet-400 bg-violet-950/20' : 'border-zinc-700'
           }`}
         >
+          {isDraggingImage && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-violet-400 bg-zinc-950/85 p-4 text-center backdrop-blur-sm">
+              <p className="text-sm font-semibold text-violet-200">
+                Thả ảnh Lobby vào đây để tự động đọc tên (OCR)
+              </p>
+              <p className="mt-1 text-xs text-zinc-400">
+                Hỗ trợ PNG, JPG, WEBP, GIF · Tối đa {MAX_CHECK_NAMES} nhân vật
+              </p>
+            </div>
+          )}
           <input
             ref={imageInputRef}
             type="file"
@@ -483,6 +554,29 @@ export default function SearchBox({
               >
                 <X className="h-3.5 w-3.5" />
               </button>
+            </div>
+          )}
+
+          {parsedBatchNames.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-zinc-800/80 pt-2.5">
+              {parsedBatchNames.map((name, idx) => (
+                <span
+                  key={`${name.toLowerCase()}-${idx}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-0.5 text-xs text-zinc-100"
+                >
+                  <span className="font-mono text-[11px] text-zinc-400">{idx + 1}.</span>
+                  <span className="font-medium">{name}</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleRemoveToken(idx)}
+                    aria-label={`Xóa ${name}`}
+                    className="rounded-full p-0.5 text-zinc-400 transition hover:bg-violet-500/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
             </div>
           )}
 
