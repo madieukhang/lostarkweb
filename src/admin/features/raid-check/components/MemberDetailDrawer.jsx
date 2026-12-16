@@ -1,4 +1,4 @@
-import { AlertTriangle, Copy, Eye, EyeOff, Lock, X } from 'lucide-react';
+import { AlertTriangle, Copy, Crown, Eye, EyeOff, Folder, Lock, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import ClassIcon from '@/components/ClassIcon';
@@ -103,7 +103,11 @@ export default function MemberDetailDrawer({
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                {member.isManagerRoster && <span title="Raid Manager">👑</span>}
+                {member.isManagerRoster && (
+                  <span title="Raid Manager" className="inline-flex shrink-0 text-amber-400">
+                    <Crown className="h-3.5 w-3.5" aria-label="Raid Manager" />
+                  </span>
+                )}
                 <h2 className="truncate text-base font-semibold text-white">
                   {member.displayName}
                 </h2>
@@ -159,7 +163,11 @@ export default function MemberDetailDrawer({
               <section key={account.accountKey} className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1.5 font-semibold text-zinc-200">
-                    <span>{account.isManagerRoster ? '👑' : '📁'}</span>
+                    {account.isManagerRoster ? (
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-label="Raid Manager" />
+                    ) : (
+                      <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                    )}
                     <span>{account.accountName}</span>
                     <span className="font-mono text-zinc-500">
                       ({account.characters.length} char)

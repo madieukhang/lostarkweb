@@ -49,14 +49,14 @@ export default function EvidenceModal({ evidence, onClose }) {
       }}
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 p-3 backdrop-blur-sm sm:p-6"
     >
-      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950/95 shadow-2xl">
+      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-[#0d0d10] shadow-2xl">
         {/* Header bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-4 py-3">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${meta.badgeClass}`}
             >
-              <span>{meta.icon}</span>
+              <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
               <span>{meta.label}</span>
             </span>
             <span className="truncate font-semibold text-white">{evidence.name}</span>

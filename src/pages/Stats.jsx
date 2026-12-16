@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  ArrowLeft,
   BarChart3,
   FileText,
   Globe,
@@ -10,7 +9,6 @@ import {
   Swords,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import CharacterDetailModal from '../components/CharacterDetailModal';
 import ClassIcon from '../components/ClassIcon';
 import { checkNames, fetchCommunityStats } from '../lib/api';
@@ -273,13 +271,6 @@ export default function Stats({ onReportCharacter = null }) {
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-violet-400' : ''}`} />
               <span>Làm mới</span>
             </button>
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-zinc-700 hover:text-white"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Tra cứu</span>
-            </Link>
           </div>
         </header>
 
@@ -453,19 +444,35 @@ export default function Stats({ onReportCharacter = null }) {
                 </div>
 
                 {/* 3-color Community Composition Bar */}
-                <div
-                  className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"
-                  title={`Blacklist ${Math.round(blackShare)}% · Watchlist ${Math.round(watchShare)}% · Whitelist ${Math.round(whiteShare)}%`}
-                >
-                  {blackTotal > 0 && (
-                    <div style={{ width: `${blackShare}%` }} className="bg-red-500/85" />
-                  )}
-                  {watchTotal > 0 && (
-                    <div style={{ width: `${watchShare}%` }} className="bg-amber-400/85" />
-                  )}
-                  {whiteTotal > 0 && (
-                    <div style={{ width: `${whiteShare}%` }} className="bg-emerald-500/85" />
-                  )}
+                <div className="mt-2.5">
+                  <div
+                    className="flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"
+                    title={`Blacklist ${Math.round(blackShare)}% · Watchlist ${Math.round(watchShare)}% · Whitelist ${Math.round(whiteShare)}%`}
+                  >
+                    {blackTotal > 0 && (
+                      <div style={{ width: `${blackShare}%` }} className="bg-red-500/85" />
+                    )}
+                    {watchTotal > 0 && (
+                      <div style={{ width: `${watchShare}%` }} className="bg-amber-400/85" />
+                    )}
+                    {whiteTotal > 0 && (
+                      <div style={{ width: `${whiteShare}%` }} className="bg-emerald-500/85" />
+                    )}
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums text-zinc-400">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                      <span>{Math.round(blackShare)}%</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                      <span>{Math.round(watchShare)}%</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      <span>{Math.round(whiteShare)}%</span>
+                    </span>
+                  </div>
                 </div>
               </div>
             </section>

@@ -3,8 +3,10 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Crown,
   Eye,
   EyeOff,
+  Folder,
   Hash,
   Lock,
   MoreVertical,
@@ -150,8 +152,8 @@ export default function MemberRaidCard({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 {member.isManagerRoster && (
-                  <span title="Raid Manager" aria-label="Raid Manager">
-                    👑
+                  <span title="Raid Manager" className="inline-flex shrink-0 text-amber-400">
+                    <Crown className="h-3.5 w-3.5" aria-label="Raid Manager" />
                   </span>
                 )}
                 <span className="truncate text-sm font-semibold text-white">
@@ -358,7 +360,11 @@ export default function MemberRaidCard({
                           <ChevronRight className="h-3.5 w-3.5" />
                         )}
                       </span>
-                      <span>{account.isManagerRoster ? '👑' : '📁'}</span>
+                      {account.isManagerRoster ? (
+                        <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-label="Raid Manager" />
+                      ) : (
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                      )}
                       <span>{account.accountName}</span>
                       <span className="font-mono text-[11px] text-zinc-500">
                         ({account.characters.length} char)
@@ -399,7 +405,11 @@ export default function MemberRaidCard({
                 ) : (
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-medium text-zinc-200">
-                      <span>{account.isManagerRoster ? '👑' : '📁'}</span>
+                      {account.isManagerRoster ? (
+                        <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-label="Raid Manager" />
+                      ) : (
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                      )}
                       <span>{account.accountName}</span>
                       <span className="font-mono text-[11px] text-zinc-500">
                         ({account.characters.length} char)

@@ -2,12 +2,13 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   ExternalLink,
   Flag,
+  HelpCircle,
   LayoutGrid,
   LayoutList,
   Link2,
-  LoaderCircle,
   Plus,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -46,6 +47,7 @@ export default function Home({ onReportCharacter = null }) {
   const [batchError, setBatchError] = useState('');
   const [ocrNotice, setOcrNotice] = useState('');
   const [lobbyLinkCopied, setLobbyLinkCopied] = useState(false);
+  const [alertsCopied, setAlertsCopied] = useState(false);
   const [lastCheckedNames, setLastCheckedNames] = useState([]);
   const [syncedBatch, setSyncedBatch] = useState({ key: 0, text: '' });
   const [lobbyStatusFilter, setLobbyStatusFilter] = useState('all');
@@ -299,6 +301,29 @@ export default function Home({ onReportCharacter = null }) {
     { key: 'clean', label: `Chưa có ${counts.clean}`, dotClass: STATUS_META.clean.dotClass, count: counts.clean },
   ].filter((chip) => chip.key === 'all' || chip.count > 0);
 
+  const flaggedBatchItems = batchItems.filter(
+    (item) => item.status === 'black' || item.status === 'watch',
+  );
+
+  const handleCopyLobbyAlerts = async () => {
+    if (flaggedBatchItems.length === 0) return;
+    const lines = flaggedBatchItems.map((item) => {
+      const label = item.status === 'black' ? 'Blacklist' : 'Watchlist';
+      const ilvl = formatItemLevel(item.itemLevel);
+      const primary = Array.isArray(item.lists) ? item.lists[0] : null;
+      const raid = primary?.raid || item.raid || '';
+      const reason = primary?.reason || item.reason || '';
+      return `[${label}] ${item.name}${ilvl ? ` (${ilvl})` : ''}${raid ? ` · ${raid}` : ''}${reason ? ` — ${reason}` : ''}`;
+    });
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setAlertsCopied(true);
+      window.setTimeout(() => setAlertsCopied(false), 1500);
+    } catch {
+      // clipboard permission may be unavailable
+    }
+  };
+
   const handleCopyLobbyLink = async () => {
     const namesToShare = lastCheckedNames.length > 0
       ? lastCheckedNames
@@ -352,9 +377,24 @@ export default function Home({ onReportCharacter = null }) {
         />
 
         {mode === 'single' && singleUrlLoading && (
-          <div className="mt-8 flex w-full items-center justify-center gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/90 px-4 py-6 text-sm text-zinc-300">
-            <LoaderCircle className="h-4 w-4 animate-spin text-violet-400" />
-            <span>Đang tải hồ sơ từ liên kết...</span>
+          <div
+            aria-busy="true"
+            aria-label="Đang tải hồ sơ nhân vật"
+            className="mt-8 w-full animate-pulse rounded-2xl border border-zinc-800 border-l-4 border-l-zinc-700 bg-[#111114] p-5 text-left"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-6 w-6 rounded-md bg-zinc-800" />
+                <div className="h-5 w-36 rounded bg-zinc-800" />
+                <div className="h-5 w-20 rounded-full bg-zinc-800" />
+              </div>
+              <div className="flex gap-1.5">
+                <div className="h-7 w-16 rounded-lg bg-zinc-800" />
+                <div className="h-7 w-16 rounded-lg bg-zinc-800" />
+              </div>
+            </div>
+            <div className="mt-3 h-3.5 w-52 rounded bg-zinc-800/80" />
+            <div className="mt-4 h-12 w-full rounded-xl bg-zinc-900/90" />
           </div>
         )}
 
@@ -372,6 +412,29 @@ export default function Home({ onReportCharacter = null }) {
               elapsedMs={selectedElapsedMs}
               onReport={onReportCharacter}
             />
+          </div>
+        )}
+
+        {mode === 'batch' && (batchLoading || ocrLoading) && !batchResult && (
+          <div aria-busy="true" aria-label="Đang kiểm tra danh sách Lobby" className="mt-8 w-full space-y-4">
+            <div className="h-12 animate-pulse rounded-2xl border border-zinc-800 bg-[#111114]" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="animate-pulse space-y-2.5 rounded-2xl border border-zinc-800 border-l-4 border-l-zinc-700 bg-[#111114] p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="h-6 w-6 rounded-md bg-zinc-800" />
+                      <div className="h-4 w-28 rounded bg-zinc-800" />
+                    </div>
+                    <div className="h-6 w-16 rounded-lg bg-zinc-800" />
+                  </div>
+                  <div className="h-7 w-full rounded-lg bg-zinc-900/90" />
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -443,6 +506,24 @@ export default function Home({ onReportCharacter = null }) {
                       <span>Đầy đủ</span>
                     </button>
                   </div>
+                )}
+
+                {flaggedBatchItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleCopyLobbyAlerts}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20"
+                    title="Copy tóm tắt thành viên Blacklist/Watchlist để dán Discord"
+                  >
+                    {alertsCopied ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {alertsCopied ? 'Đã chép' : `Copy cảnh báo (${flaggedBatchItems.length})`}
+                    </span>
+                  </button>
                 )}
 
                 <button
@@ -588,8 +669,9 @@ export default function Home({ onReportCharacter = null }) {
             {showUnlistedSection && (
               <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-zinc-400">
-                    ❓ Chưa có trong danh sách &amp; chưa có snapshot ({unlistedNoSnap.length})
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+                    <HelpCircle className="h-3.5 w-3.5 text-zinc-500" />
+                    <span>Chưa có trong danh sách &amp; chưa có snapshot ({unlistedNoSnap.length})</span>
                   </p>
                   {onReportCharacter && unlistedNoSnap.length >= 2 && (
                     <button

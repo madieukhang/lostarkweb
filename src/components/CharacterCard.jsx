@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileText, Flag, Image as ImageIcon, Link2, ShieldCheck } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Clock, Copy, ExternalLink, FileText, Flag, Image as ImageIcon, Link2, ShieldCheck, Users } from 'lucide-react';
 import { useState } from 'react';
 import {
   STATUS_META,
@@ -223,8 +223,9 @@ export default function CharacterCard({
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="text-zinc-500">↳</span>
                   {lists.length > 1 && (
-                    <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs ${entryMeta.badgeClass}`}>
-                      {entryMeta.icon} {entryMeta.label}
+                    <span className={`inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-xs ${entryMeta.badgeClass}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${entryMeta.dotClass}`} />
+                      <span>{entryMeta.label}</span>
                     </span>
                   )}
 
@@ -353,7 +354,10 @@ export default function CharacterCard({
           ) : (
             <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
               <div className="mb-2 flex items-center justify-between text-xs text-zinc-400">
-                <span>🧬 Roster liên quan ({alts.length} alts)</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Users className="h-3.5 w-3.5 text-violet-400" />
+                  <span>Roster liên quan ({alts.length} alts)</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => setAltsExpanded(false)}
@@ -422,7 +426,10 @@ export default function CharacterCard({
             )}
           </div>
           {elapsedMs != null && elapsedMs > 0 && (
-            <span className="font-mono text-zinc-400">⏱ {(elapsedMs / 1000).toFixed(2)}s</span>
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums text-zinc-400">
+              <Clock className="h-3 w-3" />
+              <span>{(elapsedMs / 1000).toFixed(2)}s</span>
+            </span>
           )}
         </div>
       )}

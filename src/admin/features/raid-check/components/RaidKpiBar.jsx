@@ -42,7 +42,7 @@ export default function RaidKpiBar({
   return (
     <section aria-label="Tổng quan tiến độ Raid" className="grid gap-3 lg:grid-cols-12">
       {/* Hero Progress Ring Bento Tile */}
-      <Card className="border-zinc-800/90 bg-zinc-900/90 lg:col-span-5">
+      <Card className="border-zinc-800/90 bg-[#111114] lg:col-span-5">
         <CardContent className="flex h-full items-center gap-4 p-4 sm:p-5">
           <div className="relative h-28 w-28 shrink-0">
             <svg
@@ -118,7 +118,7 @@ export default function RaidKpiBar({
 
       {/* Secondary Bento Column */}
       <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
-        <Card className="border-zinc-800/90 bg-zinc-900/90">
+        <Card className="border-zinc-800/90 bg-[#111114]">
           <CardContent className="flex h-full items-center justify-between gap-3 p-4">
             <div>
               <div className="flex items-center gap-2">
@@ -142,7 +142,7 @@ export default function RaidKpiBar({
           </CardContent>
         </Card>
 
-        <Card className="border-zinc-800/90 bg-zinc-900/90">
+        <Card className="border-zinc-800/90 bg-[#111114]">
           <CardContent className="flex h-full items-center justify-between gap-3 p-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -171,7 +171,7 @@ export default function RaidKpiBar({
 
         {/* Integrated Per-raid Breakdown Strip */}
         {breakdown.length > 0 && (
-          <div className="rounded-2xl border border-zinc-800/90 bg-zinc-900/75 p-3 sm:col-span-2">
+          <div className="rounded-2xl border border-zinc-800/90 bg-[#111114] p-3 sm:col-span-2">
             <div className="mb-2 flex items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
                 <Users className="h-3.5 w-3.5 text-violet-400" />

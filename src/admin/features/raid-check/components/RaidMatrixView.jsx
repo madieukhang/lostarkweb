@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { Crown, Lock } from 'lucide-react';
 import ClassIcon from '@/components/ClassIcon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -61,7 +61,7 @@ export default function RaidMatrixView({
       <table className="w-full min-w-[680px] border-collapse text-left text-xs">
         <thead>
           <tr className="border-b border-zinc-800 bg-zinc-950/90">
-            <th className="sticky left-0 z-10 bg-zinc-950 px-4 py-3 font-semibold text-zinc-300">
+            <th className="sticky left-0 z-10 border-r border-zinc-800 bg-zinc-950 px-4 py-3 font-semibold text-zinc-300">
               Nhân vật / Member
             </th>
             <th className="px-3 py-3 font-mono font-semibold text-zinc-400">iLvl · Role</th>
@@ -110,8 +110,11 @@ export default function RaidMatrixView({
             const raidMap = new Map((character.raids || []).map((r) => [r.raidId, r]));
 
             return (
-              <tr key={`${member.discordId}-${account.accountKey}-${character.id}`} className="hover:bg-zinc-900/60">
-                <td className="sticky left-0 z-10 bg-[#111114] px-4 py-2.5">
+              <tr
+                key={`${member.discordId}-${account.accountKey}-${character.id}`}
+                className="group transition-colors hover:bg-zinc-900/60"
+              >
+                <td className="sticky left-0 z-10 border-r border-zinc-800/80 bg-[#111114] px-4 py-2.5 transition-colors group-hover:bg-zinc-900">
                   <div className="flex items-center gap-2.5">
                     <ClassIcon classId={character.classId} size="md" />
                     <div className="min-w-0">
@@ -124,7 +127,7 @@ export default function RaidMatrixView({
                                 <Lock className="h-3 w-3" />
                               </span>
                             </TooltipTrigger>
-                            <TooltipContent>Private Log</TooltipContent>
+                            <TooltipContent side="bottom">Private Log</TooltipContent>
                           </Tooltip>
                         )}
                       </div>
@@ -134,11 +137,15 @@ export default function RaidMatrixView({
                           typeof onOpenMemberDetail === 'function' &&
                           onOpenMemberDetail(member.discordId)
                         }
-                        className="truncate text-[11px] text-zinc-400 transition hover:text-violet-300 hover:underline"
+                        className="inline-flex max-w-full items-center gap-1 truncate text-[11px] text-zinc-400 transition hover:text-violet-300 hover:underline"
                       >
-                        {member.isManagerRoster ? '👑 ' : ''}
-                        {member.displayName}
-                        {multiRoster ? ` · ${account.accountName}` : ''}
+                        {member.isManagerRoster && (
+                          <Crown className="h-3 w-3 shrink-0 text-amber-400" aria-label="Raid Manager" />
+                        )}
+                        <span className="truncate">
+                          {member.displayName}
+                          {multiRoster ? ` · ${account.accountName}` : ''}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -188,7 +195,7 @@ export default function RaidMatrixView({
                                 {gate.key}
                               </span>
                             </TooltipTrigger>
-                            <TooltipContent>
+                            <TooltipContent side="bottom">
                               {gate.done && gate.completedAt
                                 ? `${raid.label} ${gate.key}: hoàn thành lúc ${new Date(
                                     gate.completedAt,

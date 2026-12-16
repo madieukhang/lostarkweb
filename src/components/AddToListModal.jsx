@@ -12,25 +12,26 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_ADD_NAMES, submitListAddRequest } from '../lib/api';
+import { STATUS_META } from '../lib/classes';
 import { SELECTABLE_RAIDS } from '../lib/raids';
 import { lockBodyScroll } from '../lib/scrollLock';
 
 const LIST_OPTIONS = [
   {
     key: 'black',
-    icon: '⛔',
+    dotClass: STATUS_META.black.dotClass,
     label: 'Blacklist',
     activeClass: 'border-red-500/60 bg-red-500/15 text-red-200',
   },
   {
     key: 'watch',
-    icon: '⚠️',
+    dotClass: STATUS_META.watch.dotClass,
     label: 'Watchlist',
     activeClass: 'border-amber-400/60 bg-amber-400/15 text-amber-200',
   },
   {
     key: 'white',
-    icon: '✅',
+    dotClass: STATUS_META.white.dotClass,
     label: 'Whitelist',
     activeClass: 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200',
   },
@@ -90,6 +91,9 @@ export default function AddToListModal({
   const fileInputRef = useRef(null);
   const raidDropdownRef = useRef(null);
   const dragDepthRef = useRef(0);
+  const nameInputRef = useRef(null);
+  const errorBoxRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   const parsedNames = useMemo(() => parseUniqueNames(name), [name]);
   const isMulti = parsedNames.length > 1;
@@ -130,8 +134,26 @@ export default function AddToListModal({
 
   useEffect(() => {
     if (!open) return undefined;
-    return lockBodyScroll();
+    previousFocusRef.current = document.activeElement;
+    const focusTimer = window.setTimeout(() => {
+      nameInputRef.current?.focus();
+    }, 10);
+    const unlock = lockBodyScroll();
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      unlock();
+      const prev = previousFocusRef.current;
+      if (prev && typeof prev.focus === 'function') {
+        prev.focus();
+      }
+    };
   }, [open]);
+
+  useEffect(() => {
+    if (!error) return;
+    errorBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [error]);
 
   useEffect(() => {
     if (!open) {
@@ -274,6 +296,23 @@ export default function AddToListModal({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleRemoveParsedName = (indexToRemove) => {
+    const remaining = parsedNames.filter((_, idx) => idx !== indexToRemove);
+    setName(remaining.join(', '));
+  };
+
+  const handleListTypeKeyDown = (event) => {
+    const idx = LIST_OPTIONS.findIndex((opt) => opt.key === type);
+    if (idx < 0) return;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      setType(LIST_OPTIONS[(idx + 1) % LIST_OPTIONS.length].key);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setType(LIST_OPTIONS[(idx - 1 + LIST_OPTIONS.length) % LIST_OPTIONS.length].key);
+    }
+  };
+
   const handleNamePaste = (event) => {
     const pasted = event.clipboardData?.getData('text') || '';
     if (!/\r|\n/.test(pasted)) return;
@@ -367,7 +406,7 @@ export default function AddToListModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm sm:p-5"
     >
-      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-[#0d0d10] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-4">
           <div className="flex items-center gap-2">
@@ -444,7 +483,11 @@ export default function AddToListModal({
               </div>
 
               {error && (
-                <div className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
+                <div
+                  ref={errorBoxRef}
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200"
+                >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
                   <span>{error}</span>
                 </div>
@@ -455,21 +498,29 @@ export default function AddToListModal({
                 <label className="mb-1.5 block text-xs font-medium text-zinc-300">
                   Danh sách <span className="text-red-400">*</span>
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div
+                  role="radiogroup"
+                  aria-label="Chọn loại danh sách"
+                  className="grid grid-cols-3 gap-2"
+                >
                   {LIST_OPTIONS.map((opt) => {
                     const selected = type === opt.key;
                     return (
                       <button
                         key={opt.key}
                         type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        tabIndex={selected ? 0 : -1}
                         onClick={() => setType(opt.key)}
+                        onKeyDown={handleListTypeKeyDown}
                         className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
                           selected
                             ? opt.activeClass
                             : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
                         }`}
                       >
-                        <span>{opt.icon}</span>
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${opt.dotClass}`} />
                         <span>{opt.label}</span>
                       </button>
                     );
@@ -498,6 +549,7 @@ export default function AddToListModal({
                     )}
                   </div>
                   <input
+                    ref={nameInputRef}
                     id="add-char-name"
                     type="text"
                     required
@@ -508,6 +560,42 @@ export default function AddToListModal({
                     placeholder="Vd: Aiidaaaa (hoặc A, B, C)"
                     className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-violet-500"
                   />
+                  {parsedNames.length > 1 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {parsedNames.map((token, idx) => {
+                        const valid = NAME_RE.test(token);
+                        return (
+                          <span
+                            key={`${token.toLowerCase()}-${idx}`}
+                            title={
+                              valid
+                                ? token
+                                : 'Tên không hợp lệ (2–30 ký tự, không ký tự đặc biệt)'
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${
+                              valid
+                                ? 'border-violet-500/30 bg-violet-500/10 text-zinc-100'
+                                : 'border-red-500/40 bg-red-500/10 text-red-200'
+                            }`}
+                          >
+                            <span className="font-mono text-[10px] text-zinc-400">
+                              {idx + 1}.
+                            </span>
+                            <span className="max-w-[120px] truncate font-medium">{token}</span>
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => handleRemoveParsedName(idx)}
+                              aria-label={`Xóa ${token}`}
+                              className="rounded-full p-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div ref={raidDropdownRef} className="relative">

@@ -2,6 +2,7 @@ import {
   Check,
   ChevronsDownUp,
   ChevronsUpDown,
+  Crown,
   EyeOff,
   LayoutList,
   RefreshCw,
@@ -217,7 +218,11 @@ export default function RaidCheckFilters({
                         )}
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            {m.isManagerRoster && <span title="Raid Manager">👑</span>}
+                            {m.isManagerRoster && (
+                              <span title="Raid Manager" className="inline-flex shrink-0 text-amber-400">
+                                <Crown className="h-3.5 w-3.5" aria-label="Raid Manager" />
+                              </span>
+                            )}
                             <span className="truncate font-medium">{m.displayName}</span>
                             {m.inGuild === false && (
                               <span className="rounded bg-red-500/15 px-1 py-0.2 text-[10px] text-red-300">
@@ -333,7 +338,7 @@ export default function RaidCheckFilters({
             <div
               role="radiogroup"
               aria-label="Chế độ hiển thị"
-              className="inline-flex h-8 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
+              className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
             >
               {VIEW_OPTIONS.map(({ id, label, Icon }) => {
                 const checked = viewMode === id;
@@ -368,7 +373,7 @@ export default function RaidCheckFilters({
               variant="outline"
               size="sm"
               onClick={onToggleShowHidden}
-              className={`h-8 gap-1.5 text-xs ${
+              className={`h-9 gap-1.5 text-xs ${
                 showHidden
                   ? 'border-violet-500/50 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
                   : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 hover:text-white'
@@ -385,7 +390,7 @@ export default function RaidCheckFilters({
               variant="outline"
               size="sm"
               onClick={onToggleExpandAll}
-              className="h-8 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              className="h-9 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
             >
               {allExpanded ? (
                 <>
@@ -407,7 +412,7 @@ export default function RaidCheckFilters({
             size="sm"
             onClick={onRefreshData}
             disabled={isFetching}
-            className="h-8 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white"
+            className="h-9 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin text-violet-400' : ''}`} />
             <span className="hidden sm:inline">Làm mới</span>

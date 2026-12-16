@@ -43,7 +43,7 @@ export default function AdminLayout() {
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur">
+      <header className="admin-glass sticky top-0 z-30 border-b border-white/10">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <Link to="/admin/raid-check" className="inline-flex items-center gap-2 transition hover:opacity-90">
@@ -90,10 +90,12 @@ export default function AdminLayout() {
 
             <Link
               to="/"
-              className="hidden items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-300 transition hover:border-zinc-700 hover:text-white md:inline-flex"
+              aria-label="Public Search"
+              title="Public Search"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/90 px-2.5 text-xs text-zinc-300 transition hover:border-zinc-700 hover:text-white"
             >
-              <span>Public Search</span>
-              <ExternalLink className="h-3 w-3" />
+              <span className="hidden md:inline">Public Search</span>
+              <ExternalLink className="h-3.5 w-3.5" />
             </Link>
 
             {manager && (
