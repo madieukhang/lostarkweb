@@ -3,6 +3,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   EyeOff,
+  LayoutGrid,
   LayoutList,
   RefreshCw,
   RotateCcw,
@@ -33,7 +34,8 @@ const STATUS_OPTIONS = [
 ];
 
 const VIEW_OPTIONS = [
-  { id: 'cards', label: 'Cards', Icon: LayoutList },
+  { id: 'compact', label: 'Compact', Icon: LayoutGrid },
+  { id: 'cards', label: 'Member', Icon: LayoutList },
   { id: 'matrix', label: 'Matrix', Icon: Table2 },
 ];
 
@@ -64,7 +66,7 @@ export default function RaidCheckFilters({
   hiddenCount = 0,
   showHidden = false,
   onToggleShowHidden,
-  viewMode = 'cards',
+  viewMode = 'compact',
   onChangeViewMode,
 }) {
   const [memberOpen, setMemberOpen] = useState(false);
@@ -379,7 +381,7 @@ export default function RaidCheckFilters({
             </Button>
           )}
 
-          {visibleCount > 0 && (showHidden || viewMode !== 'matrix') && (
+          {visibleCount > 0 && (showHidden || viewMode === 'cards') && (
             <Button
               type="button"
               variant="outline"

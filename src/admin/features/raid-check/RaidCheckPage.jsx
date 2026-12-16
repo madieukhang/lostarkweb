@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import MemberDetailDrawer from './components/MemberDetailDrawer';
 import MemberRaidCard from './components/MemberRaidCard';
 import RaidCheckFilters from './components/RaidCheckFilters';
+import RaidCompactCardsView from './components/RaidCompactCardsView';
 import RaidKpiBar from './components/RaidKpiBar';
 import RaidMatrixView from './components/RaidMatrixView';
 import { loadHiddenMemberIds, saveHiddenMemberIds } from './hiddenMembers';
@@ -20,16 +21,17 @@ import {
   normalizeStatusFilter,
 } from './selectors';
 
-const VIEW_MODE_STORAGE_KEY = 'lostark_admin_raid_view_mode_v1';
+const VIEW_MODE_STORAGE_KEY = 'lostark_admin_raid_view_mode_v2';
 
 function loadInitialViewMode() {
-  if (typeof window === 'undefined') return 'cards';
-  if (window.innerWidth < 640) return 'cards';
+  if (typeof window === 'undefined') return 'compact';
+  if (window.innerWidth < 640) return 'compact';
   try {
     const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
-    return saved === 'matrix' ? 'matrix' : 'cards';
+    if (saved === 'matrix' || saved === 'cards' || saved === 'compact') return saved;
+    return 'compact';
   } catch {
-    return 'cards';
+    return 'compact';
   }
 }
 
@@ -69,7 +71,7 @@ export default function RaidCheckPage() {
   };
 
   const handleChangeViewMode = (mode) => {
-    const next = mode === 'matrix' ? 'matrix' : 'cards';
+    const next = mode === 'matrix' || mode === 'cards' ? mode : 'compact';
     setViewMode(next);
     try {
       window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next);
@@ -387,7 +389,7 @@ export default function RaidCheckPage() {
           onSelectRaidId={(raidId) => updateFilters({ raidId })}
           onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
         />
-      ) : (
+      ) : viewMode === 'cards' ? (
         <div className="space-y-3">
           {filteredMembers.map((member) => (
             <MemberRaidCard
@@ -403,6 +405,13 @@ export default function RaidCheckPage() {
             />
           ))}
         </div>
+      ) : (
+        <RaidCompactCardsView
+          members={filteredMembers}
+          selectedRaidId={filters.raidId}
+          onSelectRaidId={(raidId) => updateFilters({ raidId })}
+          onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
+        />
       )}
 
       <MemberDetailDrawer
