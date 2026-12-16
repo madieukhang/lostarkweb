@@ -1,0 +1,311 @@
+import { AlertTriangle, Copy, Eye, EyeOff, Lock, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { toast } from 'sonner';
+import ClassIcon from '@/components/ClassIcon';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { lockBodyScroll } from '@/lib/scrollLock';
+import { buildDiscordRaidReminder, copyTextToClipboard } from '../reminder';
+import { formatRelativeTimeVi, isTimestampStale } from '../selectors';
+
+export default function MemberDetailDrawer({
+  member,
+  nowMs,
+  isHidden = false,
+  onClose,
+  onToggleHidden,
+}) {
+  const closeButtonRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
+  useEffect(() => {
+    if (!member) return undefined;
+    previousFocusRef.current = document.activeElement;
+    const unlock = lockBodyScroll();
+
+    const focusTimer = window.setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 10);
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+      unlock();
+      const prev = previousFocusRef.current;
+      if (prev && typeof prev.focus === 'function') {
+        prev.focus();
+      }
+    };
+  }, [member, onClose]);
+
+  if (!member) return null;
+
+  let doneCount = 0;
+  let totalCount = 0;
+  let pendingChars = 0;
+  for (const acc of member.accounts || []) {
+    for (const char of acc.characters || []) {
+      let charPending = false;
+      for (const raid of char.raids || []) {
+        totalCount += 1;
+        if (raid.status === 'done') doneCount += 1;
+        else charPending = true;
+      }
+      if (charPending) pendingChars += 1;
+    }
+  }
+
+  const syncStale =
+    member.syncMode === 'auto' && isTimestampStale(member.lastAutoManageSyncAt, nowMs);
+
+  const handleCopyReminder = async () => {
+    const text = buildDiscordRaidReminder(member);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      toast.success(`Đã copy nhắc raid Discord cho ${member.displayName}`);
+    } else {
+      toast.error('Không thể copy vào clipboard.');
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Chi tiết raid của ${member.displayName}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="admin-drawer-panel flex h-full w-full max-w-xl flex-col border-l border-zinc-800 bg-[#0d0d10] text-zinc-100 shadow-2xl">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 border-b border-zinc-800 px-5 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            {member.avatarUrl ? (
+              <img
+                src={member.avatarUrl}
+                alt={member.displayName}
+                className="h-10 w-10 shrink-0 rounded-full border border-zinc-700 object-cover"
+              />
+            ) : (
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-violet-500/40 bg-violet-500/20 text-sm font-semibold text-violet-200">
+                {String(member.displayName || '?').slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {member.isManagerRoster && <span title="Raid Manager">👑</span>}
+                <h2 className="truncate text-base font-semibold text-white">
+                  {member.displayName}
+                </h2>
+                <Badge
+                  className={`font-mono text-[11px] tabular-nums ${
+                    doneCount === totalCount
+                      ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                      : 'border-amber-400/30 bg-amber-400/15 text-amber-200'
+                  }`}
+                >
+                  {doneCount}/{totalCount} xong
+                </Badge>
+                {isHidden && (
+                  <Badge className="border-zinc-700 bg-zinc-800 text-[11px] text-zinc-300">
+                    Đang ẩn
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-xs text-zinc-400">
+                {member.username ? `@${member.username} · ` : ''}
+                {member.syncMode === 'auto' ? (
+                  <span className={syncStale ? 'text-amber-300' : 'text-zinc-400'}>
+                    Auto-Sync: {formatRelativeTimeVi(member.lastAutoManageSyncAt, nowMs)}
+                  </span>
+                ) : member.syncMode === 'local' ? (
+                  'Local Sync'
+                ) : (
+                  'Manual'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <Button
+            ref={closeButtonRef}
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onClose}
+            aria-label="Đóng chi tiết"
+            className="h-8 gap-1 border border-zinc-800 bg-zinc-900 px-2.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Esc</span>
+          </Button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          {(member.accounts || []).map((account) => {
+            const refreshStale = isTimestampStale(account.lastRefreshedAt, nowMs);
+            return (
+              <section key={account.accountKey} className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 font-semibold text-zinc-200">
+                    <span>{account.isManagerRoster ? '👑' : '📁'}</span>
+                    <span>{account.accountName}</span>
+                    <span className="font-mono text-zinc-500">
+                      ({account.characters.length} char)
+                    </span>
+                  </div>
+                  <span
+                    className={`flex items-center gap-1 text-[11px] ${
+                      refreshStale ? 'text-amber-300' : 'text-zinc-400'
+                    }`}
+                  >
+                    {refreshStale && <AlertTriangle className="h-3 w-3 shrink-0" />}
+                    <span>Refresh: {formatRelativeTimeVi(account.lastRefreshedAt, nowMs)}</span>
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {account.characters.map((character) => (
+                    <div
+                      key={character.id}
+                      className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/85 p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <ClassIcon classId={character.classId} size="md" />
+                          <span className="text-sm font-medium text-white">
+                            {character.name}
+                          </span>
+                          {character.renamedFrom && (
+                            <span className="text-[11px] text-zinc-500">
+                              (↳ {character.renamedFrom})
+                            </span>
+                          )}
+                          <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-xs tabular-nums text-zinc-200">
+                            {character.itemLevel.toFixed(2)}
+                          </code>
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                              character.role === 'support'
+                                ? 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                                : 'border border-zinc-700 bg-zinc-800 text-zinc-300'
+                            }`}
+                          >
+                            {character.role === 'support' ? 'SUP' : 'DPS'}
+                          </span>
+                        </div>
+
+                        {character.publicLogDisabled && (
+                          <span className="inline-flex items-center gap-1 rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300">
+                            <Lock className="h-2.5 w-2.5" />
+                            <span>Private Log</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        {character.raids.map((raid) => (
+                          <div
+                            key={raid.raidId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/90 bg-zinc-950/75 px-2.5 py-2 text-xs"
+                          >
+                            <span
+                              className={`font-medium ${
+                                raid.status === 'done'
+                                  ? 'text-emerald-300'
+                                  : raid.status === 'partial'
+                                    ? 'text-amber-200'
+                                    : 'text-zinc-300'
+                              }`}
+                            >
+                              {raid.label}
+                              {raid.retired ? ' (retired)' : ''}
+                            </span>
+
+                            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                              {raid.gates.map((gate) => (
+                                <span
+                                  key={gate.key}
+                                  className={`rounded px-1.5 py-0.5 ${
+                                    gate.done
+                                      ? 'bg-emerald-500/20 text-emerald-200'
+                                      : 'bg-zinc-800 text-zinc-400'
+                                  }`}
+                                >
+                                  {gate.key}
+                                  {gate.done && gate.completedAt
+                                    ? ` · ${new Date(gate.completedAt).toLocaleString('vi-VN', {
+                                        day: '2-digit',
+                                        month: '2-digit',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}`
+                                    : ''}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 bg-zinc-950/95 px-5 py-3">
+          <div className="flex items-center gap-2">
+            {typeof onToggleHidden === 'function' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onToggleHidden}
+                className="h-8 gap-1.5 border-zinc-700 bg-zinc-900 text-xs text-zinc-200 hover:bg-zinc-800"
+              >
+                {isHidden ? (
+                  <>
+                    <Eye className="h-3.5 w-3.5 text-violet-300" />
+                    <span>Hiện lại</span>
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5 text-zinc-400" />
+                    <span>Ẩn member</span>
+                  </>
+                )}
+              </Button>
+            )}
+            <span className="text-xs text-zinc-400">
+              {pendingChars > 0 ? `${pendingChars} nhân vật còn raid` : 'Đã clear hết tuần'}
+            </span>
+          </div>
+
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleCopyReminder}
+            className="h-8 gap-1.5 bg-violet-600 text-xs text-white hover:bg-violet-500"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            <span>Copy nhắc raid Discord</span>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

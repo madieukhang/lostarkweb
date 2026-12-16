@@ -4,11 +4,14 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import MemberDetailDrawer from './components/MemberDetailDrawer';
 import MemberRaidCard from './components/MemberRaidCard';
 import RaidCheckFilters from './components/RaidCheckFilters';
 import RaidKpiBar from './components/RaidKpiBar';
+import RaidMatrixView from './components/RaidMatrixView';
 import { loadHiddenMemberIds, saveHiddenMemberIds } from './hiddenMembers';
 import { useRaidCheckOverview } from './queries';
+import { buildDiscordRaidReminder, copyTextToClipboard } from './reminder';
 import {
   computeMemberFilterOptions,
   computeRaidBreakdown,
@@ -17,12 +20,27 @@ import {
   normalizeStatusFilter,
 } from './selectors';
 
+const VIEW_MODE_STORAGE_KEY = 'lostark_admin_raid_view_mode_v1';
+
+function loadInitialViewMode() {
+  if (typeof window === 'undefined') return 'cards';
+  if (window.innerWidth < 640) return 'cards';
+  try {
+    const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    return saved === 'matrix' ? 'matrix' : 'cards';
+  } catch {
+    return 'cards';
+  }
+}
+
 export default function RaidCheckPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [expandAllOverride, setExpandAllOverride] = useState(null);
   const [hiddenIds, setHiddenIds] = useState(() => loadHiddenMemberIds());
   const [showHidden, setShowHidden] = useState(false);
+  const [viewMode, setViewMode] = useState(() => loadInitialViewMode());
+  const [detailMemberId, setDetailMemberId] = useState(null);
 
   const { data: response, isLoading, isFetching, isError, error, refetch } = useRaidCheckOverview();
 
@@ -48,6 +66,16 @@ export default function RaidCheckPage() {
 
   const resetFilters = () => {
     setSearchParams(new URLSearchParams(), { replace: true });
+  };
+
+  const handleChangeViewMode = (mode) => {
+    const next = mode === 'matrix' ? 'matrix' : 'cards';
+    setViewMode(next);
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
   };
 
   const allMembers = response?.data?.members || [];
@@ -107,9 +135,24 @@ export default function RaidCheckPage() {
     setShowHidden(false);
   };
 
+  const handleCopyReminder = async (member) => {
+    const text = buildDiscordRaidReminder(member);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      toast.success(`Đã copy nhắc raid Discord cho ${member.displayName}`);
+    } else {
+      toast.error('Không thể copy vào clipboard.');
+    }
+  };
+
   const selectedMember = useMemo(
     () => (filters.userId ? activeMembers.find((m) => m.discordId === filters.userId) || null : null),
     [activeMembers, filters.userId],
+  );
+
+  const detailMember = useMemo(
+    () => (detailMemberId ? allMembers.find((m) => m.discordId === detailMemberId) || null : null),
+    [allMembers, detailMemberId],
   );
 
   const memberOptions = useMemo(
@@ -179,12 +222,14 @@ export default function RaidCheckPage() {
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
+      <div className="space-y-4" aria-busy="true">
+        <div className="grid gap-3 lg:grid-cols-12">
+          <Skeleton className="h-44 rounded-2xl lg:col-span-5" />
+          <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
+            <Skeleton className="h-24 rounded-2xl" />
+            <Skeleton className="h-24 rounded-2xl" />
+            <Skeleton className="h-20 rounded-2xl sm:col-span-2" />
+          </div>
         </div>
         <Skeleton className="h-14 w-full rounded-2xl" />
         <Skeleton className="h-24 w-full rounded-2xl" />
@@ -262,6 +307,8 @@ export default function RaidCheckPage() {
         hiddenCount={hiddenMembers.length}
         showHidden={viewingHidden}
         onToggleShowHidden={() => setShowHidden((v) => !v)}
+        viewMode={viewMode}
+        onChangeViewMode={handleChangeViewMode}
       />
 
       {viewingHidden ? (
@@ -305,6 +352,8 @@ export default function RaidCheckPage() {
                 nowMs={nowMs}
                 isHidden
                 onToggleHidden={() => unhideMember(member.discordId)}
+                onOpenDetail={() => setDetailMemberId(member.discordId)}
+                onCopyReminder={() => handleCopyReminder(member)}
               />
             ))}
           </div>
@@ -330,6 +379,14 @@ export default function RaidCheckPage() {
             </Button>
           )}
         </div>
+      ) : viewMode === 'matrix' ? (
+        <RaidMatrixView
+          members={filteredMembers}
+          breakdown={breakdown}
+          selectedRaidId={filters.raidId}
+          onSelectRaidId={(raidId) => updateFilters({ raidId })}
+          onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
+        />
       ) : (
         <div className="space-y-3">
           {filteredMembers.map((member) => (
@@ -341,10 +398,31 @@ export default function RaidCheckPage() {
               nowMs={nowMs}
               isHidden={false}
               onToggleHidden={() => hideMember(member)}
+              onOpenDetail={() => setDetailMemberId(member.discordId)}
+              onCopyReminder={() => handleCopyReminder(member)}
             />
           ))}
         </div>
       )}
+
+      <MemberDetailDrawer
+        member={detailMember}
+        nowMs={nowMs}
+        isHidden={detailMember ? hiddenIds.has(detailMember.discordId) : false}
+        onClose={() => setDetailMemberId(null)}
+        onToggleHidden={
+          detailMember
+            ? () => {
+                if (hiddenIds.has(detailMember.discordId)) {
+                  unhideMember(detailMember.discordId);
+                } else {
+                  hideMember(detailMember);
+                  setDetailMemberId(null);
+                }
+              }
+            : undefined
+        }
+      />
     </div>
   );
 }

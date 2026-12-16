@@ -29,12 +29,17 @@ export default function AdminLogin() {
   const loginHref = `/api/auth/discord/login?next=${encodeURIComponent(nextParam)}`;
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#09090b] px-4 py-12">
-      <div className="mb-6">
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#09090b] px-4 py-12">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 left-1/2 h-72 w-[30rem] -translate-x-1/2 rounded-full bg-violet-600/20 blur-3xl"
+      />
+
+      <div className="relative mb-6">
         <BrandLogo variant="full" />
       </div>
 
-      <Card className="w-full max-w-md border-zinc-800 bg-zinc-900/90 shadow-2xl shadow-black/50">
+      <Card className="admin-spotlight-card relative w-full max-w-md border-zinc-800/90">
         <CardHeader className="space-y-2 text-center">
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-violet-500/30 bg-violet-500/15 text-violet-300">
             <ShieldAlert className="h-5 w-5" />
@@ -53,7 +58,11 @@ export default function AdminLogin() {
             </div>
           )}
 
-          <Button asChild className="w-full gap-2 rounded-xl bg-violet-600 text-white hover:bg-violet-500" size="lg">
+          <Button
+            asChild
+            className="w-full gap-2 rounded-xl bg-violet-600 text-white shadow-lg shadow-violet-900/40 hover:bg-violet-500"
+            size="lg"
+          >
             <a href={loginHref}>
               <LogIn className="h-4 w-4" />
               <span>Đăng nhập với Discord</span>

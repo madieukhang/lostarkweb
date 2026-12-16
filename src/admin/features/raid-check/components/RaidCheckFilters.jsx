@@ -3,9 +3,11 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   EyeOff,
+  LayoutList,
   RefreshCw,
   RotateCcw,
   Search,
+  Table2,
   User,
   X,
 } from 'lucide-react';
@@ -21,9 +23,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const ALL_VALUE = '__all__';
+
+const STATUS_OPTIONS = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'pending', label: 'Chưa xong' },
+  { id: 'done', label: 'Đã xong' },
+];
+
+const VIEW_OPTIONS = [
+  { id: 'cards', label: 'Cards', Icon: LayoutList },
+  { id: 'matrix', label: 'Matrix', Icon: Table2 },
+];
+
+function handleRadioGroupKeyDown(e, options, currentId, onSelect) {
+  const idx = options.findIndex((o) => o.id === currentId);
+  if (idx < 0) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    onSelect(options[(idx + 1) % options.length].id);
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    onSelect(options[(idx - 1 + options.length) % options.length].id);
+  }
+}
 
 export default function RaidCheckFilters({
   memberOptions,
@@ -40,6 +64,8 @@ export default function RaidCheckFilters({
   hiddenCount = 0,
   showHidden = false,
   onToggleShowHidden,
+  viewMode = 'cards',
+  onChangeViewMode,
 }) {
   const [memberOpen, setMemberOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
@@ -56,12 +82,44 @@ export default function RaidCheckFilters({
   }, [memberOptions, memberSearch]);
 
   const accounts = selectedMember?.accounts || [];
-  const hasActiveFilter = Boolean(
-    filters.userId || filters.accountKey || filters.raidId || filters.status !== 'all',
-  );
+  const selectedAccount = accounts.find((acc) => acc.accountKey === filters.accountKey);
+  const selectedRaid = raidOptions.find((opt) => opt.raidId === filters.raidId);
+
+  const activeChips = [];
+  if (filters.userId) {
+    activeChips.push({
+      key: 'user',
+      label: `Member: ${selectedMember?.displayName || filters.userId}`,
+      onRemove: () => onChangeFilter({ userId: '', accountKey: '' }),
+    });
+  }
+  if (filters.userId && filters.accountKey) {
+    activeChips.push({
+      key: 'account',
+      label: `Roster: ${selectedAccount?.accountName || filters.accountKey}`,
+      onRemove: () => onChangeFilter({ accountKey: '' }),
+    });
+  }
+  if (filters.raidId) {
+    activeChips.push({
+      key: 'raid',
+      label: `Raid: ${selectedRaid?.label || filters.raidId}`,
+      onRemove: () => onChangeFilter({ raidId: '' }),
+    });
+  }
+  if (filters.status && filters.status !== 'all') {
+    const statusLabel = STATUS_OPTIONS.find((s) => s.id === filters.status)?.label || filters.status;
+    activeChips.push({
+      key: 'status',
+      label: `Trạng thái: ${statusLabel}`,
+      onRemove: () => onChangeFilter({ status: 'all' }),
+    });
+  }
+
+  const hasActiveFilter = activeChips.length > 0;
 
   return (
-    <div className="sticky top-14 z-20 rounded-2xl border border-zinc-800/90 bg-zinc-950/95 p-3 shadow-lg shadow-black/40 backdrop-blur">
+    <div className="admin-glass sticky top-14 z-20 space-y-2.5 rounded-2xl border border-white/10 p-3">
       <div className="flex flex-wrap items-center gap-2.5">
         {/* Member Combobox */}
         <Popover open={memberOpen} onOpenChange={setMemberOpen}>
@@ -69,7 +127,7 @@ export default function RaidCheckFilters({
             <Button
               type="button"
               variant="outline"
-              className="h-9 min-w-[200px] justify-between gap-2 border-zinc-800 bg-zinc-900/90 px-3 text-xs font-normal text-zinc-200 hover:bg-zinc-800"
+              className="h-9 min-w-[190px] justify-between gap-2 border-white/10 bg-zinc-900/80 px-3 text-xs font-normal text-zinc-200 hover:bg-zinc-800"
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <User className="h-3.5 w-3.5 shrink-0 text-violet-400" />
@@ -201,7 +259,7 @@ export default function RaidCheckFilters({
               onChangeFilter({ accountKey: value === ALL_VALUE ? '' : value })
             }
           >
-            <SelectTrigger className="h-9 w-[180px] border-zinc-800 bg-zinc-900/90 text-xs">
+            <SelectTrigger className="h-9 w-[175px] border-white/10 bg-zinc-900/80 text-xs">
               <SelectValue placeholder="Tất cả Roster" />
             </SelectTrigger>
             <SelectContent>
@@ -222,7 +280,7 @@ export default function RaidCheckFilters({
             onChangeFilter({ raidId: value === ALL_VALUE ? '' : value })
           }
         >
-          <SelectTrigger className="h-9 w-[200px] border-zinc-800 bg-zinc-900/90 text-xs">
+          <SelectTrigger className="h-9 w-[190px] border-white/10 bg-zinc-900/80 text-xs">
             <SelectValue placeholder="Tất cả Raid" />
           </SelectTrigger>
           <SelectContent>
@@ -236,31 +294,72 @@ export default function RaidCheckFilters({
           </SelectContent>
         </Select>
 
-        {/* Status Tabs */}
-        <Tabs
-          value={filters.status}
-          onValueChange={(value) => onChangeFilter({ status: value })}
+        {/* Status Segmented Control (role="radiogroup") */}
+        <div
+          role="radiogroup"
+          aria-label="Lọc theo trạng thái raid"
+          className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
         >
-          <TabsList className="h-9">
-            <TabsTrigger value="all">Tất cả</TabsTrigger>
-            <TabsTrigger value="pending">Chưa xong</TabsTrigger>
-            <TabsTrigger value="done">Đã xong</TabsTrigger>
-          </TabsList>
-        </Tabs>
+          {STATUS_OPTIONS.map((opt) => {
+            const checked = filters.status === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                tabIndex={checked ? 0 : -1}
+                onClick={() => onChangeFilter({ status: opt.id })}
+                onKeyDown={(e) =>
+                  handleRadioGroupKeyDown(e, STATUS_OPTIONS, filters.status, (id) =>
+                    onChangeFilter({ status: id }),
+                  )
+                }
+                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  checked
+                    ? 'bg-violet-600 text-white shadow-sm'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
 
         {/* Right utility actions */}
-        <div className="ml-auto flex items-center gap-2">
-          {hasActiveFilter && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onResetFilters}
-              className="h-8 gap-1 text-xs text-zinc-400 hover:text-white"
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {typeof onChangeViewMode === 'function' && !showHidden && (
+            <div
+              role="radiogroup"
+              aria-label="Chế độ hiển thị"
+              className="inline-flex h-8 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Đặt lại</span>
-            </Button>
+              {VIEW_OPTIONS.map(({ id, label, Icon }) => {
+                const checked = viewMode === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    tabIndex={checked ? 0 : -1}
+                    onClick={() => onChangeViewMode(id)}
+                    onKeyDown={(e) =>
+                      handleRadioGroupKeyDown(e, VIEW_OPTIONS, viewMode, onChangeViewMode)
+                    }
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                      checked
+                        ? 'bg-zinc-800 text-white ring-1 ring-violet-500/40'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           )}
 
           {hiddenCount > 0 && typeof onToggleShowHidden === 'function' && (
@@ -272,7 +371,7 @@ export default function RaidCheckFilters({
               className={`h-8 gap-1.5 text-xs ${
                 showHidden
                   ? 'border-violet-500/50 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
-                  : 'border-zinc-800 bg-zinc-900/90 text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                  : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 hover:text-white'
               }`}
             >
               <EyeOff className="h-3.5 w-3.5" />
@@ -280,13 +379,13 @@ export default function RaidCheckFilters({
             </Button>
           )}
 
-          {visibleCount > 0 && (
+          {visibleCount > 0 && (showHidden || viewMode !== 'matrix') && (
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onToggleExpandAll}
-              className="h-8 gap-1.5 border-zinc-800 bg-zinc-900/90 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              className="h-8 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
             >
               {allExpanded ? (
                 <>
@@ -308,13 +407,44 @@ export default function RaidCheckFilters({
             size="sm"
             onClick={onRefreshData}
             disabled={isFetching}
-            className="h-8 gap-1.5 border-zinc-800 bg-zinc-900/90 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white"
+            className="h-8 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin text-violet-400' : ''}`} />
             <span className="hidden sm:inline">Làm mới</span>
           </Button>
         </div>
       </div>
+
+      {/* Removable Active Filter Chips */}
+      {hasActiveFilter && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
+          <span className="text-[11px] font-medium text-zinc-400">Đang lọc:</span>
+          {activeChips.map((chip) => (
+            <span
+              key={chip.key}
+              className="inline-flex items-center gap-1 rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 text-xs text-violet-100"
+            >
+              <span>{chip.label}</span>
+              <button
+                type="button"
+                onClick={chip.onRemove}
+                aria-label={`Gỡ ${chip.label}`}
+                className="rounded-full p-0.5 text-violet-300 transition hover:bg-violet-500/30 hover:text-white"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Đặt lại tất cả</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

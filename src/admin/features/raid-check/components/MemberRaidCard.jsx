@@ -1,40 +1,54 @@
-import { AlertTriangle, ChevronDown, ChevronRight, Eye, EyeOff, Lock } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  Hash,
+  Lock,
+  MoreVertical,
+  PanelRightOpen,
+} from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import ClassIcon from '@/components/ClassIcon';
 import { Badge } from '@/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { copyTextToClipboard } from '../reminder';
 import { formatRelativeTimeVi, isTimestampStale } from '../selectors';
 
 const SYNC_MODE_META = {
   auto: {
     label: 'Auto-Sync',
-    className: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
+    dotClass: 'bg-emerald-400',
   },
   local: {
     label: 'Local Sync',
-    className: 'border-sky-500/30 bg-sky-500/15 text-sky-300',
+    dotClass: 'bg-sky-400',
   },
   off: {
     label: 'Manual',
-    className: 'border-zinc-700 bg-zinc-800/90 text-zinc-400',
+    dotClass: 'bg-zinc-500',
   },
 };
 
 const RAID_STATUS_STYLES = {
   done: {
-    symbol: '✓',
-    boxClass: 'border-emerald-500/30 bg-emerald-500/12 text-emerald-200',
-    symbolClass: 'text-emerald-400',
+    boxClass: 'border-emerald-500/25 bg-emerald-500/10',
+    labelClass: 'text-emerald-200',
+    countClass: 'text-emerald-300',
   },
   partial: {
-    symbol: '◐',
-    boxClass: 'border-amber-400/35 bg-amber-400/12 text-amber-100',
-    symbolClass: 'text-amber-300',
+    boxClass: 'border-amber-400/30 bg-amber-400/10',
+    labelClass: 'text-amber-100',
+    countClass: 'text-amber-300',
   },
   pending: {
-    symbol: '○',
-    boxClass: 'border-zinc-700/90 bg-zinc-900/90 text-zinc-300',
-    symbolClass: 'text-zinc-500',
+    boxClass: 'border-zinc-800 bg-zinc-950/75',
+    labelClass: 'text-zinc-300',
+    countClass: 'text-zinc-500',
   },
 };
 
@@ -84,13 +98,18 @@ export default function MemberRaidCard({
   nowMs,
   isHidden = false,
   onToggleHidden,
+  onOpenDetail,
+  onCopyReminder,
 }) {
   const [expandedAccounts, setExpandedAccounts] = useState(() => new Set());
+  const [menuOpen, setMenuOpen] = useState(false);
+
   const syncMeta = SYNC_MODE_META[member.syncMode] || SYNC_MODE_META.off;
   const stats = computeMemberProgress(member);
   const syncStale =
     member.syncMode === 'auto' && isTimestampStale(member.lastAutoManageSyncAt, nowMs);
   const multiRoster = member.accounts.length > 1;
+  const dotClass = syncStale ? 'bg-amber-400' : syncMeta.dotClass;
 
   const toggleAccount = (accountKey) => {
     setExpandedAccounts((prev) => {
@@ -101,10 +120,20 @@ export default function MemberRaidCard({
     });
   };
 
+  const handleCopyId = async () => {
+    setMenuOpen(false);
+    const ok = await copyTextToClipboard(member.discordId);
+    if (ok) {
+      toast.success(`Đã copy Discord ID của ${member.displayName}`);
+    } else {
+      toast.error('Không thể copy Discord ID.');
+    }
+  };
+
   return (
-    <article className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/85 shadow-sm">
+    <article className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#111114] shadow-sm">
       {/* Collapsible header */}
-      <div className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3.5 transition hover:bg-zinc-800/40">
+      <div className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3.5 transition hover:bg-zinc-900/70">
         <button
           type="button"
           onClick={onToggle}
@@ -129,15 +158,29 @@ export default function MemberRaidCard({
             )}
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {member.isManagerRoster && (
                   <span title="Raid Manager" aria-label="Raid Manager">
                     👑
                   </span>
                 )}
-                <span className="truncate text-sm font-semibold text-white">{member.displayName}</span>
+                <span className="truncate text-sm font-semibold text-white">
+                  {member.displayName}
+                </span>
 
-                <Badge className={`text-[11px] ${syncMeta.className}`}>{syncMeta.label}</Badge>
+                <span
+                  className={`inline-flex items-center gap-1.5 text-[11px] ${
+                    syncStale ? 'text-amber-300' : 'text-zinc-400'
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+                  <span>
+                    {syncMeta.label}
+                    {member.syncMode === 'auto'
+                      ? ` · ${formatRelativeTimeVi(member.lastAutoManageSyncAt, nowMs)}`
+                      : ''}
+                  </span>
+                </span>
 
                 {isHidden && (
                   <Badge className="border-zinc-700 bg-zinc-800 text-[11px] text-zinc-300">
@@ -152,32 +195,27 @@ export default function MemberRaidCard({
                 )}
               </div>
 
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-400">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500">
                 {member.username && <span className="font-mono">@{member.username}</span>}
                 <span>
                   {member.username ? '· ' : ''}
                   {multiRoster ? `${member.accounts.length} roster · ` : ''}
                   {stats.totalChars} char
                 </span>
-                {member.syncMode === 'auto' && (
-                  <span className={syncStale ? 'text-amber-300' : 'text-zinc-400'}>
-                    · Sync: {formatRelativeTimeVi(member.lastAutoManageSyncAt, nowMs)}
-                  </span>
-                )}
               </div>
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5 font-mono text-xs tabular-nums">
             {stats.pending > 0 ? (
               <>
                 {stats.pendingSup > 0 && (
-                  <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
+                  <span className="font-semibold text-emerald-300">
                     SUP {stats.pendingSup}
                   </span>
                 )}
                 {stats.pendingDps > 0 && (
-                  <span className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300">
+                  <span className="font-semibold text-zinc-300">
                     DPS {stats.pendingDps}
                   </span>
                 )}
@@ -193,8 +231,9 @@ export default function MemberRaidCard({
           </div>
         </button>
 
-        {typeof onToggleHidden === 'function' &&
-          (isHidden ? (
+        {/* Action cluster outside accordion button */}
+        <div className="flex shrink-0 items-center gap-1">
+          {isHidden && typeof onToggleHidden === 'function' && (
             <button
               type="button"
               onClick={onToggleHidden}
@@ -205,17 +244,103 @@ export default function MemberRaidCard({
               <Eye className="h-3.5 w-3.5 text-violet-300" />
               <span>Hiện lại</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggleHidden}
-              title="Ẩn member này khỏi Raid Check"
-              aria-label="Ẩn member"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-800 hover:text-zinc-200"
-            >
-              <EyeOff className="h-3.5 w-3.5" />
-            </button>
-          ))}
+          )}
+
+          {typeof onOpenDetail === 'function' && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={onOpenDetail}
+                  aria-label={`Xem chi tiết ${member.displayName} trong Drawer`}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-800 hover:text-violet-300"
+                >
+                  <PanelRightOpen className="h-3.5 w-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Xem chi tiết trong Drawer</TooltipContent>
+            </Tooltip>
+          )}
+
+          <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label={`Thêm thao tác cho ${member.displayName}`}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+              >
+                <MoreVertical className="h-3.5 w-3.5" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-52 p-1.5" role="menu">
+              {typeof onOpenDetail === 'function' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenDetail();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-zinc-800"
+                >
+                  <PanelRightOpen className="h-3.5 w-3.5 text-violet-400" />
+                  <span>Xem chi tiết (Drawer)</span>
+                </button>
+              )}
+
+              {typeof onCopyReminder === 'function' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onCopyReminder();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-zinc-800"
+                >
+                  <Copy className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Copy nhắc raid Discord</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleCopyId}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-zinc-200 transition hover:bg-zinc-800"
+              >
+                <Hash className="h-3.5 w-3.5 text-zinc-400" />
+                <span>Copy Discord ID</span>
+              </button>
+
+              {typeof onToggleHidden === 'function' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onToggleHidden();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-amber-300 transition hover:bg-zinc-800"
+                >
+                  {isHidden ? (
+                    <>
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Hiện lại member</span>
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" />
+                      <span>Ẩn khỏi Raid Check</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </PopoverContent>
+          </Popover>
+        </div>
       </div>
 
       {/* Expanded body */}
@@ -254,21 +379,17 @@ export default function MemberRaidCard({
                       {accStats.pending > 0 ? (
                         <>
                           {accStats.pendingSup > 0 && (
-                            <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.2 text-[10px] text-emerald-300">
-                              SUP {accStats.pendingSup}
-                            </span>
+                            <span className="text-emerald-300">SUP {accStats.pendingSup}</span>
                           )}
                           {accStats.pendingDps > 0 && (
-                            <span className="rounded border border-zinc-700 bg-zinc-800 px-1.5 py-0.2 text-[10px] text-zinc-300">
-                              DPS {accStats.pendingDps}
-                            </span>
+                            <span className="text-zinc-300">DPS {accStats.pendingDps}</span>
                           )}
-                          <span className="rounded border border-amber-400/30 bg-amber-400/15 px-1.5 py-0.2 text-[10px] text-amber-200">
+                          <span className="rounded border border-amber-400/30 bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-200">
                             {accStats.done}/{accStats.total}
                           </span>
                         </>
                       ) : (
-                        <span className="rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.2 text-[10px] text-emerald-300">
+                        <span className="rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
                           ✓ {accStats.done}/{accStats.total}
                         </span>
                       )}
@@ -280,7 +401,7 @@ export default function MemberRaidCard({
                       >
                         {refreshStale && <AlertTriangle className="h-3 w-3 shrink-0" />}
                         <span>
-                          Refresh roster: {formatRelativeTimeVi(account.lastRefreshedAt, nowMs)}
+                          Refresh: {formatRelativeTimeVi(account.lastRefreshedAt, nowMs)}
                         </span>
                       </span>
                     </div>
@@ -313,7 +434,7 @@ export default function MemberRaidCard({
                     {account.characters.map((character) => (
                       <div
                         key={character.id}
-                        className="flex flex-col gap-2.5 rounded-xl border border-zinc-800/80 bg-zinc-900/75 px-3 py-2 lg:flex-row lg:items-center lg:justify-between"
+                        className="flex flex-col gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/75 p-3 lg:flex-row lg:items-center lg:justify-between"
                       >
                         {/* Character identity */}
                         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -359,44 +480,57 @@ export default function MemberRaidCard({
                           )}
                         </div>
 
-                        {/* Raid chips */}
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        {/* Segmented Gate Progress Tiles */}
+                        <div className="grid gap-2 sm:grid-cols-3 lg:min-w-[430px]">
                           {character.raids.map((raid) => {
                             const style =
                               RAID_STATUS_STYLES[raid.status] || RAID_STATUS_STYLES.pending;
+                            const gates = raid.gates || [];
+                            const doneGates = gates.filter((g) => g.done).length;
+
                             return (
                               <div
                                 key={raid.raidId}
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs ${style.boxClass}`}
+                                className={`rounded-lg border px-2.5 py-1.5 ${style.boxClass}`}
                               >
-                                <span className={`font-bold ${style.symbolClass}`}>
-                                  {style.symbol}
-                                </span>
-                                <span className="font-medium">
-                                  {raid.label}
-                                  {raid.retired ? ' (retired)' : ''}
-                                </span>
-                                <span className="flex items-center gap-1 pl-0.5 font-mono text-[10px]">
-                                  {raid.gates.map((gate) => (
-                                    <span
-                                      key={gate.key}
-                                      className={`rounded px-1 py-0.2 ${
-                                        gate.done
-                                          ? 'bg-emerald-500/25 text-emerald-200'
-                                          : 'bg-zinc-950/70 text-zinc-400'
-                                      }`}
-                                      title={
-                                        gate.done && gate.completedAt
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                  <span className={`truncate font-medium ${style.labelClass}`}>
+                                    {raid.label}
+                                    {raid.retired ? ' (retired)' : ''}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 font-mono text-[11px] tabular-nums ${style.countClass}`}
+                                  >
+                                    {doneGates}/{gates.length}
+                                  </span>
+                                </div>
+
+                                <div className="mt-1.5 flex items-center gap-1">
+                                  {gates.map((gate) => (
+                                    <Tooltip key={gate.key}>
+                                      <TooltipTrigger asChild>
+                                        <span
+                                          className={`h-1.5 flex-1 rounded-full transition-colors ${
+                                            gate.done
+                                              ? 'bg-emerald-400'
+                                              : raid.status === 'partial'
+                                                ? 'bg-amber-400/40'
+                                                : 'bg-zinc-700'
+                                          }`}
+                                        />
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        {gate.done && gate.completedAt
                                           ? `${gate.key}: hoàn thành lúc ${new Date(
                                               gate.completedAt,
                                             ).toLocaleString('vi-VN')}`
-                                          : `${gate.key}: chưa xong`
-                                      }
-                                    >
-                                      {gate.key}
-                                    </span>
+                                          : gate.done
+                                            ? `${gate.key}: đã hoàn thành`
+                                            : `${gate.key}: chưa xong`}
+                                      </TooltipContent>
+                                    </Tooltip>
                                   ))}
-                                </span>
+                                </div>
                               </div>
                             );
                           })}
