@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ADMIN_SESSION_TTL_SECONDS,
+  shouldRefreshAdminSession,
   signAdminSession,
   verifyAdminSession,
 } from '../functions/lib/adminAuth.js';
@@ -203,16 +205,28 @@ test('resolveClassInfo maps support and dps class variants consistently', () => 
 test('Admin session HMAC signs, verifies, and rejects expired or tampered tokens', async () => {
   const secret = '0123456789abcdef0123456789abcdef';
   const nowMs = 1_765_872_000_000;
+  const dayMs = 24 * 3600 * 1000;
   const token = await signAdminSession(
     { sub: '123456789012345678', username: 'leader', displayName: 'Leader' },
     secret,
     nowMs,
   );
 
-  const valid = await verifyAdminSession(token, secret, nowMs + 60_000);
+  assert.equal(ADMIN_SESSION_TTL_SECONDS, 30 * 24 * 3600);
+
+  const valid = await verifyAdminSession(token, secret, nowMs + 29 * dayMs);
   assert.equal(valid?.sub, '123456789012345678');
 
-  const expired = await verifyAdminSession(token, secret, nowMs + 13 * 3600 * 1000);
+  assert.equal(shouldRefreshAdminSession(valid, nowMs), false);
+  assert.equal(shouldRefreshAdminSession(valid, nowMs + 14 * dayMs), false);
+  assert.equal(shouldRefreshAdminSession(valid, nowMs + 16 * dayMs), true);
+  assert.equal(
+    shouldRefreshAdminSession({ exp: Math.floor(nowMs / 1000) + 12 * 3600 }, nowMs),
+    true,
+  );
+  assert.equal(shouldRefreshAdminSession(valid, nowMs + 31 * dayMs), false);
+
+  const expired = await verifyAdminSession(token, secret, nowMs + 31 * dayMs);
   assert.equal(expired, null);
 
   const [payloadPart, sigPart] = token.split('.');

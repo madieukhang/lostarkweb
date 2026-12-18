@@ -1,6 +1,7 @@
 export const SNOWFLAKE_RE = /^\d{17,20}$/;
 export const PRODUCTION_ORIGIN = 'https://la-general.pages.dev';
-export const ADMIN_SESSION_TTL_SECONDS = 12 * 60 * 60;
+export const ADMIN_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const ADMIN_SESSION_REFRESH_WINDOW_SECONDS = 15 * 24 * 60 * 60;
 export const OAUTH_STATE_TTL_SECONDS = 10 * 60;
 
 const textEncoder = new TextEncoder();
@@ -225,6 +226,35 @@ export async function readAdminSession(request, env) {
       avatarUrl: payload.avatarUrl ? String(payload.avatarUrl) : null,
       exp: payload.exp,
     },
+  };
+}
+
+export function shouldRefreshAdminSession(session, nowMs = Date.now()) {
+  const exp = Number(session?.exp);
+  if (!Number.isFinite(exp)) return false;
+  const remainingSec = exp - Math.floor(nowMs / 1000);
+  return remainingSec > 0 && remainingSec <= ADMIN_SESSION_REFRESH_WINDOW_SECONDS;
+}
+
+export async function maybeRefreshSessionCookie(request, session, env, nowMs = Date.now()) {
+  if (!shouldRefreshAdminSession(session, nowMs)) return null;
+  const secret = String(env?.ADMIN_SESSION_SECRET || '').trim();
+  if (secret.length < 16 || !session?.discordId) return null;
+
+  const nextToken = await signAdminSession(
+    {
+      sub: session.discordId,
+      username: String(session.username || ''),
+      displayName: String(session.displayName || session.username || session.discordId),
+      avatarUrl: session.avatarUrl ? String(session.avatarUrl) : null,
+    },
+    secret,
+    nowMs,
+  );
+  const exp = Math.floor(nowMs / 1000) + ADMIN_SESSION_TTL_SECONDS;
+  return {
+    cookie: buildSessionCookie(request, nextToken),
+    exp,
   };
 }
 
