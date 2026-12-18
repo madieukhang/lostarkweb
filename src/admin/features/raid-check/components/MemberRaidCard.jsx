@@ -12,7 +12,7 @@ import {
   MoreVertical,
   PanelRightOpen,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import ClassIcon from '@/components/ClassIcon';
 import { Badge } from '@/components/ui/badge';
@@ -92,9 +92,15 @@ export default function MemberRaidCard({
   onCopyReminder,
   selectedRaidId = '',
   onSelectRaidId,
+  defaultRosterExpanded = false,
+  rosterResetKey = '',
 }) {
-  const [expandedAccounts, setExpandedAccounts] = useState(() => new Set());
+  const [toggledAccounts, setToggledAccounts] = useState(() => new Set());
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setToggledAccounts(new Set());
+  }, [rosterResetKey]);
 
   const syncMeta = SYNC_MODE_META[member.syncMode] || SYNC_MODE_META.off;
   const stats = computeMemberProgress(member);
@@ -104,7 +110,7 @@ export default function MemberRaidCard({
   const dotClass = syncStale ? 'bg-amber-400' : syncMeta.dotClass;
 
   const toggleAccount = (accountKey) => {
-    setExpandedAccounts((prev) => {
+    setToggledAccounts((prev) => {
       const next = new Set(prev);
       if (next.has(accountKey)) next.delete(accountKey);
       else next.add(accountKey);
@@ -340,7 +346,11 @@ export default function MemberRaidCard({
         <div className="divide-y divide-zinc-800/80 border-t border-zinc-800/80 bg-zinc-950/60">
           {member.accounts.map((account) => {
             const refreshStale = isTimestampStale(account.lastRefreshedAt, nowMs);
-            const accountExpanded = !multiRoster || expandedAccounts.has(account.accountKey);
+            const accountExpanded = !multiRoster
+              ? true
+              : toggledAccounts.has(account.accountKey)
+                ? !defaultRosterExpanded
+                : defaultRosterExpanded;
             const accStats = multiRoster ? computeAccountProgress(account) : null;
 
             return (

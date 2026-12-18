@@ -1,5 +1,5 @@
 import { AlertCircle, Database, Eye, EyeOff, RefreshCw, SearchX } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -56,6 +56,10 @@ export default function RaidCheckPage() {
 
   const updateFilters = (patch) => {
     const next = { ...filters, ...patch };
+    if (next.raidId !== filters.raidId || next.userId !== filters.userId) {
+      setExpandedIds(new Set());
+      setExpandAllOverride(null);
+    }
     const params = new URLSearchParams();
     if (next.userId) params.set('user', next.userId);
     if (next.userId && next.accountKey) params.set('account', next.accountKey);
@@ -65,8 +69,15 @@ export default function RaidCheckPage() {
   };
 
   const resetFilters = () => {
+    setExpandedIds(new Set());
+    setExpandAllOverride(null);
     setSearchParams(new URLSearchParams(), { replace: true });
   };
+
+  useEffect(() => {
+    setExpandedIds(new Set());
+    setExpandAllOverride(null);
+  }, [filters.raidId, filters.userId]);
 
   const handleChangeViewMode = (mode) => {
     const next = mode === 'matrix' ? 'matrix' : 'cards';
@@ -184,6 +195,11 @@ export default function RaidCheckPage() {
   // Default expand when filtering to a single user or a specific raid/status;
   // collapse by default on full overview so managers can scan easily.
   const autoExpandedByFilter = !viewingHidden && Boolean(filters.userId || filters.raidId);
+  const defaultRosterExpanded =
+    (!viewingHidden && Boolean(filters.raidId)) || expandAllOverride === true;
+  const rosterResetKey = `${viewingHidden ? 'hidden' : 'active'}|${filters.raidId}|${filters.userId}|${
+    expandAllOverride === null ? 'auto' : String(expandAllOverride)
+  }`;
 
   const isMemberExpanded = (discordId) => {
     if (expandAllOverride !== null) return expandAllOverride;
@@ -356,6 +372,8 @@ export default function RaidCheckPage() {
                 onCopyReminder={() => handleCopyReminder(member)}
                 selectedRaidId={filters.raidId}
                 onSelectRaidId={(raidId) => updateFilters({ raidId })}
+                defaultRosterExpanded={defaultRosterExpanded}
+                rosterResetKey={rosterResetKey}
               />
             ))}
           </div>
@@ -424,6 +442,8 @@ export default function RaidCheckPage() {
               onCopyReminder={() => handleCopyReminder(member)}
               selectedRaidId={filters.raidId}
               onSelectRaidId={(raidId) => updateFilters({ raidId })}
+              defaultRosterExpanded={defaultRosterExpanded}
+              rosterResetKey={rosterResetKey}
             />
           ))}
         </div>
