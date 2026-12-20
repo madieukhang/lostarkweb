@@ -51,7 +51,7 @@ export default function HeroRoadmapSection({ onJumpToSection }: HeroRoadmapSecti
               </h1>
 
               <p className="max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-[15px]">
-                Cẩm nang tương tác toàn diện bằng tiếng Việt (giữ nguyên toàn bộ thuật ngữ &amp; từ lóng chuyên ngành Lost Ark) — từ đại tu <strong>16 Slots Progression</strong>, class mới <strong>Tracer (Sagitta)</strong>, <strong>AI Companion</strong> tới <strong>Gear Converter</strong> &amp; <strong>Checklist Global</strong>.
+                Cẩm nang tương tác toàn diện bằng tiếng Việt — từ đại tu <strong>16 Slots Progression</strong>, class mới <strong>Tracer (Sagitta)</strong>, <strong>AI Companion</strong> tới <strong>Gear Converter</strong> &amp; <strong>Checklist Global</strong>.
               </p>
 
               <div className="flex flex-wrap gap-2.5 pt-1">
