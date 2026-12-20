@@ -210,10 +210,9 @@ export default function Part2Sidebar({
       )}
 
       {/* Desktop sticky sidebar */}
-      <aside className="hidden lg:block lg:w-72 lg:shrink-0">
-        <div className="sticky top-20 space-y-4">
-          {/* Quick Search Card */}
-          <div className="part2-card rounded-2xl p-3.5">
+      <aside className="hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100vh-6rem)] lg:w-72 lg:shrink-0 lg:flex-col lg:gap-4 lg:self-start">
+        {/* Quick Search Card */}
+        <div className="part2-card shrink-0 rounded-2xl p-3.5">
             <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
               <Search className="h-3.5 w-3.5" />
               <span>Quick Search</span>
@@ -284,7 +283,7 @@ export default function Part2Sidebar({
           {/* ScrollSpy Navigation */}
           <nav
             aria-label="Mục lục hướng dẫn Part 2"
-            className="part2-card part2-scrollbar max-h-[calc(100vh-19rem)] overflow-y-auto rounded-2xl p-2.5"
+            className="part2-card part2-scrollbar min-h-0 flex-1 overflow-y-auto rounded-2xl p-2.5"
           >
             <div className="mb-1.5 flex items-center gap-2 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               <Compass className="h-3.5 w-3.5 text-amber-400" />
@@ -324,7 +323,6 @@ export default function Part2Sidebar({
               })}
             </ul>
           </nav>
-        </div>
       </aside>
     </>
   );
