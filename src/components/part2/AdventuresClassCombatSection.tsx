@@ -10,12 +10,12 @@ import {
 } from '@/data/part2Data';
 import Part2MediaCard from './Part2MediaCard';
 
-export default function AdventuresClassCombatSection() {
+export function AdventuresClassesView() {
   const [activeClassTab, setActiveClassTab] = useState<string>(CLASS_TABS[0].id);
   const currentClass = CLASS_TABS.find((t) => t.id === activeClassTab) ?? CLASS_TABS[0];
 
   return (
-    <>
+    <div className="space-y-12">
       {/* SECTION 3: NEW ADVENTURES & HORIZONTAL CONTENT */}
       <section id="adventures" className="part2-section space-y-5">
         <div>
@@ -180,9 +180,13 @@ export default function AdventuresClassCombatSection() {
           </div>
         </div>
       </section>
+    </div>
+  );
+}
 
-      {/* SECTION 5: COMBAT SYSTEM, UI & META */}
-      <section id="combat" className="part2-section space-y-5">
+export function CombatView() {
+  return (
+    <section id="combat" className="part2-section space-y-5">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
             <Swords className="h-3 w-3" />
@@ -260,6 +264,14 @@ export default function AdventuresClassCombatSection() {
           </div>
         </div>
       </section>
+  );
+}
+
+export default function AdventuresClassCombatSection() {
+  return (
+    <>
+      <AdventuresClassesView />
+      <CombatView />
     </>
   );
 }

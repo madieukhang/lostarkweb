@@ -4,22 +4,29 @@ import {
   PART2_NAV_SECTIONS,
   PART2_SEARCH_ENTRIES,
   type Part2SearchEntry,
+  type Part2ViewId,
+  type TransitionSubTabId,
 } from '@/data/part2Data';
 
+export interface SelectViewOptions {
+  anchorId?: string;
+  transitionSubTab?: TransitionSubTabId;
+}
+
 interface Part2SidebarProps {
-  activeSectionId: string;
+  activeViewId: Part2ViewId;
   query: string;
   onQueryChange: (val: string) => void;
-  onJumpToSection: (sectionId: string) => void;
+  onSelectView: (viewId: Part2ViewId, options?: SelectViewOptions) => void;
 }
 
 const SUGGESTED_KEYWORDS = ['Charnier', 'Quality 67', 'Sanctification', 'Tracer', 'Gem', 'Sidereal'];
 
 export default function Part2Sidebar({
-  activeSectionId,
+  activeViewId,
   query,
   onQueryChange,
-  onJumpToSection,
+  onSelectView,
 }: Part2SidebarProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -34,33 +41,45 @@ export default function Part2Sidebar({
     }).slice(0, 8);
   }, [normalizedQuery]);
 
-  const handleSelect = (sectionId: string) => {
-    onJumpToSection(sectionId);
+  const handleSelectView = (viewId: Part2ViewId, options?: SelectViewOptions) => {
+    onSelectView(viewId, options);
     setDrawerOpen(false);
+  };
+
+  const badgeTone = (badge: string) => {
+    if (badge === 'TOOL') return 'border-sky-400/40 bg-sky-500/15 text-sky-300';
+    if (badge === 'NEW') return 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300';
+    return 'border-amber-400/30 bg-amber-500/10 text-amber-300';
   };
 
   return (
     <>
-      {/* Mobile sticky bar: horizontal pills + drawer + search toggle */}
+      {/* Mobile sticky bar: horizontal view pills + drawer + search toggle */}
       <div className="sticky top-16 z-10 border-b border-amber-500/20 bg-[#0b0e14]/92 backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 py-2">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            aria-label="Mở mục lục"
+            aria-label="Mở danh sách mục"
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/25 bg-[#181f2e] text-amber-300"
           >
             <List className="h-4 w-4" />
           </button>
 
-          <div className="part2-no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto">
+          <div
+            role="tablist"
+            aria-label="Chuyển mục hướng dẫn Part 2"
+            className="part2-no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto"
+          >
             {PART2_NAV_SECTIONS.map((sec) => {
-              const active = sec.id === activeSectionId;
+              const active = sec.id === activeViewId;
               return (
                 <button
                   key={sec.id}
                   type="button"
-                  onClick={() => handleSelect(sec.id)}
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleSelectView(sec.id)}
                   className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                     active
                       ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
@@ -135,14 +154,19 @@ export default function Part2Sidebar({
                       key={m.id}
                       type="button"
                       onClick={() => {
-                        handleSelect(m.sectionId);
+                        handleSelectView(m.viewId, {
+                          anchorId: m.anchorId,
+                          transitionSubTab: m.transitionSubTab,
+                        });
                         setMobileSearchOpen(false);
                       }}
                       className="flex w-full items-start justify-between gap-2 rounded-lg border border-amber-500/15 bg-[#121722] px-3 py-2 text-left transition hover:border-amber-400/40"
                     >
                       <div className="min-w-0">
                         <p className="truncate text-xs font-medium text-amber-200">{m.title}</p>
-                        <p className="mt-0.5 truncate text-[11px] text-slate-400">{m.snippet}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                          <span className="text-sky-300">{m.sectionLabel}</span> • {m.snippet}
+                        </p>
                       </div>
                       <ArrowUpRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                     </button>
@@ -170,7 +194,7 @@ export default function Part2Sidebar({
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <Compass className="h-4 w-4 text-amber-400" />
-                <span className="text-sm font-semibold text-amber-200">Mục lục Part 2</span>
+                <span className="text-sm font-semibold text-amber-200">7 mục Part 2</span>
               </div>
               <button
                 type="button"
@@ -181,26 +205,31 @@ export default function Part2Sidebar({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <nav className="part2-scrollbar mt-3 flex-1 space-y-1 overflow-y-auto">
+            <nav className="part2-scrollbar mt-3 flex-1 space-y-1.5 overflow-y-auto">
               {PART2_NAV_SECTIONS.map((sec) => {
-                const active = sec.id === activeSectionId;
+                const active = sec.id === activeViewId;
                 return (
                   <button
                     key={sec.id}
                     type="button"
-                    onClick={() => handleSelect(sec.id)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
+                    onClick={() => handleSelectView(sec.id)}
+                    className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
                       active
-                        ? 'border border-amber-400/40 bg-amber-500/15 text-amber-200'
-                        : 'border border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                        ? 'border-amber-400/40 bg-amber-500/15 text-amber-100'
+                        : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
                     }`}
                   >
-                    <span className="truncate">{sec.title}</span>
-                    {sec.badge && (
-                      <span className="shrink-0 rounded-full border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-300">
-                        {sec.badge}
-                      </span>
-                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold">{sec.title}</span>
+                      {sec.badge && (
+                        <span
+                          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${badgeTone(sec.badge)}`}
+                        >
+                          {sec.badge}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 truncate text-[10px] text-slate-400">{sec.subtitle}</p>
                   </button>
                 );
               })}
@@ -213,116 +242,131 @@ export default function Part2Sidebar({
       <aside className="hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100vh-6rem)] lg:w-72 lg:shrink-0 lg:flex-col lg:gap-4 lg:self-start">
         {/* Quick Search Card */}
         <div className="part2-card shrink-0 rounded-2xl p-3.5">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
-              <Search className="h-3.5 w-3.5" />
-              <span>Quick Search</span>
-            </div>
-            <div className="relative">
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => onQueryChange(e.target.value)}
-                placeholder="Charnier, Quality 67, Tracer..."
-                className="w-full rounded-xl border border-amber-500/20 bg-[#0d111a] py-2 pl-3 pr-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus:outline-none"
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => onQueryChange('')}
-                  aria-label="Xóa từ khóa"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            {!normalizedQuery ? (
-              <div className="mt-2.5 flex flex-wrap gap-1">
-                {SUGGESTED_KEYWORDS.map((kw) => (
-                  <button
-                    key={kw}
-                    type="button"
-                    onClick={() => onQueryChange(kw)}
-                    className="rounded-md border border-white/10 bg-[#121722] px-2 py-0.5 text-[10px] text-slate-300 transition hover:border-amber-400/40 hover:text-amber-200"
-                  >
-                    {kw}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="part2-scrollbar mt-2.5 max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
-                {matches.length === 0 ? (
-                  <p className="rounded-lg bg-[#0d111a] px-2.5 py-2 text-[11px] text-slate-400">
-                    Không tìm thấy &ldquo;{query}&rdquo;.
-                  </p>
-                ) : (
-                  matches.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => handleSelect(m.sectionId)}
-                      className="flex w-full items-start justify-between gap-2 rounded-lg border border-amber-500/15 bg-[#0d111a] px-2.5 py-2 text-left transition hover:border-amber-400/45 hover:bg-amber-500/10"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-[11px] font-semibold text-amber-200">
-                          {m.title}
-                        </p>
-                        <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-400">
-                          {m.snippet}
-                        </p>
-                      </div>
-                      <ArrowUpRight className="mt-0.5 h-3 w-3 shrink-0 text-amber-400/70" />
-                    </button>
-                  ))
-                )}
-              </div>
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
+            <Search className="h-3.5 w-3.5" />
+            <span>Quick Search</span>
+          </div>
+          <div className="relative">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              placeholder="Charnier, Quality 67, Tracer..."
+              className="w-full rounded-xl border border-amber-500/20 bg-[#0d111a] py-2 pl-3 pr-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-400/60 focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => onQueryChange('')}
+                aria-label="Xóa từ khóa"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             )}
           </div>
 
-          {/* ScrollSpy Navigation */}
-          <nav
-            aria-label="Mục lục hướng dẫn Part 2"
-            className="part2-card part2-scrollbar min-h-0 flex-1 overflow-y-auto rounded-2xl p-2.5"
-          >
-            <div className="mb-1.5 flex items-center gap-2 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              <Compass className="h-3.5 w-3.5 text-amber-400" />
-              <span>Điều hướng nhanh</span>
+          {!normalizedQuery ? (
+            <div className="mt-2.5 flex flex-wrap gap-1">
+              {SUGGESTED_KEYWORDS.map((kw) => (
+                <button
+                  key={kw}
+                  type="button"
+                  onClick={() => onQueryChange(kw)}
+                  className="rounded-md border border-white/10 bg-[#121722] px-2 py-0.5 text-[10px] text-slate-300 transition hover:border-amber-400/40 hover:text-amber-200"
+                >
+                  {kw}
+                </button>
+              ))}
             </div>
-            <ul className="space-y-0.5">
-              {PART2_NAV_SECTIONS.map((sec) => {
-                const active = sec.id === activeSectionId;
-                return (
-                  <li key={sec.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleSelect(sec.id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition ${
-                        active
-                          ? 'border border-amber-400/35 bg-amber-500/15 font-semibold text-amber-200'
-                          : 'border border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
-                      }`}
-                    >
-                      <span className="truncate">{sec.title}</span>
+          ) : (
+            <div className="part2-scrollbar mt-2.5 max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+              {matches.length === 0 ? (
+                <p className="rounded-lg bg-[#0d111a] px-2.5 py-2 text-[11px] text-slate-400">
+                  Không tìm thấy &ldquo;{query}&rdquo;.
+                </p>
+              ) : (
+                matches.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() =>
+                      handleSelectView(m.viewId, {
+                        anchorId: m.anchorId,
+                        transitionSubTab: m.transitionSubTab,
+                      })
+                    }
+                    className="flex w-full items-start justify-between gap-2 rounded-lg border border-amber-500/15 bg-[#0d111a] px-2.5 py-2 text-left transition hover:border-amber-400/45 hover:bg-amber-500/10"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[11px] font-semibold text-amber-200">
+                        {m.title}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-400">
+                        <span className="text-sky-300">{m.sectionLabel}</span> • {m.snippet}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="mt-0.5 h-3 w-3 shrink-0 text-amber-400/70" />
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 7-View Navigation */}
+        <nav
+          aria-label="Mục lục hướng dẫn Part 2"
+          className="part2-card part2-scrollbar min-h-0 flex-1 overflow-y-auto rounded-2xl p-2.5"
+        >
+          <div className="mb-1.5 flex items-center justify-between px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <span className="flex items-center gap-2">
+              <Compass className="h-3.5 w-3.5 text-amber-400" />
+              <span>Chuyên mục</span>
+            </span>
+            <span className="font-mono text-[10px] text-amber-300/80">7 mục</span>
+          </div>
+          <ul role="tablist" aria-orientation="vertical" className="space-y-1">
+            {PART2_NAV_SECTIONS.map((sec) => {
+              const active = sec.id === activeViewId;
+              return (
+                <li key={sec.id}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectView(sec.id)}
+                    className={`w-full rounded-xl border px-2.5 py-2 text-left transition ${
+                      active
+                        ? 'border-amber-400/45 bg-gradient-to-r from-amber-500/20 to-amber-500/5 text-amber-100 shadow-sm shadow-amber-500/10'
+                        : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`truncate text-xs ${active ? 'font-bold' : 'font-medium'}`}>
+                        {sec.title}
+                      </span>
                       {sec.badge && (
                         <span
-                          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${
-                            sec.badge === 'TOOL'
-                              ? 'border-sky-400/40 bg-sky-500/15 text-sky-300'
-                              : sec.badge === 'NEW'
-                                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
-                                : 'border-amber-400/30 bg-amber-500/10 text-amber-300'
-                          }`}
+                          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${badgeTone(sec.badge)}`}
                         >
                           {sec.badge}
                         </span>
                       )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
+                    </div>
+                    <p
+                      className={`mt-0.5 truncate text-[10px] ${
+                        active ? 'text-amber-200/75' : 'text-slate-400'
+                      }`}
+                    >
+                      {sec.subtitle}
+                    </p>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
       </aside>
     </>
   );

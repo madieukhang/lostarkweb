@@ -17,7 +17,7 @@ import {
 } from '@/data/part2Data';
 import Part2MediaCard from './Part2MediaCard';
 
-export default function RaidsEcosystemProgressionSection() {
+export function RaidsEcosystemView() {
   const [openEcoIds, setOpenEcoIds] = useState<string[]>([
     'ai-companion',
     'guardian-frontier',
@@ -31,7 +31,7 @@ export default function RaidsEcosystemProgressionSection() {
   };
 
   return (
-    <>
+    <div className="space-y-12">
       {/* SECTION 6: RAIDS MỚI & CƠ CẤU ĐỘ KHÓ */}
       <section id="raids" className="part2-section space-y-5">
         <div>
@@ -275,9 +275,13 @@ export default function RaidsEcosystemProgressionSection() {
           <Part2MediaCard media={PART2_MEDIA.toypia} />
         </div>
       </section>
+    </div>
+  );
+}
 
-      {/* SECTION 8: PROGRESSION OVERHAUL (16 SLOTS) */}
-      <section id="progression" className="part2-section space-y-5">
+export function ProgressionSection() {
+  return (
+    <section id="progression" className="part2-section space-y-5">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
             <Layers className="h-3 w-3" />
@@ -333,6 +337,14 @@ export default function RaidsEcosystemProgressionSection() {
           })}
         </div>
       </section>
+  );
+}
+
+export default function RaidsEcosystemProgressionSection() {
+  return (
+    <>
+      <RaidsEcosystemView />
+      <ProgressionSection />
     </>
   );
 }

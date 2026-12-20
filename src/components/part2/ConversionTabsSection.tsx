@@ -1,25 +1,34 @@
 import { AlertCircle, Calculator, Crown, Diamond, Gem, ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ABILITY_STONE_ROWS,
   ACCESSORY_CONVERSION_ROWS,
   SIDEREAL_CONVERSION_ROWS,
   T1_T4_ROUNDING_TABLE,
   VALID_ROLLS_INFO,
+  type TransitionSubTabId,
 } from '@/data/part2Data';
 import GearConverterWidget from './GearConverterWidget';
 
-type TransitionTabId = 'ilvl' | 'accessories' | 'stone' | 'sidereal';
-
-const TABS: { id: TransitionTabId; label: string; short: string; icon: typeof Calculator }[] = [
+const TABS: { id: TransitionSubTabId; label: string; short: string; icon: typeof Calculator }[] = [
   { id: 'ilvl', label: '16 Slot & Mốc ilvl', short: '16 Slot & ilvl', icon: Calculator },
   { id: 'accessories', label: 'Accessories 67+ & Bracelet', short: 'Acc 67+ & Bracelet', icon: Gem },
   { id: 'stone', label: 'Ability Stone', short: 'Ability Stone', icon: Diamond },
   { id: 'sidereal', label: 'Sidereal Weapon', short: 'Sidereal', icon: Crown },
 ];
 
-export default function ConversionTabsSection() {
-  const [activeTab, setActiveTab] = useState<TransitionTabId>('ilvl');
+interface ConversionTabsSectionProps {
+  requestedSubTab?: { tab: TransitionSubTabId; seq: number } | null;
+}
+
+export default function ConversionTabsSection({ requestedSubTab }: ConversionTabsSectionProps) {
+  const [activeTab, setActiveTab] = useState<TransitionSubTabId>(requestedSubTab?.tab ?? 'ilvl');
+
+  useEffect(() => {
+    if (requestedSubTab?.tab) {
+      setActiveTab(requestedSubTab.tab);
+    }
+  }, [requestedSubTab]);
 
   return (
     <section id="transition" className="part2-section space-y-5">

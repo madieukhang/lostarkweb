@@ -1,12 +1,29 @@
-import { ArrowUp, ExternalLink, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, ExternalLink, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import AdventuresClassCombatSection from '@/components/part2/AdventuresClassCombatSection';
+import { useSearchParams } from 'react-router-dom';
+import {
+  AdventuresClassesView,
+  CombatView,
+} from '@/components/part2/AdventuresClassCombatSection';
 import ConversionTabsSection from '@/components/part2/ConversionTabsSection';
 import HeroRoadmapSection from '@/components/part2/HeroRoadmapSection';
-import Part2Sidebar from '@/components/part2/Part2Sidebar';
-import RaidsEcosystemProgressionSection from '@/components/part2/RaidsEcosystemProgressionSection';
-import RosterChecklistQolSection from '@/components/part2/RosterChecklistQolSection';
-import { MAXROLL_SOURCE_URL, PART2_NAV_SECTIONS, PART2_OG_IMAGE } from '@/data/part2Data';
+import Part2Sidebar, { type SelectViewOptions } from '@/components/part2/Part2Sidebar';
+import {
+  ProgressionSection,
+  RaidsEcosystemView,
+} from '@/components/part2/RaidsEcosystemProgressionSection';
+import {
+  ChecklistQolView,
+  RosterSection,
+} from '@/components/part2/RosterChecklistQolSection';
+import {
+  MAXROLL_SOURCE_URL,
+  PART2_NAV_SECTIONS,
+  PART2_OG_IMAGE,
+  resolvePart2ViewId,
+  type Part2ViewId,
+  type TransitionSubTabId,
+} from '@/data/part2Data';
 
 function setMetaAttr(selector: string, attr: string, value: string): () => void {
   const el = document.querySelector(selector);
@@ -20,9 +37,16 @@ function setMetaAttr(selector: string, attr: string, value: string): () => void 
 }
 
 export default function Part2Guide() {
-  const [activeSectionId, setActiveSectionId] = useState<string>(PART2_NAV_SECTIONS[0].id);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeViewId: Part2ViewId = resolvePart2ViewId(searchParams.get('tab'));
+
   const [query, setQuery] = useState<string>('');
   const [showBackTop, setShowBackTop] = useState<boolean>(false);
+  const [pendingAnchor, setPendingAnchor] = useState<{ id: string; seq: number } | null>(null);
+  const [requestedSubTab, setRequestedSubTab] = useState<{
+    tab: TransitionSubTabId;
+    seq: number;
+  } | null>(null);
 
   // Dynamic Vietnamese SEO & OpenGraph metadata (restored cleanly on unmount)
   useEffect(() => {
@@ -48,80 +72,161 @@ export default function Part2Guide() {
     };
   }, []);
 
-  // ScrollSpy via IntersectionObserver
-  useEffect(() => {
-    const sectionEls = PART2_NAV_SECTIONS.map((s) => document.getElementById(s.id)).filter(
-      (el): el is HTMLElement => el !== null,
-    );
-    if (sectionEls.length === 0) return;
-
-    const visibleMap = new Map<string, number>();
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            visibleMap.set(entry.target.id, entry.intersectionRatio);
-          } else {
-            visibleMap.delete(entry.target.id);
-          }
-        }
-
-        if (visibleMap.size > 0) {
-          let bestId = '';
-          let bestTop = Number.POSITIVE_INFINITY;
-          for (const id of visibleMap.keys()) {
-            const el = document.getElementById(id);
-            if (!el) continue;
-            const dist = Math.abs(el.getBoundingClientRect().top - 120);
-            if (dist < bestTop) {
-              bestTop = dist;
-              bestId = id;
-            }
-          }
-          if (bestId) setActiveSectionId(bestId);
-        }
-      },
-      {
-        rootMargin: '-18% 0px -55% 0px',
-        threshold: [0, 0.15, 0.4],
-      },
-    );
-
-    sectionEls.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
-
   useEffect(() => {
     const onScroll = () => setShowBackTop(window.scrollY > 560);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const handleJumpToSection = useCallback((sectionId: string) => {
-    const target = document.getElementById(sectionId);
-    if (!target) return;
-    setActiveSectionId(sectionId);
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  // Scroll to requested anchor after the switched view mounts
+  useEffect(() => {
+    if (!pendingAnchor) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const target = document.getElementById(pendingAnchor.id);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      setPendingAnchor(null);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [activeViewId, pendingAnchor]);
+
+  const handleSelectView = useCallback(
+    (nextViewId: Part2ViewId, options?: SelectViewOptions) => {
+      const isChangingView = nextViewId !== activeViewId;
+
+      if (options?.transitionSubTab) {
+        setRequestedSubTab({ tab: options.transitionSubTab, seq: Date.now() });
+      }
+
+      if (isChangingView) {
+        const nextParams = new URLSearchParams(searchParams);
+        if (nextViewId === 'overview') nextParams.delete('tab');
+        else nextParams.set('tab', nextViewId);
+        setSearchParams(nextParams, { replace: false });
+      }
+
+      if (options?.anchorId) {
+        setPendingAnchor({ id: options.anchorId, seq: Date.now() });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [activeViewId, searchParams, setSearchParams],
+  );
+
+  const handleJumpFromSection = useCallback(
+    (sectionId: string) => {
+      handleSelectView(resolvePart2ViewId(sectionId), {
+        anchorId:
+          sectionId === 'transition' || sectionId === 'checklist-qol' ? undefined : sectionId,
+      });
+    },
+    [handleSelectView],
+  );
+
+  const currentIndex = PART2_NAV_SECTIONS.findIndex((s) => s.id === activeViewId);
+  const currentMeta = PART2_NAV_SECTIONS[currentIndex] ?? PART2_NAV_SECTIONS[0];
+  const prevView = currentIndex > 0 ? PART2_NAV_SECTIONS[currentIndex - 1] : null;
+  const nextView =
+    currentIndex < PART2_NAV_SECTIONS.length - 1 ? PART2_NAV_SECTIONS[currentIndex + 1] : null;
 
   return (
     <div className="part2-root pt-16">
       <div className="mx-auto max-w-7xl px-0 pb-20 sm:px-4 lg:px-6 lg:pt-6">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-7">
           <Part2Sidebar
-            activeSectionId={activeSectionId}
+            activeViewId={activeViewId}
             query={query}
             onQueryChange={setQuery}
-            onJumpToSection={handleJumpToSection}
+            onSelectView={handleSelectView}
           />
 
-          <main className="min-w-0 flex-1 space-y-14 px-3 pt-4 sm:px-0 lg:space-y-16 lg:pt-0">
-            <HeroRoadmapSection onJumpToSection={handleJumpToSection} />
-            <AdventuresClassCombatSection />
-            <RaidsEcosystemProgressionSection />
-            <ConversionTabsSection />
-            <RosterChecklistQolSection />
+          <main className="min-w-0 flex-1 space-y-8 px-3 pt-4 sm:px-0 lg:pt-0">
+            {/* Compact Active View Breadcrumb Bar (skip redundant banner on overview Hero) */}
+            {activeViewId !== 'overview' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/20 bg-[#121722]/75 px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2 text-slate-300">
+                  <span className="font-mono font-bold text-amber-300">
+                    {currentIndex + 1}/{PART2_NAV_SECTIONS.length}
+                  </span>
+                  <span className="text-slate-600">•</span>
+                  <span className="font-semibold text-white">{currentMeta.title}</span>
+                </div>
+                <span className="text-[11px] text-slate-400">{currentMeta.subtitle}</span>
+              </div>
+            )}
+
+            {/* Active View Content */}
+            <div key={activeViewId} className="space-y-12">
+              {activeViewId === 'overview' && (
+                <HeroRoadmapSection onJumpToSection={handleJumpFromSection} />
+              )}
+              {activeViewId === 'adventures-classes' && <AdventuresClassesView />}
+              {activeViewId === 'combat' && <CombatView />}
+              {activeViewId === 'raids-ecosystem' && <RaidsEcosystemView />}
+              {activeViewId === 'progression-roster' && (
+                <>
+                  <ProgressionSection />
+                  <RosterSection />
+                </>
+              )}
+              {activeViewId === 'transition' && (
+                <ConversionTabsSection requestedSubTab={requestedSubTab} />
+              )}
+              {activeViewId === 'checklist-qol' && <ChecklistQolView />}
+            </div>
+
+            {/* Prev / Next View Pagination */}
+            <nav
+              aria-label="Chuyển mục trước hoặc tiếp theo"
+              className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-[1fr_auto_1fr] sm:items-center"
+            >
+              {prevView ? (
+                <button
+                  type="button"
+                  onClick={() => handleSelectView(prevView.id)}
+                  className="part2-card part2-card-hover flex items-center gap-3 rounded-2xl px-4 py-3 text-left"
+                >
+                  <ArrowLeft className="h-4 w-4 shrink-0 text-amber-400" />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Mục trước
+                    </p>
+                    <p className="truncate text-xs font-bold text-amber-100 sm:text-sm">
+                      {prevView.title}
+                    </p>
+                  </div>
+                </button>
+              ) : (
+                <div className="hidden sm:block" />
+              )}
+
+              <div className="order-first text-center font-mono text-xs font-semibold text-slate-400 sm:order-none sm:px-3">
+                Trang <span className="text-amber-300">{currentIndex + 1}</span> /{' '}
+                {PART2_NAV_SECTIONS.length}
+              </div>
+
+              {nextView ? (
+                <button
+                  type="button"
+                  onClick={() => handleSelectView(nextView.id)}
+                  className="part2-card part2-card-hover flex items-center justify-end gap-3 rounded-2xl px-4 py-3 text-right"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Mục tiếp theo
+                    </p>
+                    <p className="truncate text-xs font-bold text-amber-100 sm:text-sm">
+                      {nextView.title}
+                    </p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-amber-400" />
+                </button>
+              ) : (
+                <div className="hidden sm:block" />
+              )}
+            </nav>
 
             {/* Footer Attribution */}
             <footer className="part2-card flex flex-col items-start justify-between gap-4 rounded-2xl p-5 text-xs text-slate-400 sm:flex-row sm:items-center">

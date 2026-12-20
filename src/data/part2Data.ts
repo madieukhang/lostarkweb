@@ -6,21 +6,57 @@ export interface Part2Media {
   isVideo?: boolean;
 }
 
+export type Part2ViewId =
+  | 'overview'
+  | 'adventures-classes'
+  | 'combat'
+  | 'raids-ecosystem'
+  | 'progression-roster'
+  | 'transition'
+  | 'checklist-qol';
+
+export type TransitionSubTabId = 'ilvl' | 'accessories' | 'stone' | 'sidereal';
+
 export interface Part2SectionNavItem {
-  id: string;
+  id: Part2ViewId;
   shortLabel: string;
   title: string;
+  subtitle: string;
   badge?: string;
   keywords: string[];
 }
 
 export interface Part2SearchEntry {
   id: string;
-  sectionId: string;
+  viewId: Part2ViewId;
+  anchorId?: string;
+  transitionSubTab?: TransitionSubTabId;
   sectionLabel: string;
   title: string;
   snippet: string;
   keywords: string;
+}
+
+const LEGACY_SECTION_TO_VIEW: Record<string, Part2ViewId> = {
+  overview: 'overview',
+  roadmap: 'overview',
+  'adventures-classes': 'adventures-classes',
+  adventures: 'adventures-classes',
+  classes: 'adventures-classes',
+  combat: 'combat',
+  'raids-ecosystem': 'raids-ecosystem',
+  raids: 'raids-ecosystem',
+  ecosystem: 'raids-ecosystem',
+  'progression-roster': 'progression-roster',
+  progression: 'progression-roster',
+  roster: 'progression-roster',
+  transition: 'transition',
+  'checklist-qol': 'checklist-qol',
+};
+
+export function resolvePart2ViewId(raw: string | null | undefined): Part2ViewId {
+  if (!raw) return 'overview';
+  return LEGACY_SECTION_TO_VIEW[raw] ?? 'overview';
 }
 
 export const MAXROLL_SOURCE_URL = 'https://maxroll.gg/lost-ark/news/loa-on-winter-2026-summary';
@@ -172,72 +208,76 @@ export const PART2_NAV_SECTIONS: Part2SectionNavItem[] = [
   {
     id: 'overview',
     shortLabel: 'Tổng quan',
-    title: '1. Định hướng "The Gods Collide"',
-    keywords: ['Keep', 'Improve', 'Change', 'Happy Byung-tak Land', 'Solo Play', 'Advanced Combat', 'New Adventures'],
+    title: '1. Tổng quan & Lộ trình',
+    subtitle: 'Keep–Improve–Change, 5 Trụ cột & Timeline',
+    badge: '2026–27',
+    keywords: [
+      'Keep', 'Improve', 'Change', 'Happy Byung-tak Land', 'Solo Play', 'Advanced Combat', 'New Adventures',
+      '23/12/2026', '20/01/2027', 'Origin Class', 'Krater', 'The First: World', 'Land of Silence', 'Petrania', 'Persona Nexus',
+    ],
   },
   {
-    id: 'roadmap',
-    shortLabel: 'Lộ trình',
-    title: '2. Lộ trình 2026–2027',
-    badge: '7 mốc',
-    keywords: ['23/12/2026', '20/01/2027', 'Origin Class', 'Krater', 'The First: World', 'Land of Silence', 'Petrania', 'Persona Nexus'],
-  },
-  {
-    id: 'adventures',
-    shortLabel: 'Phiêu lưu',
-    title: '3. New Adventures & Horizontal',
-    keywords: ['Master of Annihilation', 'Sacria', 'Basilio', 'Sea of Aldebaran', '17 đảo', 'Life\'s Breath', 'Whale Shark', 'Sea Fishing', 'Sergatone'],
-  },
-  {
-    id: 'classes',
-    shortLabel: 'Tracer',
-    title: '4. Tracer & Rework Sharpshooter',
+    id: 'adventures-classes',
+    shortLabel: 'Tracer & Map',
+    title: '2. Phiêu lưu & Tracer',
+    subtitle: 'Sacria, Sea Fishing, Tracer & Sharpshooter',
     badge: 'NEW',
-    keywords: ['Tracer', 'Sagitta', 'Sharpshooter', 'Celestial Bow', 'Quasar Protocol', 'Gungnir', 'Draw Action', 'Overdraw', 'Silverhawk'],
+    keywords: [
+      'Master of Annihilation', 'Sacria', 'Basilio', 'Sea of Aldebaran', '17 đảo', 'Life\'s Breath', 'Whale Shark', 'Sea Fishing', 'Sergatone',
+      'Tracer', 'Sagitta', 'Sharpshooter', 'Celestial Bow', 'Quasar Protocol', 'Gungnir', 'Draw Action', 'Overdraw', 'Silverhawk',
+    ],
   },
   {
     id: 'combat',
     shortLabel: 'Combat',
-    title: '5. Cải tổ Combat, UI & Meta',
-    keywords: ['Ark Passive', 'Skill Runes', 'Wealth', 'Galewind', 'Adrenaline', 'Magick Stream', 'Stand Up', 'Spacebar', 'Super Save', 'Back Attack', 'Front Attack', 'Swiftness'],
+    title: '3. Combat, UI & Meta',
+    subtitle: 'Ark Passive, Skill Runes, UI mới & Meta',
+    keywords: [
+      'Ark Passive', 'Skill Runes', 'Wealth', 'Galewind', 'Adrenaline', 'Magick Stream',
+      'Stand Up', 'Spacebar', 'Super Save', 'Back Attack', 'Front Attack', 'Swiftness',
+    ],
   },
   {
-    id: 'raids',
-    shortLabel: 'Raids',
-    title: '6. Raids mới & Độ khó',
-    keywords: ['Charnier', 'Grafting Puppeteer', 'Thread Cutting', 'Wire Judgment', 'Wire Intercept', 'Nitakavera', 'EDM', 'Krater', 'Nightmare', 'Master'],
+    id: 'raids-ecosystem',
+    shortLabel: 'Raids & AI',
+    title: '4. Raids & AI / Daily',
+    subtitle: 'Charnier, Nitakavera, Krater & AI Companion',
+    keywords: [
+      'Charnier', 'Grafting Puppeteer', 'Thread Cutting', 'Wire Judgment', 'Wire Intercept', 'Nitakavera', 'EDM', 'Krater', 'Nightmare', 'Master',
+      'AI Companion', 'Nineveh', 'Expedition', 'Guardian Frontier', 'Adventurer\'s Request', 'dispatch', 'World Boss', 'Golden Compass', 'Peyto', 'Toypia', 'Life Skills', 'Trade Skill Points',
+    ],
   },
   {
-    id: 'ecosystem',
-    shortLabel: 'AI & Daily',
-    title: '7. AI Companion & Daily/Weekly',
-    keywords: ['AI Companion', 'Nineveh', 'Expedition', 'Guardian Frontier', 'Adventurer\'s Request', 'dispatch', 'World Boss', 'Golden Compass', 'Peyto', 'Toypia', 'Life Skills', 'Trade Skill Points'],
-  },
-  {
-    id: 'progression',
+    id: 'progression-roster',
     shortLabel: '16 Slots',
-    title: '8. Đại tu Progression',
-    keywords: ['Polishing', 'Refining', 'Conversion Stones', 'Flash', 'Slot-based Honing', 'Belt', 'Magick Infusion', 'Phase', 'Sanctification', 'Scripture', 'destroy', 'Gem', 'Lv.11', 'Lv.12', 'Radiant', 'Engraving', 'Cards'],
-  },
-  {
-    id: 'roster',
-    shortLabel: 'Main vs Alt',
-    title: '9. Tác động 1 Main vs 6 Alt',
-    keywords: ['Main', 'Alt', 'Roster', 'rat alt', 'gatekeeping', 'gold earner', 'bound gold', 'unbound gold', 'same-class'],
+    title: '5. 16 Slots & Main/Alt',
+    subtitle: 'Honing, Sanctification, Gems & 1 Main vs 6 Alt',
+    keywords: [
+      'Polishing', 'Refining', 'Conversion Stones', 'Flash', 'Slot-based Honing', 'Belt', 'Magick Infusion', 'Phase', 'Sanctification', 'Scripture', 'destroy', 'Gem', 'Lv.11', 'Lv.12', 'Radiant', 'Engraving', 'Cards',
+      'Main', 'Alt', 'Roster', 'rat alt', 'gatekeeping', 'gold earner', 'bound gold', 'unbound gold', 'same-class',
+    ],
   },
   {
     id: 'transition',
-    shortLabel: 'Quy đổi',
-    title: '10. Quy đổi Global & Calculator',
+    shortLabel: 'Converter',
+    title: '6. Quy đổi & Converter',
+    subtitle: 'Gear Converter, Acc 67+, Stone & Sidereal',
     badge: 'TOOL',
-    keywords: ['Converter', 'Item Level', '1770', '1785', '1815', 'Quality 67', 'Magic Infusion Scrolls', 'Luminous Gem Shards', 'Bracelet', 'Insignia Scroll', 'Ability Stone', '9/7', '10/10', 'Sidereal', 'Elgic', 'Ella'],
+    keywords: [
+      'Converter', 'Item Level', '1770', '1785', '1815', 'Quality 67', 'Magic Infusion Scrolls',
+      'Luminous Gem Shards', 'Bracelet', 'Insignia Scroll', 'Ability Stone', '9/7', '10/10', 'Sidereal', 'Elgic', 'Ella',
+    ],
   },
   {
     id: 'checklist-qol',
-    shortLabel: 'Checklist & QoL',
-    title: '11. Checklist & Kho QoL Part 2',
+    shortLabel: 'Checklist',
+    title: '7. Checklist & QoL',
+    subtitle: 'Checklist 10 mục Global & Kho QoL Part 2',
     badge: '10 mục',
-    keywords: ['Checklist', 'T3 Gem', 'Bloodstones', 'Sand of Trial', 'Haal\'s Hourglass', 'Legendary Books', 'Party Finder', 'Auto-join', 'Ark Booster', 'Skin Dyeing', 'DLSS 4.5', 'loading', '46%', 'Stronghold', 'Pet'],
+    keywords: [
+      'Checklist', 'T3 Gem', 'Bloodstones', 'Sand of Trial', 'Haal\'s Hourglass', 'Legendary Books',
+      'Party Finder', 'Auto-join', 'Ark Booster', 'Skin Dyeing', 'DLSS 4.5', 'loading', '46%', 'Stronghold', 'Pet',
+    ],
   },
 ];
 
@@ -1023,35 +1063,56 @@ export const QOL_CARDS = [
   },
 ];
 
-// QUICK SEARCH INDEX (covers all key terms across all 11 sections)
+// QUICK SEARCH INDEX (covers all key terms across all 7 grouped views & sub-tabs)
 export const PART2_SEARCH_ENTRIES: Part2SearchEntry[] = [
   ...PART2_NAV_SECTIONS.map((s) => ({
     id: `sec-${s.id}`,
-    sectionId: s.id,
+    viewId: s.id,
     sectionLabel: s.shortLabel,
     title: s.title,
-    snippet: s.keywords.slice(0, 6).join(' • '),
-    keywords: `${s.title} ${s.shortLabel} ${s.keywords.join(' ')}`,
+    snippet: s.subtitle,
+    keywords: `${s.title} ${s.shortLabel} ${s.subtitle} ${s.keywords.join(' ')}`,
   })),
   {
+    id: 'kw-roadmap',
+    viewId: 'overview',
+    anchorId: 'roadmap',
+    sectionLabel: 'Tổng quan',
+    title: 'Lộ trình 2026–2027 (Vertical Timeline)',
+    snippet: '23/12/2026 • Charnier 20/01/2027 • Origin Class & Krater (Hè 2027) • Land of Silence',
+    keywords: 'roadmap lộ trình timeline 2026 2027 origin class krater the first world land of silence petrania persona nexus',
+  },
+  {
     id: 'kw-charnier',
-    sectionId: 'raids',
-    sectionLabel: 'Raids',
+    viewId: 'raids-ecosystem',
+    anchorId: 'raids',
+    sectionLabel: 'Raids & AI',
     title: 'Charnier, the Grafting Puppeteer (4-man Shadow Raid)',
     snippet: '1740 Normal / 1765 Hard / 1790 Master / 1815 Nightmare • Thread Cutting • Wire Judgment',
     keywords: 'charnier shadow raid puppet thread cutting wire judgment intercept t5 scripture 1740 1765 1790 1815',
   },
   {
+    id: 'kw-ecosystem',
+    viewId: 'raids-ecosystem',
+    anchorId: 'ecosystem',
+    sectionLabel: 'Raids & AI',
+    title: 'AI Companion, Guardian Frontier & Adventurer\'s Request',
+    snippet: 'Nineveh • Expedition AFK • World Boss 5 đội màu • Golden Compass • Life Skills 6→1',
+    keywords: 'ai companion nineveh expedition guardian frontier adventurer request dispatch world boss golden compass peyto toypia life skills',
+  },
+  {
     id: 'kw-quality-67',
-    sectionId: 'transition',
-    sectionLabel: 'Quy đổi',
+    viewId: 'transition',
+    transitionSubTab: 'accessories',
+    sectionLabel: 'Converter',
     title: 'Accessories Quality 67+ → Magic Infusion Scrolls',
     snippet: 'T3 bị xóa • <67 → Luminous Gem Shards • H/H/H Grade 1 • Sup Earrings • Bracelet Insignia Scroll',
     keywords: 'quality 67 accessories magic infusion scrolls luminous gem shards bracelet insignia grade 1 21 valid rolls',
   },
   {
     id: 'kw-sanctification',
-    sectionId: 'progression',
+    viewId: 'progression-roster',
+    anchorId: 'progression',
     sectionLabel: '16 Slots',
     title: 'Sanctification (Gold Sink — Cảnh báo Đỏ)',
     snippet: '7 ô kính màu • 4 thành công kích hoạt • Fail 4 liên tiếp = vỡ đồ (destroy) • Tradeable',
@@ -1059,63 +1120,78 @@ export const PART2_SEARCH_ENTRIES: Part2SearchEntry[] = [
   },
   {
     id: 'kw-tracer',
-    sectionId: 'classes',
-    sectionLabel: 'Tracer',
+    viewId: 'adventures-classes',
+    anchorId: 'classes',
+    sectionLabel: 'Tracer & Map',
     title: 'Tracer (Sagitta) — Celestial Bow & Quasar Protocol',
     snippet: 'Longbow Overdraw Gungnir (40–50% DPS) • Crossbow Quasar rapid-fire • Sharpshooter Rework',
     keywords: 'tracer sagitta celestial bow quasar protocol gungnir draw action overdraw spec swift sharpshooter',
   },
   {
     id: 'kw-gem',
-    sectionId: 'progression',
+    viewId: 'progression-roster',
+    anchorId: 'progression',
     sectionLabel: '16 Slots',
     title: 'Roster-wide Skill Gems (Lv.11 / Lv.12 Radiant)',
     snippet: 'Bỏ phân biệt Damage/CD Gem • Tradeable dùng chung roster • Ghép T3 Gem Lv.1–2 lên Lv.3',
     keywords: 'gem skill gems roster-wide radiant brilliant lv 11 lv 12 tier 3 lv 3',
   },
   {
+    id: 'kw-roster',
+    viewId: 'progression-roster',
+    anchorId: 'roster',
+    sectionLabel: '16 Slots',
+    title: 'So sánh 1 Main vs 6 Alt (Full Roster)',
+    snippet: '2 gold raid/tuần • 6 gold earners • xóa thuế gem & same-class roster • rat alt AI',
+    keywords: '1 main 6 alt roster rat alt gatekeeping gold earner bound unbound same-class',
+  },
+  {
     id: 'kw-sidereal',
-    sectionId: 'transition',
-    sectionLabel: 'Quy đổi',
+    viewId: 'transition',
+    transitionSubTab: 'sidereal',
+    sectionLabel: 'Converter',
     title: 'Sidereal Weapon Transfer & Refund (Evo 0 → Evo 10+E3)',
     snippet: '20 mốc đầy đủ: Elgic Lv.1–4, Refine Lv.5 (1865), hoàn Energy & Kits',
     keywords: 'sidereal ester elgic ella evo 9 evo 10 1840 1865 refund energy kits',
   },
   {
     id: 'kw-ability-stone',
-    sectionId: 'transition',
-    sectionLabel: 'Quy đổi',
+    viewId: 'transition',
+    transitionSubTab: 'stone',
+    sectionLabel: 'Converter',
     title: 'Ability Stone Conversion → Engraving Slot Lv.7',
     snippet: '10/10, 10/9 → 5 slot • 9/9 → 4 • 10/7 → 3 • 9/7 → 2 • 7/7 → 1 (1 viên/char)',
     keywords: 'ability stone 9/7 10/10 10/9 9/9 10/7 10/6 9/6 7/7 engraving slot lv 7 relic book',
   },
   {
     id: 'kw-converter',
-    sectionId: 'transition',
-    sectionLabel: 'Quy đổi',
+    viewId: 'transition',
+    transitionSubTab: 'ilvl',
+    sectionLabel: 'Converter',
     title: 'Bộ tính quy đổi Item Level (Part 1 → Part 2)',
     snippet: 'Nhân bản 6 món sang 16 slot • Nhảy cóc >1770 lên 1785–1815 • Check mốc Charnier',
     keywords: 'converter calculator item level ilvl 1680 1720 1770 1775 1785 1795 1815 16 slot leapfrog',
   },
   {
     id: 'kw-dlss',
-    sectionId: 'checklist-qol',
-    sectionLabel: 'Checklist & QoL',
+    viewId: 'checklist-qol',
+    sectionLabel: 'Checklist',
     title: 'Hiệu năng: NVIDIA DLSS 4.5 & giảm loading tới 46%',
     snippet: 'Party Finder Auto-join • Ark Booster 5 phút • Skin 4 vùng nhuộm',
     keywords: 'dlss 4.5 loading 46% party finder auto-join ark booster skin dyeing 4 vùng nhuộm stronghold pet',
   },
   {
     id: 'kw-whale-shark',
-    sectionId: 'adventures',
-    sectionLabel: 'Phiêu lưu',
+    viewId: 'adventures-classes',
+    anchorId: 'adventures',
+    sectionLabel: 'Tracer & Map',
     title: 'Sea Fishing — Danh hiệu Relic độc nhất "Whale Shark"',
     snippet: 'Lái tàu ra khơi câu cá • Chuyển chủ nếu bị phá kỷ lục server',
     keywords: 'sea fishing whale shark relic title landscape selfie life breath sacria',
   },
   {
     id: 'kw-standup',
-    sectionId: 'combat',
+    viewId: 'combat',
     sectionLabel: 'Combat',
     title: 'Mobility: Tách Swiftness khỏi Spacebar / Stand Up (30s → 22s)',
     snippet: 'Bỏ Crit Rate Back Attack • Front Attack 20% → 10% • Xóa Skill Runes',

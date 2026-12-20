@@ -9,14 +9,12 @@ import {
 import GlobalChecklistWidget from './GlobalChecklistWidget';
 import Part2MediaCard from './Part2MediaCard';
 
-export default function RosterChecklistQolSection() {
+export function RosterSection() {
   const [activeRosterTab, setActiveRosterTab] = useState<string>(ROSTER_TABS[0].id);
   const currentTab = ROSTER_TABS.find((t) => t.id === activeRosterTab) ?? ROSTER_TABS[0];
 
   return (
-    <>
-      {/* SECTION 9: 1 MAIN VS 6 ALT */}
-      <section id="roster" className="part2-section space-y-5">
+    <section id="roster" className="part2-section space-y-5">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
             <Users className="h-3 w-3" />
@@ -96,9 +94,12 @@ export default function RosterChecklistQolSection() {
           </div>
         </div>
       </section>
+  );
+}
 
-      {/* SECTION 11: CHECKLIST & KHO QOL PART 2 */}
-      <section id="checklist-qol" className="part2-section space-y-6">
+export function ChecklistQolView() {
+  return (
+    <section id="checklist-qol" className="part2-section space-y-6">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
             <Sparkles className="h-3 w-3" />
@@ -144,6 +145,14 @@ export default function RosterChecklistQolSection() {
           <Part2MediaCard media={PART2_MEDIA.onboarding} className="max-w-4xl" />
         </div>
       </section>
+  );
+}
+
+export default function RosterChecklistQolSection() {
+  return (
+    <>
+      <RosterSection />
+      <ChecklistQolView />
     </>
   );
 }
