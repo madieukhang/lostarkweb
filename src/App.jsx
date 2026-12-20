@@ -6,6 +6,7 @@ import Home from './pages/Home';
 import Stats from './pages/Stats';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
+const Part2Guide = lazy(() => import('./pages/Part2Guide'));
 
 function NotFound() {
   return (
@@ -48,6 +49,14 @@ function AdminFallback() {
   );
 }
 
+function Part2Fallback() {
+  return (
+    <div className="part2-root flex min-h-screen items-center justify-center pt-16 text-sm text-amber-200">
+      Đang tải hướng dẫn Lost Ark Part 2...
+    </div>
+  );
+}
+
 function PublicShell() {
   return (
     <PublicLayout>
@@ -56,6 +65,15 @@ function PublicShell() {
           <Route path="/" element={<Home onReportCharacter={(name, type) => openAddModal({ name, type })} />} />
           <Route path="/c/:name" element={<Home onReportCharacter={(name, type) => openAddModal({ name, type })} />} />
           <Route path="/stats" element={<Stats onReportCharacter={(name, type) => openAddModal({ name, type })} />} />
+          <Route
+            path="/part2"
+            element={
+              <Suspense fallback={<Part2Fallback />}>
+                <Part2Guide />
+              </Suspense>
+            }
+          />
+          <Route path="/loa-on-2026" element={<Navigate to="/part2" replace />} />
           <Route path="/blacklist" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
