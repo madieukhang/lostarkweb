@@ -202,6 +202,71 @@ export const PART2_MEDIA: Record<string, Part2Media> = {
     alt: 'Onboarding and Ark Booster',
     caption: 'Ark Booster (nén story Part 1 còn 5 phút) & loạt nâng cấp QoL toàn diện.',
   },
+  godRaid: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-14-36-09-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'God Raid Sceptrum Krater The First World',
+    caption: 'Teaser God Raid đầu tiên: Krater / Sceptrum, God of Wisdom — giải đua toàn cầu The First: World.',
+  },
+  landOfSilence: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-14-14-41-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'New Continent Land of Silence',
+    caption: 'Lục địa mới Land of Silence — vùng đất âm thanh biến mất, khám phá phi tuyến tính.',
+  },
+  petrania: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-14-18-17-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'Petrania Black Mountain',
+    caption: 'Hành tinh Hỗn Mang Petrania — chủ đề sinh tồn & khai phá, điểm đặt chân đầu tiên: Black Mountain.',
+  },
+  personaNexus: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-14-20-54-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'Persona Nexus Mode',
+    caption: 'Chế độ Persona Nexus — điều khiển AI Companion trong minigame Co-op, Hide & Seek và PvP cân bằng.',
+  },
+  originClasses: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-14-34-25-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'Origin Classes Summer 2027',
+    caption: 'Origin Classes (Mùa hè 2027): tiến hóa toàn bộ 31 class / 62 playstyle, gộp Ark Grid Cores.',
+  },
+  rewardCriteria: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/image-1160-900x506.png',
+    alt: 'Reward Criteria Changes Combat Power',
+    caption: 'Thay đổi tiêu chí thưởng: từ Item Level sang Combat Power (scale liên tục theo sức mạnh thực).',
+  },
+  contentSummary: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/image-1166-900x506.png',
+    alt: 'Part 2 Daily and Weekly Content Summary',
+    caption: 'Tóm tắt cấu trúc vòng lặp Daily & Weekly chính thức của Lost Ark Part 2.',
+  },
+  toype: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/image-1168-900x506.png',
+    alt: 'Toype Mascot',
+    caption: 'Toype — sinh vật ma thuật của gia tộc Vedice, giao tiếp cảm xúc qua màu sắc.',
+  },
+  cashShop: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-14-08-50-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'F4 Cash Shop and Prestige System',
+    caption: 'Đại tu F4 Cash Shop, hệ thống Prestige Grade (từ 30/12/2026) & gói Arke\'s Blessing.',
+  },
+  winterEvents: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-14-50-32-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'Winter Events and Cosmetics',
+    caption: 'Chuỗi sự kiện Mùa Đông: Tracer Event (Combat Power), Shadow Raid 3 Contest, Peyto Festival & Fishing Events.',
+  },
+  mythSkins: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-20-50-57-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube.png',
+    alt: 'Myth Legendary Skins',
+    caption: 'Bộ Legendary Skin mới "Myth" kèm biến thể hiếm "Illusion Myth" (hiệu ứng ánh sáng/particles).',
+  },
+  arkPassRevamp: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-15-02-45-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'Ark Pass Revamp Aldebaran Adventure Merchant',
+    caption: 'Ark Pass được làm lại thành "Aldebaran Adventure Merchant" — linh hoạt chọn quà & vượt mốc Lv.30.',
+  },
+  qaSection: {
+    url: 'https://assets-ng.maxroll.gg/wordpress/Screenshot-2026-12-19-at-15-09-24-%EA%B3%B5%EC%8B%9DLive-2026-%EB%A1%9C%EC%8A%A4%ED%8A%B8%EC%95%84%ED%81%AC-%EC%9C%88%ED%84%B0-%EC%87%BC%EC%BC%80%EC%9D%B4%EC%8A%A4-_-LOST-ARK-WINTER-SHOWCASE-YouTube-900x506.png',
+    alt: 'LOA ON Winter 2026 Q&A Section',
+    caption: 'Phiên Q&A trực tiếp của Director về Honor System, Balance, Support, Ark Grid, 2 Gold Raids & PvP.',
+  },
 };
 
 export const PART2_NAV_SECTIONS: Part2SectionNavItem[] = [
@@ -209,11 +274,11 @@ export const PART2_NAV_SECTIONS: Part2SectionNavItem[] = [
     id: 'overview',
     shortLabel: 'Tổng quan',
     title: '1. Tổng quan & Lộ trình',
-    subtitle: 'Keep–Improve–Change, 5 Trụ cột & Timeline',
+    subtitle: 'Keep–Improve–Change, Timeline & Teasers',
     badge: '2026–27',
     keywords: [
       'Keep', 'Improve', 'Change', 'Happy Byung-tak Land', 'Solo Play', 'Advanced Combat', 'New Adventures',
-      '23/12/2026', '20/01/2027', 'Origin Class', 'Krater', 'The First: World', 'Land of Silence', 'Petrania', 'Persona Nexus',
+      '23/12/2026', '20/01/2027', 'Origin Class', 'Krater', 'Sceptrum', 'The First: World', 'Land of Silence', 'Petrania', 'Black Mountain', 'Persona Nexus', 'Astrogems',
     ],
   },
   {
@@ -241,10 +306,10 @@ export const PART2_NAV_SECTIONS: Part2SectionNavItem[] = [
     id: 'raids-ecosystem',
     shortLabel: 'Raids & AI',
     title: '4. Raids & AI / Daily',
-    subtitle: 'Charnier, Nitakavera, Krater & AI Companion',
+    subtitle: 'Charnier, God Raid, AI Companion & Toype',
     keywords: [
-      'Charnier', 'Grafting Puppeteer', 'Thread Cutting', 'Wire Judgment', 'Wire Intercept', 'Nitakavera', 'EDM', 'Krater', 'Nightmare', 'Master',
-      'AI Companion', 'Nineveh', 'Expedition', 'Guardian Frontier', 'Adventurer\'s Request', 'dispatch', 'World Boss', 'Golden Compass', 'Peyto', 'Toypia', 'Life Skills', 'Trade Skill Points',
+      'Charnier', 'Grafting Puppeteer', 'Thread Cutting', 'Wire Judgment', 'Wire Intercept', 'Nitakavera', 'EDM', 'Krater', 'Sceptrum', 'God of Wisdom', 'Nightmare', 'Master',
+      'AI Companion', 'Nineveh', 'Expedition', 'Guardian Frontier', 'Adventurer\'s Request', 'dispatch', 'World Boss', 'Golden Compass', 'Peyto', 'Toypia', 'Toype', 'Vedice', 'Life Skills', 'Trade Skill Points', 'Combat Power', 'Reward Criteria',
     ],
   },
   {
@@ -272,11 +337,12 @@ export const PART2_NAV_SECTIONS: Part2SectionNavItem[] = [
     id: 'checklist-qol',
     shortLabel: 'Checklist',
     title: '7. Checklist & QoL',
-    subtitle: 'Checklist 10 mục Global & Kho QoL Part 2',
+    subtitle: 'Checklist, QoL, Cash Shop, Skins & Q&A',
     badge: '10 mục',
     keywords: [
       'Checklist', 'T3 Gem', 'Bloodstones', 'Sand of Trial', 'Haal\'s Hourglass', 'Legendary Books',
       'Party Finder', 'Auto-join', 'Ark Booster', 'Skin Dyeing', 'DLSS 4.5', 'loading', '46%', 'Stronghold', 'Pet',
+      'Cash Shop', 'F4', 'Prestige', 'Arke\'s Blessing', 'Azena', 'Ark Pass', 'Aldebaran Adventure Merchant', 'Myth', 'Illusion Myth', 'Winter Events', 'Q&A', 'Honor System', '2 Gold Raids',
     ],
   },
 ];
@@ -1196,5 +1262,224 @@ export const PART2_SEARCH_ENTRIES: Part2SearchEntry[] = [
     title: 'Mobility: Tách Swiftness khỏi Spacebar / Stand Up (30s → 22s)',
     snippet: 'Bỏ Crit Rate Back Attack • Front Attack 20% → 10% • Xóa Skill Runes',
     keywords: 'swiftness spacebar stand up 22s 30s back attack front attack skill runes super save',
+  },
+  {
+    id: 'kw-god-raid',
+    viewId: 'raids-ecosystem',
+    anchorId: 'raids',
+    sectionLabel: 'Raids & AI',
+    title: 'God Raid: Krater / Sceptrum (God of Wisdom) — The First: World',
+    snippet: 'Đồng bộ NA/EU, CN, RU & KR từ khoảng Tháng 2/2027 để đua toàn cầu Hè 2027',
+    keywords: 'god raid krater sceptrum god of wisdom the first world race global sync february 2027',
+  },
+  {
+    id: 'kw-post-winter',
+    viewId: 'overview',
+    anchorId: 'post-winter',
+    sectionLabel: 'Tổng quan',
+    title: 'Hậu Mùa Đông: Land of Silence, Petrania, Persona Nexus & Origin Classes',
+    snippet: 'Black Mountain • Minigame/PvP điều khiển AI Companion • Tiến hóa 31 class',
+    keywords: 'land of silence petrania black mountain persona nexus origin classes astrogems ark grid cores',
+  },
+  {
+    id: 'kw-toype-summary',
+    viewId: 'raids-ecosystem',
+    anchorId: 'ecosystem',
+    sectionLabel: 'Raids & AI',
+    title: 'Reward Criteria (Combat Power), Content Summary & Toype',
+    snippet: 'Scale thưởng theo Combat Power • Bảng Daily/Weekly • Linh vật gia tộc Vedice',
+    keywords: 'reward criteria combat power content summary daily weekly chaos rift guardian shade toype vedice',
+  },
+  {
+    id: 'kw-cash-shop',
+    viewId: 'checklist-qol',
+    anchorId: 'monetization-events',
+    sectionLabel: 'Checklist',
+    title: 'F4 Cash Shop, Arke\'s Blessing & Aldebaran Adventure Merchant',
+    snippet: 'Prestige (hạn 1 năm từ 30/12/2026) • Gộp Nineveh + Beatrice • Ark Pass vượt Lv.30',
+    keywords: 'cash shop f4 prestige lounge arke blessing nineveh beatrice azena ark pass aldebaran adventure merchant',
+  },
+  {
+    id: 'kw-myth-skins',
+    viewId: 'checklist-qol',
+    anchorId: 'events-skins',
+    sectionLabel: 'Checklist',
+    title: 'Winter Events & Skin Legendary "Myth" / "Illusion Myth"',
+    snippet: 'Tracer Event • Shadow Raid 3 Contest • Transformation • Sergaton • KR Contest',
+    keywords: 'winter events peyto festival fishing events myth illusion myth legendary skins transformation hairstyles sergaton',
+  },
+  {
+    id: 'kw-qa',
+    viewId: 'checklist-qol',
+    anchorId: 'director-qa',
+    sectionLabel: 'Checklist',
+    title: 'Tóm tắt Q&A với Director (8 chủ đề trọng tâm)',
+    snippet: 'Honor System • Support • Ark Grid / Astrogems • 2 Gold Raids • Solo vs Party • PvP',
+    keywords: 'qa q&a director honor system balance normalization support ark grid astrogems multi-character 2 gold raids fatigue solo economy pvp',
+  },
+];
+
+// EXTRA MAXROLL SUMMARY DATA (Post-Winter Teasers, Ecosystem Recap, Monetization, Events/Skins, Q&A)
+export const POST_WINTER_TEASERS = [
+  {
+    id: 'land-of-silence',
+    title: 'Land of Silence',
+    tag: 'New Continent',
+    tone: 'cyan' as const,
+    mediaKey: 'landOfSilence',
+    desc: 'Vùng đất bí ẩn nơi âm thanh biến mất. Khác lục địa truyền thống: người chơi tự do khám phá phi tuyến tính, chọn hoạt động yêu thích và thu thập lore rải rác.',
+  },
+  {
+    id: 'petrania',
+    title: 'Petrania (Black Mountain)',
+    tag: 'Survival & Exploration',
+    tone: 'crimson' as const,
+    mediaKey: 'petrania',
+    desc: 'Hành tinh Hỗn Mang có cơ chế và nguồn sức mạnh khác biệt hoàn toàn Arkesia, theo chủ đề Khám phá & Sinh tồn. Điểm đặt chân đầu tiên là Black Mountain.',
+  },
+  {
+    id: 'persona-nexus',
+    title: 'Persona Nexus',
+    tag: 'Co-op & Balanced PvP',
+    tone: 'emerald' as const,
+    mediaKey: 'personaNexus',
+    desc: 'Điều khiển trực tiếp AI Companions tham gia các minigame cân bằng như PvP (Companion vs Companion), Hide and Seek... thay vì ép cân bằng bộ kỹ năng class gốc.',
+  },
+  {
+    id: 'origin-classes',
+    title: 'Origin Classes (Hè 2027)',
+    tag: 'Class Evolution',
+    tone: 'gold' as const,
+    mediaKey: 'originClasses',
+    desc: 'Thay vì ra class mới vào Hè 2027, dev chọn "tiến hóa" 31 class / 62 playstyle hiện có: skill mới, biến thể skill/Identity mới, gộp Ark Grid Cores & đơn giản hóa Astrogems.',
+  },
+];
+
+export const REWARD_CRITERIA_AND_SUMMARY = {
+  rewardCriteria: {
+    title: 'Reward Criteria Changes (Item Level → Combat Power)',
+    badge: 'SYSTEM SHIFT',
+    mediaKey: 'rewardCriteria',
+    text: 'Thay vì chia thưởng cứng theo mốc Item Level như Part 1, Part 2 chuyển sang chấm theo Character Progression (Combat Power) để phần thưởng scale liên tục theo sức mạnh thực.',
+  },
+  contentSummary: {
+    title: 'Content Summary (Daily vs Weekly)',
+    badge: 'RECAP',
+    mediaKey: 'contentSummary',
+    daily: ['Adventurer\'s Request (Per-Char)', 'Companion Expedition (Roster)', 'Adventure Islands (Roster)'],
+    weekly: ['Endgame Raids (Per-Char)', 'Guardian Frontier (Per-Char)', 'Paradise (Per-Char)', 'World Boss (Roster)'],
+    note: 'Lưu ý từ Maxroll: hiện chưa rõ số phận cuối cùng của Chaos Rift, Guardian Shade và Haal\'s Hourglass.',
+  },
+  toype: {
+    title: 'Toype — Linh vật Toypia',
+    badge: 'LORE',
+    mediaKey: 'toype',
+    text: 'Sinh vật ma thuật gắn với gia tộc Vedice (nguyên bản là bức vẽ của Antonio Vedice — cháu nội Alfonso Vedice — được thổi hồn bằng phép thuật). Toype không biết nói nhưng giao tiếp cảm xúc qua màu sắc.',
+  },
+};
+
+export const MONETIZATION_AND_EVENTS_DATA = {
+  cashShop: {
+    title: 'F4 Cash Shop & Hệ thống Prestige mới',
+    badge: 'FROM 30/12/2026',
+    mediaKey: 'cashShop',
+    points: [
+      'Giao diện F4 Shop được đại tu cả hình ảnh lẫn công năng; mọi giao dịch đều tích điểm Prestige.',
+      'Điểm Prestige tích từ 30/12/2026 trở đi có thời hạn hiệu lực 1 năm.',
+      'Prestige Grade thưởng đặc quyền theo bậc: giảm hao mòn độ bền trang bị, ưu đãi feast độc quyền, phòng lounge party riêng & mở rộng Roster Storage.',
+      'Gộp Nineveh + Beatrice thành gói Roster-wide mới: "Arke\'s Blessing". Azena\'s Blessing vẫn tính theo từng nhân vật.',
+    ],
+  },
+  arkPass: {
+    title: 'Ark Pass Revamp → "Aldebaran Adventure Merchant"',
+    badge: 'BATTLE PASS',
+    mediaKey: 'arkPassRevamp',
+    points: [
+      'Đổi tên và đơn giản hóa cấu trúc để dễ hiểu hơn.',
+      'Tăng độ linh hoạt khi tự chọn phần thưởng phù hợp với nhân vật.',
+      'Tiếp tục nhận thêm thưởng ngay cả khi vượt quá mốc Lv.30.',
+    ],
+  },
+  winterEvents: {
+    title: 'Chuỗi sự kiện Mùa Đông (Winter Events)',
+    badge: 'EVENTS',
+    mediaKey: 'winterEvents',
+    items: [
+      'Tracer Class Progression Event (thưởng scale theo Combat Power thay vì Item Level).',
+      'Shadow Raid 3 Contest (tương tự cuộc thi Belgardin).',
+      'Ark Boost+ & các sự kiện giải trí.',
+      'Peyto Festival & chuỗi Fishing Events.',
+    ],
+  },
+  skins: {
+    title: 'Skins mới & Legendary Skin "Myth"',
+    badge: 'COSMETICS',
+    mediaKey: 'mythSkins',
+    highlight: 'Bộ Legendary Skin mới "Myth" ra mắt cho mọi class kèm biến thể hiếm hơn "Illusion Myth" (bổ sung hiệu ứng phát sáng / particles đặc biệt).',
+    schedule: [
+      'Tháng 12: Lô Transformation Skins mới.',
+      'Tháng 1: Bộ sưu tập mới & kiểu tóc (Hairstyles) mới.',
+      'Tháng 2: Bộ sưu tập lấy cảm hứng từ Sergaton.',
+      'Tháng 3: Skin dựa trên giải Nhì cuộc thi Skin Contest tại KR.',
+    ],
+  },
+};
+
+export const DIRECTOR_QA_ITEMS = [
+  {
+    id: 'qa-gold-fatigue',
+    title: 'Giảm mệt mỏi content & phân bổ lại 2 Gold Raids',
+    tag: 'ECONOMY',
+    tone: 'gold' as const,
+    text: 'Dù Part 2 thêm nhiều hoạt động nhưng dev muốn giảm áp lực thời gian: người chơi chỉ còn nhận gold từ 2 endgame raid/tuần thay vì 3; lượng gold từ raid thứ 3 được phân bổ sang hoạt động hằng ngày.',
+  },
+  {
+    id: 'qa-ark-grid',
+    title: 'Tương lai Ark Grid Cores & Astrogems',
+    tag: 'SUMMER 2027',
+    tone: 'cyan' as const,
+    text: 'Ark Grid Cores sẽ gộp thẳng vào Origin Classes (Hè 2027). Astrogems vẫn được giữ lại nhưng quy trình cắt/nâng cấp sẽ được tinh giản bớt rườm rà khi Origin Classes ra mắt (chưa kịp đổi ngay trong bản mùa Đông).',
+  },
+  {
+    id: 'qa-balance',
+    title: 'Triết lý cân bằng class & Support',
+    tag: 'BALANCE',
+    tone: 'emerald' as const,
+    text: 'Ưu tiên chuẩn hóa (normalization) cả stagger, destruction, CC immunity chứ không chỉ DPS; balance thường xuyên hơn theo endgame mới nhất. Với Support: thừa nhận lối chơi quá căng thẳng & chênh lệch lớn giữa các class Support, sẽ tinh giản nhưng vẫn giữ cảm giác tiến bộ.',
+  },
+  {
+    id: 'qa-difficulty',
+    title: 'Định hướng độ khó Raid & Solo vs Party',
+    tag: 'RAIDS',
+    tone: 'crimson' as const,
+    text: 'Ngoài "The First", raid thường sẽ dễ thở hơn để việc mạnh lên thực sự mang lại cảm giác vượt trội. Thử thách khó giữ lại ở The First, Conquest, Leaderboards & Achievements. Companion Raid giúp tập mech trước khi vào Party và giảm phân mảnh người chơi.',
+  },
+  {
+    id: 'qa-honor',
+    title: 'Thiết kế lại Honor System',
+    tag: 'COMMUNITY',
+    tone: 'gold' as const,
+    text: 'Thừa nhận Honor đang bị lạm dụng (honor trading), không còn đúng mục tiêu vinh danh người chơi giỏi. Sẽ làm lại để gắn trực tiếp với thành tích và phối hợp thực tế.',
+  },
+  {
+    id: 'qa-economy',
+    title: 'Triết lý kinh tế & Multi-character',
+    tag: 'ROSTER',
+    tone: 'cyan' as const,
+    text: 'Combat Power là nền tảng chia thưởng: bậc thấp nhiều bound (vẫn đủ tiến triển), bậc cao nhiều tradable để giữ chợ mở. Không muốn ép dồn 1 char quá mức hoặc nuôi dàn alt tối thiểu chỉ để vét thưởng roster.',
+  },
+  {
+    id: 'qa-monetization',
+    title: 'Triết lý Monetization & Crystals',
+    tag: 'SHOP',
+    tone: 'gold' as const,
+    text: 'Arke\'s Blessing và Azena trở nên hữu dụng hơn dưới hệ thống mới. Tăng nhu cầu lưu thông Royal Crystals, giảm các gói package tạo cạnh tranh trực tiếp với người chơi.',
+  },
+  {
+    id: 'qa-pvp',
+    title: 'Kế hoạch cho PvP',
+    tag: 'PVP',
+    tone: 'emerald' as const,
+    text: 'Không có kế hoạch hồi sinh PvP truyền thống bằng class hiện tại vì bộ kỹ năng quá phức tạp để cân bằng. Thay vào đó sẽ phát triển trải nghiệm cạnh tranh có kiểm soát thông qua Persona Nexus.',
   },
 ];

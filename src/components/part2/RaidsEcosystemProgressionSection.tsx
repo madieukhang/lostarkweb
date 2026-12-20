@@ -14,6 +14,7 @@ import {
   PART2_MEDIA,
   PROGRESSION_ITEMS,
   RAID_DIFFICULTIES,
+  REWARD_CRITERIA_AND_SUMMARY,
 } from '@/data/part2Data';
 import Part2MediaCard from './Part2MediaCard';
 
@@ -149,7 +150,7 @@ export function RaidsEcosystemView() {
             <Part2MediaCard media={PART2_MEDIA.nitakavera} />
           </div>
 
-          <div className="part2-card flex flex-col justify-between rounded-2xl p-5 space-y-4 border-amber-400/35">
+          <div className="part2-card flex flex-col justify-between rounded-2xl border-amber-400/35 p-5 space-y-4">
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -157,19 +158,20 @@ export function RaidsEcosystemView() {
                     GOD RAID • MÙA HÈ 2027
                   </span>
                   <h3 className="mt-2 text-lg font-bold text-white">
-                    God Raid: Krater &amp; The First: World
+                    God Raid: Krater / Sceptrum (God of Wisdom) &amp; The First: World
                   </h3>
                 </div>
-                <Crown className="h-5 w-5 text-amber-400" />
+                <Crown className="h-5 w-5 shrink-0 text-amber-400" />
               </div>
               <p className="text-xs leading-relaxed text-slate-300 sm:text-sm">
-                Đối đầu vị thần đầu tiên của kỷ nguyên Part 2. Phát hành <strong>đồng bộ toàn cầu</strong> cho giải đua <strong>The First: World</strong>, đi kèm chính sách <strong>cấm tuyệt đối pilot / account sharing / cày thuê</strong>.
+                Đối đầu vị thần đầu tiên của kỷ nguyên Part 2 (<em>Sceptrum, God of Wisdom</em>). Tất cả khu vực (<strong>NA/EU, CN, RU và KR</strong>) dự kiến đồng bộ ngang KR quanh mốc <strong>Tháng 2/2027</strong> để bước vào giải đua <strong>The First: World</strong> công bằng — <strong>cấm tuyệt đối pilot / account sharing / cày thuê</strong>.
               </p>
+              <Part2MediaCard media={PART2_MEDIA.godRaid} />
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded-xl border border-amber-500/25 bg-[#0d111a]/80 p-3">
-                <p className="text-[10px] uppercase text-slate-400">Phát hành</p>
-                <p className="mt-0.5 font-bold text-amber-200">Đồng bộ toàn cầu</p>
+                <p className="text-[10px] uppercase text-slate-400">Đồng bộ khu vực</p>
+                <p className="mt-0.5 font-bold text-amber-200">~Tháng 2/2027 (Global)</p>
               </div>
               <div className="rounded-xl border border-red-500/25 bg-[#0d111a]/80 p-3">
                 <p className="text-[10px] uppercase text-slate-400">Fair Play</p>
@@ -266,6 +268,72 @@ export function RaidsEcosystemView() {
               </div>
             );
           })}
+        </div>
+
+        {/* Reward Criteria, Content Summary & Toype Recap */}
+        <div className="grid gap-4 lg:grid-cols-3">
+          <article className="part2-card flex flex-col justify-between gap-3 rounded-2xl p-4">
+            <div className="space-y-2">
+              <span className="inline-block rounded-full border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                {REWARD_CRITERIA_AND_SUMMARY.rewardCriteria.badge}
+              </span>
+              <h3 className="text-sm font-bold text-white">
+                {REWARD_CRITERIA_AND_SUMMARY.rewardCriteria.title}
+              </h3>
+              <p className="text-xs leading-relaxed text-slate-300">
+                {REWARD_CRITERIA_AND_SUMMARY.rewardCriteria.text}
+              </p>
+            </div>
+            <Part2MediaCard media={PART2_MEDIA.rewardCriteria} />
+          </article>
+
+          <article className="part2-card flex flex-col justify-between gap-3 rounded-2xl p-4">
+            <div className="space-y-2">
+              <span className="inline-block rounded-full border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                {REWARD_CRITERIA_AND_SUMMARY.contentSummary.badge}
+              </span>
+              <h3 className="text-sm font-bold text-white">
+                {REWARD_CRITERIA_AND_SUMMARY.contentSummary.title}
+              </h3>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-2">
+                  <p className="font-semibold text-emerald-300">Daily</p>
+                  <ul className="mt-1 space-y-0.5 text-slate-300">
+                    {REWARD_CRITERIA_AND_SUMMARY.contentSummary.daily.map((d) => (
+                      <li key={d}>• {d}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-lg border border-sky-500/20 bg-sky-500/5 p-2">
+                  <p className="font-semibold text-sky-300">Weekly</p>
+                  <ul className="mt-1 space-y-0.5 text-slate-300">
+                    {REWARD_CRITERIA_AND_SUMMARY.contentSummary.weekly.map((w) => (
+                      <li key={w}>• {w}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              <p className="text-[11px] italic text-amber-200/85">
+                {REWARD_CRITERIA_AND_SUMMARY.contentSummary.note}
+              </p>
+            </div>
+            <Part2MediaCard media={PART2_MEDIA.contentSummary} />
+          </article>
+
+          <article className="part2-card flex flex-col justify-between gap-3 rounded-2xl p-4">
+            <div className="space-y-2">
+              <span className="inline-block rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+                {REWARD_CRITERIA_AND_SUMMARY.toype.badge}
+              </span>
+              <h3 className="text-sm font-bold text-white">
+                {REWARD_CRITERIA_AND_SUMMARY.toype.title}
+              </h3>
+              <p className="text-xs leading-relaxed text-slate-300">
+                {REWARD_CRITERIA_AND_SUMMARY.toype.text}
+              </p>
+            </div>
+            <Part2MediaCard media={PART2_MEDIA.toype} />
+          </article>
         </div>
 
         {/* Highlight Visual Gallery */}

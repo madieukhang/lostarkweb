@@ -4,6 +4,7 @@ import {
   HERO_BADGES,
   KIC_CARDS,
   PART2_MEDIA,
+  POST_WINTER_TEASERS,
   ROADMAP_ITEMS,
 } from '@/data/part2Data';
 import Part2MediaCard from './Part2MediaCard';
@@ -249,6 +250,61 @@ export default function HeroRoadmapSection({ onJumpToSection }: HeroRoadmapSecti
           <div className="space-y-4 lg:sticky lg:top-20">
             <Part2MediaCard media={PART2_MEDIA.updateTrailer} />
             <Part2MediaCard media={PART2_MEDIA.part2Overview} />
+          </div>
+        </div>
+
+        {/* Post-Winter & Summer 2027 Teaser Gallery */}
+        <div id="post-winter" className="part2-section space-y-4 pt-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/35 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-sky-300">
+              Post-Winter &amp; Summer 2027
+            </span>
+            <h3 className="mt-2 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+              Nội dung Hậu Mùa Đông &amp; Teaser Mùa Hè 2027
+            </h3>
+            <p className="mt-1 text-xs text-slate-400 sm:text-sm">
+              Hình ảnh chính thức từ showcase LOA ON Winter 2026 về các vùng đất, chế độ và hệ thống tiến hóa class sắp tới.
+            </p>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {POST_WINTER_TEASERS.map((teaser) => {
+              const cardClass =
+                teaser.tone === 'crimson'
+                  ? 'part2-card-crimson'
+                  : teaser.tone === 'emerald'
+                    ? 'part2-card-emerald'
+                    : teaser.tone === 'cyan'
+                      ? 'part2-card-cyan'
+                      : 'part2-card border-amber-400/35';
+              const badgeClass =
+                teaser.tone === 'crimson'
+                  ? 'border-red-400/45 bg-red-500/20 text-red-200'
+                  : teaser.tone === 'emerald'
+                    ? 'border-emerald-400/45 bg-emerald-500/20 text-emerald-200'
+                    : teaser.tone === 'cyan'
+                      ? 'border-sky-400/45 bg-sky-500/20 text-sky-200'
+                      : 'border-amber-400/45 bg-amber-500/20 text-amber-200';
+              return (
+                <article
+                  key={teaser.id}
+                  className={`${cardClass} flex flex-col justify-between gap-3 rounded-2xl p-4 sm:p-5`}
+                >
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h4 className="text-base font-bold text-white sm:text-lg">{teaser.title}</h4>
+                      <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeClass}`}>
+                        {teaser.tag}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-slate-200 sm:text-[13px]">
+                      {teaser.desc}
+                    </p>
+                  </div>
+                  <Part2MediaCard media={PART2_MEDIA[teaser.mediaKey]} />
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>
