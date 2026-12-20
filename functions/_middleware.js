@@ -1,5 +1,6 @@
 import { checkCharacters } from './lib/characterLookup.js';
 import { withDatabase } from './lib/mongodb.js';
+import { resolveStaticPreviewMeta } from './lib/staticOgMeta.js';
 
 const BOT_UA_RE =
   /discordbot|twitterbot|facebookexternalhit|facebot|telegrambot|slackbot|whatsapp|zalo|skypeuripreview|linkedinbot|embedly|vkshare|pinterest|applebot|meta-externalagent/i;
@@ -296,49 +297,9 @@ async function lookupWithTimeout(env, waitUntil, names) {
   }
 }
 
-export async function onRequest({ request, env, waitUntil, next }) {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return next();
-  }
-
-  const ua = request.headers.get('user-agent') || '';
-  if (!BOT_UA_RE.test(ua)) {
-    return next();
-  }
-
-  const url = new URL(request.url);
-  const target = parsePreviewTarget(url);
-  if (!target) {
-    return next();
-  }
-
-  const baseResponse = await next();
-  const contentType = (baseResponse.headers.get('content-type') || '').toLowerCase();
-  if (!baseResponse.ok || !contentType.includes('text/html')) {
-    return baseResponse;
-  }
-
-  let checkData;
-  try {
-    checkData = await lookupWithTimeout(env, waitUntil, target.names);
-  } catch (err) {
-    console.warn('OG preview lookup failed:', err?.message || err);
-    return baseResponse;
-  }
-
-  const results = Array.isArray(checkData?.results) ? checkData.results : [];
-  if (results.length === 0) {
-    return baseResponse;
-  }
-
-  const meta =
-    target.mode === 'single'
-      ? buildSinglePreviewMeta({ card: results[0], url })
-      : buildLobbyPreviewMeta({
-          results,
-          counts: checkData.counts || { black: 0, watch: 0, white: 0, trusted: 0, clean: 0 },
-          url,
-        });
+function rewriteHtmlWithMeta(baseResponse, meta, { maxAge = 120 } = {}) {
+  const twitterCard = meta.twitterCard || 'summary';
+  const siteName = escapeHtmlAttr(meta.siteName || 'LA General');
 
   const rewriter = new HTMLRewriter()
     .on('title', {
@@ -373,7 +334,7 @@ export async function onRequest({ request, env, waitUntil, next }) {
     })
     .on('meta[name="twitter:card"]', {
       element(el) {
-        el.setAttribute('content', 'summary');
+        el.setAttribute('content', twitterCard);
       },
     })
     .on('meta[name="twitter:title"]', {
@@ -394,14 +355,14 @@ export async function onRequest({ request, env, waitUntil, next }) {
     .on('head', {
       element(el) {
         el.append(
-          `<meta property="og:site_name" content="LA General" />\n<meta property="og:url" content="${escapeHtmlAttr(meta.url)}" />`,
+          `<meta property="og:site_name" content="${siteName}" />\n<meta property="og:url" content="${escapeHtmlAttr(meta.url)}" />`,
           { html: true },
         );
       },
     });
 
   const headers = new Headers(baseResponse.headers);
-  headers.set('Cache-Control', 'public, max-age=120');
+  headers.set('Cache-Control', `public, max-age=${maxAge}`);
   headers.set('Vary', 'User-Agent');
   headers.delete('content-length');
 
@@ -411,4 +372,62 @@ export async function onRequest({ request, env, waitUntil, next }) {
     statusText: baseResponse.statusText,
     headers,
   });
+}
+
+export async function onRequest({ request, env, waitUntil, next }) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return next();
+  }
+
+  const ua = request.headers.get('user-agent') || '';
+  if (!BOT_UA_RE.test(ua)) {
+    return next();
+  }
+
+  const url = new URL(request.url);
+
+  const staticMeta = resolveStaticPreviewMeta(url);
+  if (staticMeta) {
+    const baseResponse = await next();
+    const contentType = (baseResponse.headers.get('content-type') || '').toLowerCase();
+    if (!baseResponse.ok || !contentType.includes('text/html')) {
+      return baseResponse;
+    }
+    return rewriteHtmlWithMeta(baseResponse, staticMeta, { maxAge: 600 });
+  }
+
+  const target = parsePreviewTarget(url);
+  if (!target) {
+    return next();
+  }
+
+  const baseResponse = await next();
+  const contentType = (baseResponse.headers.get('content-type') || '').toLowerCase();
+  if (!baseResponse.ok || !contentType.includes('text/html')) {
+    return baseResponse;
+  }
+
+  let checkData;
+  try {
+    checkData = await lookupWithTimeout(env, waitUntil, target.names);
+  } catch (err) {
+    console.warn('OG preview lookup failed:', err?.message || err);
+    return baseResponse;
+  }
+
+  const results = Array.isArray(checkData?.results) ? checkData.results : [];
+  if (results.length === 0) {
+    return baseResponse;
+  }
+
+  const meta =
+    target.mode === 'single'
+      ? buildSinglePreviewMeta({ card: results[0], url })
+      : buildLobbyPreviewMeta({
+          results,
+          counts: checkData.counts || { black: 0, watch: 0, white: 0, trusted: 0, clean: 0 },
+          url,
+        });
+
+  return rewriteHtmlWithMeta(baseResponse, meta, { maxAge: 120 });
 }

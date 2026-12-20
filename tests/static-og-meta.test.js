@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { resolveStaticPreviewMeta } from '../functions/lib/staticOgMeta.js';
+
+const ORIGIN = 'https://la-general.pages.dev';
+
+test('resolveStaticPreviewMeta returns Part 2 overview meta for /part2, /part2/, and /loa-on-2026', () => {
+  for (const path of ['/part2', '/part2/', '/loa-on-2026', '/loa-on-2026/']) {
+    const url = new URL(`${ORIGIN}${path}`);
+    const meta = resolveStaticPreviewMeta(url);
+    assert.ok(meta, `expected meta for ${path}`);
+    assert.match(meta.title, /The Gods Collide/);
+    assert.equal(meta.themeColor, '#D4AF37');
+    assert.equal(meta.twitterCard, 'summary_large_image');
+    assert.equal(meta.siteName, 'LA General · Part 2 Hub');
+    assert.equal(meta.url, url.toString());
+  }
+});
+
+test('resolveStaticPreviewMeta maps all 7 canonical Part 2 tabs distinctly', () => {
+  const expected = [
+    ['overview', /The Gods Collide/, '#D4AF37'],
+    ['adventures-classes', /Tracer/, '#38BDF8'],
+    ['combat', /Combat/, '#F59E0B'],
+    ['raids-ecosystem', /Charnier/, '#EF4444'],
+    ['progression-roster', /16 Slots/, '#D4AF37'],
+    ['transition', /Gear Converter/, '#38BDF8'],
+    ['checklist-qol', /Checklist/, '#10B981'],
+  ];
+
+  const titles = new Set();
+  for (const [tab, titleRe, color] of expected) {
+    const meta = resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=${tab}`));
+    assert.ok(meta, `expected meta for tab=${tab}`);
+    assert.match(meta.title, titleRe);
+    assert.equal(meta.themeColor, color);
+    assert.equal(meta.twitterCard, 'summary_large_image');
+    assert.ok(meta.image.startsWith('https://'));
+    titles.add(meta.title);
+  }
+
+  assert.equal(titles.size, 7);
+});
+
+test('resolveStaticPreviewMeta supports legacy Part 2 tab aliases and invalid tab fallback', () => {
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=roadmap`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=overview`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=classes`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=adventures-classes`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=raids`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=raids-ecosystem`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=progression`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=progression-roster`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2?tab=unknown-xyz`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/part2`))?.title,
+  );
+});
+
+test('resolveStaticPreviewMeta returns /stats meta and ignores unrelated or asset routes', () => {
+  const stats = resolveStaticPreviewMeta(new URL(`${ORIGIN}/stats`));
+  assert.ok(stats);
+  assert.match(stats.title, /Thống kê/);
+  assert.equal(stats.themeColor, '#8b5cf6');
+  assert.equal(stats.image, `${ORIGIN}/og-image.png`);
+  assert.equal(stats.twitterCard, 'summary_large_image');
+
+  for (const path of ['/', '/c/SomeChar', '/?lobby=a,b', '/api/check', '/og-image.png', '/admin/raid-check']) {
+    assert.equal(resolveStaticPreviewMeta(new URL(`${ORIGIN}${path}`)), null, `expected null for ${path}`);
+  }
+});
