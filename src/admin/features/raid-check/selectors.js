@@ -10,11 +10,36 @@ export function matchesStatusFilter(raid, statusFilter) {
   return raid?.status !== 'done';
 }
 
+export function normalizeRaidIds(raidIds, legacyRaidId = '') {
+  const rawList = [];
+  if (Array.isArray(raidIds)) {
+    for (const item of raidIds) {
+      if (typeof item === 'string') rawList.push(...item.split(','));
+    }
+  } else if (typeof raidIds === 'string' && raidIds.trim()) {
+    rawList.push(...raidIds.split(','));
+  }
+  if (typeof legacyRaidId === 'string' && legacyRaidId.trim()) {
+    rawList.push(...legacyRaidId.split(','));
+  }
+
+  const seen = new Set();
+  const out = [];
+  for (const part of rawList) {
+    const clean = part.trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
 export function filterRaidCheckMembers(
   members,
-  { userId = '', accountKey = '', raidId = '', status = 'all' } = {},
+  { userId = '', accountKey = '', raidId = '', raidIds = [], status = 'all' } = {},
 ) {
   const activeStatus = normalizeStatusFilter(status);
+  const selectedRaidSet = new Set(normalizeRaidIds(raidIds, raidId));
   const out = [];
 
   for (const member of Array.isArray(members) ? members : []) {
@@ -27,7 +52,9 @@ export function filterRaidCheckMembers(
       const characters = [];
       for (const character of account.characters || []) {
         const raids = (character.raids || []).filter(
-          (raid) => (!raidId || raid.raidId === raidId) && matchesStatusFilter(raid, activeStatus),
+          (raid) =>
+            (selectedRaidSet.size === 0 || selectedRaidSet.has(raid.raidId)) &&
+            matchesStatusFilter(raid, activeStatus),
         );
         if (raids.length === 0) continue;
         characters.push({ ...character, raids });
@@ -145,7 +172,8 @@ export function computeRaidBreakdown(
   return [...byRaidId.values()].filter((entry) => entry.total > 0);
 }
 
-export function computeMemberFilterOptions(members, { raidId = '' } = {}) {
+export function computeMemberFilterOptions(members, { raidId = '', raidIds = [] } = {}) {
+  const selectedRaidSet = new Set(normalizeRaidIds(raidIds, raidId));
   const options = [];
   for (const member of Array.isArray(members) ? members : []) {
     let pendingCount = 0;
@@ -156,7 +184,7 @@ export function computeMemberFilterOptions(members, { raidId = '' } = {}) {
     for (const account of member.accounts || []) {
       for (const character of account.characters || []) {
         for (const raid of character.raids || []) {
-          if (raidId && raid.raidId !== raidId) continue;
+          if (selectedRaidSet.size > 0 && !selectedRaidSet.has(raid.raidId)) continue;
           totalMatching += 1;
           if (raid.status !== 'done') {
             pendingCount += 1;
@@ -167,7 +195,7 @@ export function computeMemberFilterOptions(members, { raidId = '' } = {}) {
       }
     }
 
-    if (raidId && totalMatching === 0) continue;
+    if (selectedRaidSet.size > 0 && totalMatching === 0) continue;
 
     options.push({
       discordId: member.discordId,

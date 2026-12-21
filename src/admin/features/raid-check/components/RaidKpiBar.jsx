@@ -19,9 +19,11 @@ export default function RaidKpiBar({
   summary,
   breakdown,
   meta,
-  selectedRaidId,
-  onSelectRaidId,
+  selectedRaidIds = [],
+  onToggleRaidId,
+  onClearRaids,
 }) {
+  const selectedRaidSet = new Set(Array.isArray(selectedRaidIds) ? selectedRaidIds : []);
   const generatedAt = meta?.generatedAt || Date.now();
   const generatedLabel = new Date(generatedAt).toLocaleTimeString('vi-VN', {
     hour: '2-digit',
@@ -178,27 +180,31 @@ export default function RaidKpiBar({
                 <span>Pending theo từng Raid</span>
                 <span className="hidden text-zinc-500 sm:inline">(bấm vào thẻ để lọc nhanh)</span>
               </div>
-              {selectedRaidId && (
+              {selectedRaidSet.size > 0 && (
                 <button
                   type="button"
-                  onClick={() => onSelectRaidId('')}
+                  onClick={() => typeof onClearRaids === 'function' && onClearRaids()}
                   className="text-xs text-violet-400 hover:text-violet-300 hover:underline"
                 >
-                  Bỏ lọc raid
+                  {selectedRaidSet.size > 1
+                    ? `Bỏ lọc raid (${selectedRaidSet.size})`
+                    : 'Bỏ lọc raid'}
                 </button>
               )}
             </div>
 
             <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
               {breakdown.map((item) => {
-                const active = selectedRaidId === item.raidId;
+                const active = selectedRaidSet.has(item.raidId);
                 const isAllClear = item.pending === 0;
                 return (
                   <Tooltip key={item.raidId}>
                     <TooltipTrigger asChild>
                       <button
                         type="button"
-                        onClick={() => onSelectRaidId(active ? '' : item.raidId)}
+                        onClick={() =>
+                          typeof onToggleRaidId === 'function' && onToggleRaidId(item.raidId)
+                        }
                         className={`flex flex-col justify-between rounded-xl border px-2.5 py-2 text-left transition ${
                           active
                             ? 'border-violet-500/70 bg-violet-500/15 ring-1 ring-violet-500/40'

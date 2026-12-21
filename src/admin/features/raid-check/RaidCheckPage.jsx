@@ -17,6 +17,7 @@ import {
   computeRaidBreakdown,
   computeRaidCheckSummary,
   filterRaidCheckMembers,
+  normalizeRaidIds,
   normalizeStatusFilter,
 } from './selectors';
 
@@ -48,24 +49,45 @@ export default function RaidCheckPage() {
     () => ({
       userId: searchParams.get('user') || '',
       accountKey: searchParams.get('account') || '',
-      raidId: searchParams.get('raid') || '',
+      raidIds: normalizeRaidIds(searchParams.get('raid') || ''),
       status: normalizeStatusFilter(searchParams.get('status') || 'all'),
     }),
     [searchParams],
   );
+  const raidIdsKey = filters.raidIds.join(',');
 
   const updateFilters = (patch) => {
-    const next = { ...filters, ...patch };
-    if (next.raidId !== filters.raidId || next.userId !== filters.userId) {
+    const next = {
+      ...filters,
+      ...patch,
+      raidIds: normalizeRaidIds(
+        patch.raidIds !== undefined ? patch.raidIds : filters.raidIds,
+        patch.raidId,
+      ),
+    };
+    const nextRaidIdsKey = next.raidIds.join(',');
+    if (nextRaidIdsKey !== raidIdsKey || next.userId !== filters.userId) {
       setExpandedIds(new Set());
       setExpandAllOverride(null);
     }
     const params = new URLSearchParams();
     if (next.userId) params.set('user', next.userId);
     if (next.userId && next.accountKey) params.set('account', next.accountKey);
-    if (next.raidId) params.set('raid', next.raidId);
+    if (next.raidIds.length > 0) params.set('raid', nextRaidIdsKey);
     if (next.status && next.status !== 'all') params.set('status', next.status);
     setSearchParams(params, { replace: true });
+  };
+
+  const toggleRaidId = (raidId) => {
+    if (!raidId) {
+      updateFilters({ raidIds: [] });
+      return;
+    }
+    const exists = filters.raidIds.includes(raidId);
+    const nextRaidIds = exists
+      ? filters.raidIds.filter((id) => id !== raidId)
+      : [...filters.raidIds, raidId];
+    updateFilters({ raidIds: nextRaidIds });
   };
 
   const resetFilters = () => {
@@ -77,7 +99,7 @@ export default function RaidCheckPage() {
   useEffect(() => {
     setExpandedIds(new Set());
     setExpandAllOverride(null);
-  }, [filters.raidId, filters.userId]);
+  }, [raidIdsKey, filters.userId]);
 
   const handleChangeViewMode = (mode) => {
     const next = mode === 'matrix' ? 'matrix' : 'cards';
@@ -167,8 +189,8 @@ export default function RaidCheckPage() {
   );
 
   const memberOptions = useMemo(
-    () => computeMemberFilterOptions(activeMembers, { raidId: filters.raidId }),
-    [activeMembers, filters.raidId],
+    () => computeMemberFilterOptions(activeMembers, { raidIds: filters.raidIds }),
+    [activeMembers, filters.raidIds],
   );
 
   const filteredMembers = useMemo(
@@ -194,10 +216,11 @@ export default function RaidCheckPage() {
 
   // Default expand when filtering to a single user or a specific raid/status;
   // collapse by default on full overview so managers can scan easily.
-  const autoExpandedByFilter = !viewingHidden && Boolean(filters.userId || filters.raidId);
+  const hasRaidFilter = filters.raidIds.length > 0;
+  const autoExpandedByFilter = !viewingHidden && Boolean(filters.userId || hasRaidFilter);
   const defaultRosterExpanded =
-    (!viewingHidden && Boolean(filters.raidId)) || expandAllOverride === true;
-  const rosterResetKey = `${viewingHidden ? 'hidden' : 'active'}|${filters.raidId}|${filters.userId}|${
+    (!viewingHidden && hasRaidFilter) || expandAllOverride === true;
+  const rosterResetKey = `${viewingHidden ? 'hidden' : 'active'}|${raidIdsKey}|${filters.userId}|${
     expandAllOverride === null ? 'auto' : String(expandAllOverride)
   }`;
 
@@ -304,8 +327,9 @@ export default function RaidCheckPage() {
         summary={summary}
         breakdown={breakdown}
         meta={meta}
-        selectedRaidId={filters.raidId}
-        onSelectRaidId={(raidId) => updateFilters({ raidId })}
+        selectedRaidIds={filters.raidIds}
+        onToggleRaidId={toggleRaidId}
+        onClearRaids={() => updateFilters({ raidIds: [] })}
       />
 
       <RaidCheckFilters
@@ -370,8 +394,8 @@ export default function RaidCheckPage() {
                 onToggleHidden={() => unhideMember(member.discordId)}
                 onOpenDetail={() => setDetailMemberId(member.discordId)}
                 onCopyReminder={() => handleCopyReminder(member)}
-                selectedRaidId={filters.raidId}
-                onSelectRaidId={(raidId) => updateFilters({ raidId })}
+                selectedRaidIds={filters.raidIds}
+                onToggleRaidId={toggleRaidId}
                 defaultRosterExpanded={defaultRosterExpanded}
                 rosterResetKey={rosterResetKey}
               />
@@ -387,7 +411,7 @@ export default function RaidCheckPage() {
           <p className="mt-1 text-xs text-zinc-500">
             Thử đổi trạng thái hoặc đặt lại bộ lọc để xem toàn bộ danh sách.
           </p>
-          {(filters.userId || filters.raidId || filters.status !== 'all') && (
+          {(filters.userId || hasRaidFilter || filters.status !== 'all') && (
             <Button
               type="button"
               variant="outline"
@@ -403,8 +427,8 @@ export default function RaidCheckPage() {
         <RaidMatrixView
           members={filteredMembers}
           breakdown={breakdown}
-          selectedRaidId={filters.raidId}
-          onSelectRaidId={(raidId) => updateFilters({ raidId })}
+          selectedRaidIds={filters.raidIds}
+          onToggleRaidId={toggleRaidId}
           onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
         />
       ) : (
@@ -440,8 +464,8 @@ export default function RaidCheckPage() {
               onToggleHidden={() => hideMember(member)}
               onOpenDetail={() => setDetailMemberId(member.discordId)}
               onCopyReminder={() => handleCopyReminder(member)}
-              selectedRaidId={filters.raidId}
-              onSelectRaidId={(raidId) => updateFilters({ raidId })}
+              selectedRaidIds={filters.raidIds}
+              onToggleRaidId={toggleRaidId}
               defaultRosterExpanded={defaultRosterExpanded}
               rosterResetKey={rosterResetKey}
             />

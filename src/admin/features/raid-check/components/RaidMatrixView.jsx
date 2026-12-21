@@ -5,10 +5,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 export default function RaidMatrixView({
   members,
   breakdown = [],
-  selectedRaidId = '',
-  onSelectRaidId,
+  selectedRaidIds = [],
+  onToggleRaidId,
   onOpenMemberDetail,
 }) {
+  const selectedRaidSet = new Set(Array.isArray(selectedRaidIds) ? selectedRaidIds : []);
   // Build columns from breakdown (already ordered) or fallback to raids present in members
   const columns =
     breakdown.length > 0
@@ -43,9 +44,10 @@ export default function RaidMatrixView({
           return [...map.values()];
         })();
 
-  const visibleColumns = selectedRaidId
-    ? columns.filter((c) => c.raidId === selectedRaidId)
-    : columns;
+  const visibleColumns =
+    selectedRaidSet.size > 0
+      ? columns.filter((c) => selectedRaidSet.has(c.raidId))
+      : columns;
 
   const rows = [];
   for (const member of members || []) {
@@ -66,15 +68,14 @@ export default function RaidMatrixView({
             </th>
             <th className="px-3 py-3 font-mono font-semibold text-zinc-400">iLvl · Role</th>
             {visibleColumns.map((col) => {
-              const active = selectedRaidId === col.raidId;
+              const active = selectedRaidSet.has(col.raidId);
               const isAllClear = col.pending === 0;
               return (
                 <th key={col.raidId} className="border-l border-zinc-800/80 px-2.5 py-2">
                   <button
                     type="button"
                     onClick={() =>
-                      typeof onSelectRaidId === 'function' &&
-                      onSelectRaidId(active ? '' : col.raidId)
+                      typeof onToggleRaidId === 'function' && onToggleRaidId(col.raidId)
                     }
                     className={`flex w-full flex-col gap-0.5 rounded-lg px-2 py-1 text-left transition ${
                       active

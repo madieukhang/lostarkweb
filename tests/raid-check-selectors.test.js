@@ -5,6 +5,7 @@ import {
   computeRaidBreakdown,
   computeRaidCheckSummary,
   filterRaidCheckMembers,
+  normalizeRaidIds,
 } from '../src/admin/features/raid-check/selectors.js';
 
 const SAMPLE_RAID_OPTIONS = [
@@ -131,4 +132,39 @@ test('computeRaidBreakdown and computeMemberFilterOptions tally Support/DPS accu
   assert.equal(memberOpts.length, 1);
   assert.equal(memberOpts[0].discordId, '1');
   assert.equal(memberOpts[0].pendingCount, 2);
+});
+
+test('normalizeRaidIds and multi-raid raidIds filter members and options accurately', () => {
+  assert.deepEqual(
+    normalizeRaidIds(' armoche:hard, kazeros:hard , armoche:hard, '),
+    ['armoche:hard', 'kazeros:hard'],
+  );
+  assert.deepEqual(
+    normalizeRaidIds(['armoche:hard', 'kazeros:hard,armoche:hard'], 'serca:hard'),
+    ['armoche:hard', 'kazeros:hard', 'serca:hard'],
+  );
+  assert.deepEqual(normalizeRaidIds('', ''), []);
+
+  const multiFiltered = filterRaidCheckMembers(SAMPLE_MEMBERS, {
+    raidIds: ['armoche:hard', 'kazeros:hard'],
+  });
+  assert.equal(multiFiltered.length, 2);
+  assert.equal(computeRaidCheckSummary(multiFiltered).totalRaids, 4);
+
+  const multiPendingOnly = filterRaidCheckMembers(SAMPLE_MEMBERS, {
+    raidIds: ['armoche:hard', 'kazeros:hard'],
+    status: 'pending',
+  });
+  assert.equal(multiPendingOnly.length, 1);
+  assert.equal(multiPendingOnly[0].discordId, '1');
+  assert.equal(computeRaidCheckSummary(multiPendingOnly).pendingRaids, 2);
+
+  const multiMemberOpts = computeMemberFilterOptions(SAMPLE_MEMBERS, {
+    raidIds: ['armoche:hard', 'kazeros:hard'],
+  });
+  assert.equal(multiMemberOpts.length, 2);
+  assert.equal(multiMemberOpts[0].discordId, '1');
+  assert.equal(multiMemberOpts[0].pendingCount, 2);
+  assert.equal(multiMemberOpts[1].discordId, '2');
+  assert.equal(multiMemberOpts[1].pendingCount, 0);
 });

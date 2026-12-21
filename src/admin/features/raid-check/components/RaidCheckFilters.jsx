@@ -1,13 +1,16 @@
 import {
   Check,
+  ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
   Crown,
   EyeOff,
+  Folder,
   LayoutList,
   RefreshCw,
   RotateCcw,
   Search,
+  Swords,
   Table2,
   User,
   X,
@@ -17,15 +20,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-
-const ALL_VALUE = '__all__';
 
 const STATUS_OPTIONS = [
   { id: 'all', label: 'Tất cả' },
@@ -69,6 +63,8 @@ export default function RaidCheckFilters({
   onChangeViewMode,
 }) {
   const [memberOpen, setMemberOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [raidOpen, setRaidOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
 
   const filteredMemberOptions = useMemo(() => {
@@ -84,7 +80,26 @@ export default function RaidCheckFilters({
 
   const accounts = selectedMember?.accounts || [];
   const selectedAccount = accounts.find((acc) => acc.accountKey === filters.accountKey);
-  const selectedRaid = raidOptions.find((opt) => opt.raidId === filters.raidId);
+  const selectedRaidIds = Array.isArray(filters.raidIds) ? filters.raidIds : [];
+  const selectedRaidSet = new Set(selectedRaidIds);
+  const raidOptionMap = useMemo(
+    () => new Map(raidOptions.map((opt) => [opt.raidId, opt])),
+    [raidOptions],
+  );
+  const firstSelectedRaid = selectedRaidIds.length > 0 ? raidOptionMap.get(selectedRaidIds[0]) : null;
+  const raidTriggerLabel =
+    selectedRaidIds.length === 0
+      ? 'Tất cả Raid'
+      : selectedRaidIds.length === 1
+        ? firstSelectedRaid?.label || selectedRaidIds[0]
+        : `${firstSelectedRaid?.label || selectedRaidIds[0]} +${selectedRaidIds.length - 1}`;
+
+  const toggleRaidSelection = (raidId) => {
+    const next = selectedRaidSet.has(raidId)
+      ? selectedRaidIds.filter((id) => id !== raidId)
+      : [...selectedRaidIds, raidId];
+    onChangeFilter({ raidIds: next });
+  };
 
   const activeChips = [];
   if (filters.userId) {
@@ -101,11 +116,12 @@ export default function RaidCheckFilters({
       onRemove: () => onChangeFilter({ accountKey: '' }),
     });
   }
-  if (filters.raidId) {
+  for (const raidId of selectedRaidIds) {
+    const opt = raidOptionMap.get(raidId);
     activeChips.push({
-      key: 'raid',
-      label: `Raid: ${selectedRaid?.label || filters.raidId}`,
-      onRemove: () => onChangeFilter({ raidId: '' }),
+      key: `raid:${raidId}`,
+      label: `Raid: ${opt?.label || raidId}`,
+      onRemove: () => onChangeFilter({ raidIds: selectedRaidIds.filter((id) => id !== raidId) }),
     });
   }
   if (filters.status && filters.status !== 'all') {
@@ -256,48 +272,181 @@ export default function RaidCheckFilters({
           </PopoverContent>
         </Popover>
 
-        {/* Account Select (shown when selected member has >1 account) */}
+        {/* Account Popover (uses Popover instead of Select to avoid body scroll-lock breaking sticky bar) */}
         {selectedMember && accounts.length > 1 && (
-          <Select
-            value={filters.accountKey || ALL_VALUE}
-            onValueChange={(value) =>
-              onChangeFilter({ accountKey: value === ALL_VALUE ? '' : value })
-            }
-          >
-            <SelectTrigger className="h-9 w-[175px] border-white/10 bg-zinc-900/80 text-xs">
-              <SelectValue placeholder="Tất cả Roster" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL_VALUE}>Tất cả Roster ({accounts.length})</SelectItem>
-              {accounts.map((acc) => (
-                <SelectItem key={acc.accountKey} value={acc.accountKey}>
-                  {acc.accountName} ({acc.characters.length})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Popover open={accountOpen} onOpenChange={setAccountOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 min-w-[175px] justify-between gap-2 border-white/10 bg-zinc-900/80 px-3 text-xs font-normal text-zinc-200 hover:bg-zinc-800"
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                  <span className="truncate">
+                    {selectedAccount ? selectedAccount.accountName : `Tất cả Roster (${accounts.length})`}
+                  </span>
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 p-2" align="start">
+              <div className="max-h-64 space-y-0.5 overflow-y-auto pr-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeFilter({ accountKey: '' });
+                    setAccountOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                    !filters.accountKey ? 'bg-zinc-800 text-white' : 'text-zinc-300 hover:bg-zinc-900'
+                  }`}
+                >
+                  <span>Tất cả Roster ({accounts.length})</span>
+                  {!filters.accountKey && <Check className="h-3.5 w-3.5 text-violet-400" />}
+                </button>
+                {accounts.map((acc) => {
+                  const active = filters.accountKey === acc.accountKey;
+                  return (
+                    <button
+                      key={acc.accountKey}
+                      type="button"
+                      onClick={() => {
+                        onChangeFilter({ accountKey: acc.accountKey });
+                        setAccountOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                        active ? 'bg-zinc-800 text-white' : 'text-zinc-300 hover:bg-zinc-900'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                        <span className="truncate">{acc.accountName}</span>
+                        <span className="font-mono text-[10px] text-zinc-500">
+                          ({acc.characters.length})
+                        </span>
+                      </span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-violet-400" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
         )}
 
-        {/* Raid + Mode Select */}
-        <Select
-          value={filters.raidId || ALL_VALUE}
-          onValueChange={(value) =>
-            onChangeFilter({ raidId: value === ALL_VALUE ? '' : value })
-          }
-        >
-          <SelectTrigger className="h-9 w-[190px] border-white/10 bg-zinc-900/80 text-xs">
-            <SelectValue placeholder="Tất cả Raid" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_VALUE}>Tất cả Raid</SelectItem>
-            {raidOptions.map((opt) => (
-              <SelectItem key={opt.raidId} value={opt.raidId}>
-                {opt.label}
-                {opt.retired ? ' (retired)' : ''}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {/* Multi-Raid Popover (uses Popover instead of Select to keep sticky bar intact) */}
+        <Popover open={raidOpen} onOpenChange={setRaidOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              className={`h-9 min-w-[190px] justify-between gap-2 px-3 text-xs font-normal hover:bg-zinc-800 ${
+                selectedRaidIds.length > 0
+                  ? 'border-violet-500/45 bg-violet-500/12 text-violet-100'
+                  : 'border-white/10 bg-zinc-900/80 text-zinc-200'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Swords className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                <span className="truncate">{raidTriggerLabel}</span>
+              </span>
+              {selectedRaidIds.length > 0 ? (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Bỏ chọn tất cả raid"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChangeFilter({ raidIds: [] });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.stopPropagation();
+                      onChangeFilter({ raidIds: [] });
+                    }
+                  }}
+                  className="rounded p-0.5 text-violet-300 hover:bg-violet-500/30 hover:text-white"
+                >
+                  <X className="h-3 w-3" />
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 text-zinc-500">
+                  <span className="font-mono text-[11px]">{raidOptions.length}</span>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </span>
+              )}
+            </Button>
+          </PopoverTrigger>
+
+          <PopoverContent className="w-72 p-2" align="start">
+            <div className="max-h-72 space-y-0.5 overflow-y-auto pr-1">
+              <button
+                type="button"
+                onClick={() => onChangeFilter({ raidIds: [] })}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                  selectedRaidIds.length === 0
+                    ? 'bg-zinc-800 text-white'
+                    : 'text-zinc-300 hover:bg-zinc-900'
+                }`}
+              >
+                <span>Tất cả Raid</span>
+                {selectedRaidIds.length === 0 && (
+                  <Check className="h-3.5 w-3.5 text-violet-400" />
+                )}
+              </button>
+
+              {raidOptions.map((opt) => {
+                const checked = selectedRaidSet.has(opt.raidId);
+                return (
+                  <button
+                    key={opt.raidId}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    onClick={() => toggleRaidSelection(opt.raidId)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                      checked ? 'bg-violet-500/15 text-violet-100' : 'text-zinc-300 hover:bg-zinc-900'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
+                          checked
+                            ? 'border-violet-400 bg-violet-600 text-white'
+                            : 'border-zinc-700 bg-zinc-900'
+                        }`}
+                      >
+                        {checked && <Check className="h-3 w-3" />}
+                      </span>
+                      <span className="truncate">
+                        {opt.label}
+                        {opt.retired && (
+                          <span className="ml-1 text-[10px] text-zinc-500">(retired)</span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedRaidIds.length > 0 && (
+              <div className="mt-2 flex items-center justify-between border-t border-zinc-800 px-1 pt-2 text-[11px]">
+                <span className="text-zinc-400">
+                  <strong className="font-mono text-zinc-200">{selectedRaidIds.length}</strong> raid đã chọn
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeFilter({ raidIds: [] })}
+                  className="font-medium text-violet-400 hover:text-violet-300 hover:underline"
+                >
+                  Xóa chọn
+                </button>
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
 
         {/* Status Segmented Control (role="radiogroup") */}
         <div

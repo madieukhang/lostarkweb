@@ -90,13 +90,14 @@ export default function MemberRaidCard({
   onToggleHidden,
   onOpenDetail,
   onCopyReminder,
-  selectedRaidId = '',
-  onSelectRaidId,
+  selectedRaidIds = [],
+  onToggleRaidId,
   defaultRosterExpanded = false,
   rosterResetKey = '',
 }) {
   const [toggledAccounts, setToggledAccounts] = useState(() => new Set());
   const [menuOpen, setMenuOpen] = useState(false);
+  const selectedRaidSet = new Set(Array.isArray(selectedRaidIds) ? selectedRaidIds : []);
 
   useEffect(() => {
     setToggledAccounts(new Set());
@@ -496,7 +497,7 @@ export default function MemberRaidCard({
                           {(character.raids || []).map((raid) => {
                             const gates = raid.gates || [];
                             const doneGates = gates.filter((g) => g.done).length;
-                            const active = selectedRaidId === raid.raidId;
+                            const active = selectedRaidSet.has(raid.raidId);
                             const pillStyle =
                               RAID_PILL_STYLES[raid.status] || RAID_PILL_STYLES.pending;
                             const gateSummary = gates
@@ -513,8 +514,8 @@ export default function MemberRaidCard({
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      typeof onSelectRaidId === 'function' &&
-                                      onSelectRaidId(active ? '' : raid.raidId)
+                                      typeof onToggleRaidId === 'function' &&
+                                      onToggleRaidId(raid.raidId)
                                     }
                                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition ${pillStyle} ${
                                       active ? 'ring-1 ring-violet-500/60' : ''
