@@ -67,6 +67,62 @@ const PART2_TAB_META = {
   },
 };
 
+const TRANSITION_HERO_IMAGE =
+  'https://images.ctfassets.net/umhrp0op95v1/7ibH8ToPWSkVNaHBZHAxUW/b6c50e8a524270c26f41be2ef1fa9840/LA_Blog_SS_10_1920.jpg';
+
+const LEGACY_TRANSITION_TAB_MAP = {
+  overview: 'overview',
+  timeline: 'overview',
+  dates: 'overview',
+  'before-transition': 'before-transition',
+  before: 'before-transition',
+  checklist: 'before-transition',
+  prepare: 'before-transition',
+  'transfer-matrix': 'transfer-matrix',
+  transfer: 'transfer-matrix',
+  matrix: 'transfer-matrix',
+  changes: 'transfer-matrix',
+  'optout-platform': 'optout-platform',
+  optout: 'optout-platform',
+  'opt-out': 'optout-platform',
+  stove: 'optout-platform',
+  platform: 'optout-platform',
+  faq: 'faq',
+};
+
+const TRANSITION_TAB_META = {
+  overview: {
+    title: 'Lost Ark Transition: Key Dates & What to Expect (Amazon → Smilegate)',
+    description:
+      '5 mốc thời gian quan trọng (PT/UTC/VN): 30/12 tắt mua RC, 11/01 hạn hủy Opt-Out, 13/01 đóng Store, 17–18/01 bảo trì chuyển giao & 20/01/2027 mở lại cùng Part 2.',
+    themeColor: '#38BDF8',
+  },
+  'before-transition': {
+    title: 'Transition — Chuẩn bị & Checklist 7 bước trước bảo trì 17/01 PT',
+    description:
+      'Quy tắc Royal Crystals theo region, Steam Subscriptions/Aura/Azena, 4 loại quà miễn phí Product Inventory bắt buộc nhận & checklist tương tác lưu trình duyệt.',
+    themeColor: '#F59E0B',
+  },
+  'transfer-matrix': {
+    title: 'Transition — Gì thay đổi, giữ nguyên & KHÔNG được chuyển?',
+    description:
+      'Đối chiếu chi tiết What Changes, What Stays the Same, danh sách không chuyển (mail text, memos, quiz, chat, IP, support tickets) & dữ liệu phụ được giữ lại.',
+    themeColor: '#EF4444',
+  },
+  'optout-platform': {
+    title: 'Transition — Opt-Out, Hạn chấp nhận ToS 24 tháng & Nền tảng STOVE',
+    description:
+      'Hậu quả & cách hủy Opt-Out trước 11/01/2027 (help.playlostark.com), lịch chấp nhận ToS 12+12 tháng, kế thừa Guild Leader & dùng chung tiến độ Steam + STOVE.',
+    themeColor: '#D4AF37',
+  },
+  faq: {
+    title: 'Transition — Toàn bộ 34 câu FAQ chính thức (tiếng Việt)',
+    description:
+      'Dịch đầy đủ 34 câu hỏi đáp từ PlayLostArk.com kèm bộ lọc theo chủ đề & tìm kiếm nhanh: Auction House, refund, RC, ban/penalty, tên trùng, Steam & STOVE.',
+    themeColor: '#10B981',
+  },
+};
+
 function normalizePath(pathname) {
   const raw = String(pathname || '/');
   if (raw.length > 1 && raw.endsWith('/')) {
@@ -95,6 +151,22 @@ export function resolveStaticPreviewMeta(url) {
       image: tabMeta.image,
       twitterCard: 'summary_large_image',
       siteName: 'LA General · Part 2 Hub',
+      url: url.toString(),
+    };
+  }
+
+  if (pathname === '/transition' || pathname === '/transition-key-dates') {
+    const rawTab = (url.searchParams.get('tab') || '').trim().toLowerCase();
+    const tabKey = LEGACY_TRANSITION_TAB_MAP[rawTab] || 'overview';
+    const tabMeta = TRANSITION_TAB_META[tabKey];
+
+    return {
+      title: tabMeta.title,
+      description: tabMeta.description,
+      themeColor: tabMeta.themeColor,
+      image: TRANSITION_HERO_IMAGE,
+      twitterCard: 'summary_large_image',
+      siteName: 'LA General · Transition Hub',
       url: url.toString(),
     };
   }

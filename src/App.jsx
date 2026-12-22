@@ -7,6 +7,7 @@ import Stats from './pages/Stats';
 
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 const Part2Guide = lazy(() => import('./pages/Part2Guide'));
+const TransitionGuide = lazy(() => import('./pages/TransitionGuide'));
 
 function NotFound() {
   return (
@@ -57,6 +58,14 @@ function Part2Fallback() {
   );
 }
 
+function TransitionFallback() {
+  return (
+    <div className="part2-root flex min-h-screen items-center justify-center pt-16 text-sm text-sky-200">
+      Đang tải thông tin chuyển giao Lost Ark Transition...
+    </div>
+  );
+}
+
 function PublicShell() {
   return (
     <PublicLayout>
@@ -74,6 +83,15 @@ function PublicShell() {
             }
           />
           <Route path="/loa-on-2026" element={<Navigate to="/part2" replace />} />
+          <Route
+            path="/transition"
+            element={
+              <Suspense fallback={<TransitionFallback />}>
+                <TransitionGuide />
+              </Suspense>
+            }
+          />
+          <Route path="/transition-key-dates" element={<Navigate to="/transition" replace />} />
           <Route path="/blacklist" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

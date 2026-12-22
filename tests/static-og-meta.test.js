@@ -77,3 +77,41 @@ test('resolveStaticPreviewMeta returns /stats meta and ignores unrelated or asse
     assert.equal(resolveStaticPreviewMeta(new URL(`${ORIGIN}${path}`)), null, `expected null for ${path}`);
   }
 });
+
+test('resolveStaticPreviewMeta maps /transition, /transition-key-dates, and all 5 tabs', () => {
+  for (const path of ['/transition', '/transition/', '/transition-key-dates', '/transition-key-dates/']) {
+    const meta = resolveStaticPreviewMeta(new URL(`${ORIGIN}${path}`));
+    assert.ok(meta, `expected meta for ${path}`);
+    assert.match(meta.title, /Lost Ark Transition/);
+    assert.equal(meta.themeColor, '#38BDF8');
+    assert.equal(meta.twitterCard, 'summary_large_image');
+    assert.equal(meta.siteName, 'LA General · Transition Hub');
+  }
+
+  const tabs = [
+    ['overview', /Key Dates/, '#38BDF8'],
+    ['before-transition', /Checklist/, '#F59E0B'],
+    ['transfer-matrix', /KHÔNG được chuyển/, '#EF4444'],
+    ['optout-platform', /STOVE/, '#D4AF37'],
+    ['faq', /34 câu FAQ/, '#10B981'],
+  ];
+
+  const titles = new Set();
+  for (const [tab, re, color] of tabs) {
+    const meta = resolveStaticPreviewMeta(new URL(`${ORIGIN}/transition?tab=${tab}`));
+    assert.ok(meta, `expected meta for tab=${tab}`);
+    assert.match(meta.title, re);
+    assert.equal(meta.themeColor, color);
+    titles.add(meta.title);
+  }
+  assert.equal(titles.size, 5);
+
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/transition?tab=stove`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/transition?tab=optout-platform`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/transition?tab=invalid-tab`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/transition`))?.title,
+  );
+});

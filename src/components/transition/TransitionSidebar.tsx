@@ -1,0 +1,362 @@
+import { ArrowUpRight, Compass, List, Search, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  TRANSITION_NAV_VIEWS,
+  TRANSITION_SEARCH_ENTRIES,
+  type TransitionSearchEntry,
+  type TransitionViewId,
+} from '@/data/transitionData';
+
+export interface SelectTransitionViewOptions {
+  anchorId?: string;
+}
+
+interface TransitionSidebarProps {
+  activeViewId: TransitionViewId;
+  query: string;
+  onQueryChange: (val: string) => void;
+  onSelectView: (viewId: TransitionViewId, options?: SelectTransitionViewOptions) => void;
+}
+
+const SUGGESTED_KEYWORDS = ['Royal Crystals', 'Product Inventory', 'Opt-Out', 'STOVE', 'Auction House', 'ToS'];
+
+export default function TransitionSidebar({
+  activeViewId,
+  query,
+  onQueryChange,
+  onSelectView,
+}: TransitionSidebarProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const matches = useMemo<TransitionSearchEntry[]>(() => {
+    if (!normalizedQuery) return [];
+    return TRANSITION_SEARCH_ENTRIES.filter((entry) => {
+      const haystack = `${entry.title} ${entry.snippet} ${entry.keywords}`.toLowerCase();
+      return haystack.includes(normalizedQuery);
+    }).slice(0, 8);
+  }, [normalizedQuery]);
+
+  const handleSelectView = (viewId: TransitionViewId, options?: SelectTransitionViewOptions) => {
+    onSelectView(viewId, options);
+    setDrawerOpen(false);
+  };
+
+  const badgeTone = (badge: string) => {
+    if (badge === 'QUAN TRỌNG') return 'border-red-400/40 bg-red-500/15 text-red-200';
+    if (badge === '7 bước') return 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300';
+    if (badge === '34 câu') return 'border-sky-400/40 bg-sky-500/15 text-sky-300';
+    return 'border-amber-400/30 bg-amber-500/10 text-amber-300';
+  };
+
+  return (
+    <>
+      {/* Mobile sticky bar: horizontal pills + drawer + search toggle */}
+      <div className="sticky top-16 z-10 border-b border-sky-500/20 bg-[#0b0e14]/92 backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Mở danh sách mục Transition"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-sky-500/25 bg-[#181f2e] text-sky-300"
+          >
+            <List className="h-4 w-4" />
+          </button>
+
+          <div
+            role="tablist"
+            aria-label="Chuyển mục hướng dẫn Transition"
+            className="part2-no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto"
+          >
+            {TRANSITION_NAV_VIEWS.map((sec) => {
+              const active = sec.id === activeViewId;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleSelectView(sec.id)}
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                    active
+                      ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+                      : 'border-white/10 bg-[#181f2e]/70 text-slate-300 hover:border-sky-500/30 hover:text-white'
+                  }`}
+                >
+                  {sec.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen((v) => !v)}
+            aria-label="Tìm nhanh từ khóa"
+            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition ${
+              mobileSearchOpen || query
+                ? 'border-sky-400/50 bg-sky-500/20 text-sky-300'
+                : 'border-white/10 bg-[#181f2e] text-slate-300'
+            }`}
+          >
+            {mobileSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+          </button>
+        </div>
+
+        {(mobileSearchOpen || normalizedQuery) && (
+          <div className="border-t border-white/10 px-3 pb-3 pt-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => onQueryChange(e.target.value)}
+                placeholder="Tìm nhanh: RC, Mail, Opt-Out, STOVE..."
+                className="w-full rounded-xl border border-sky-500/25 bg-[#121722] py-2 pl-9 pr-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => onQueryChange('')}
+                  aria-label="Xóa từ khóa"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {!normalizedQuery ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {SUGGESTED_KEYWORDS.map((kw) => (
+                  <button
+                    key={kw}
+                    type="button"
+                    onClick={() => onQueryChange(kw)}
+                    className="rounded-md border border-white/10 bg-[#181f2e] px-2 py-0.5 text-[10px] text-slate-300 hover:border-sky-400/40 hover:text-sky-200"
+                  >
+                    {kw}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-2 max-h-56 space-y-1.5 overflow-y-auto">
+                {matches.length === 0 ? (
+                  <p className="rounded-lg bg-[#121722] px-3 py-2 text-xs text-slate-400">
+                    Không thấy mục khớp với &ldquo;{query}&rdquo;.
+                  </p>
+                ) : (
+                  matches.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        handleSelectView(m.viewId, { anchorId: m.anchorId });
+                        setMobileSearchOpen(false);
+                      }}
+                      className="flex w-full items-start justify-between gap-2 rounded-lg border border-sky-500/15 bg-[#121722] px-3 py-2 text-left transition hover:border-sky-400/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-sky-200">{m.title}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                          <span className="text-amber-300">{m.sectionLabel}</span> • {m.snippet}
+                        </p>
+                      </div>
+                      <ArrowUpRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Mobile slide-over drawer */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mục lục Transition"
+        >
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-sky-500/20 bg-[#0d111a] p-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Compass className="h-4 w-4 text-sky-400" />
+                <span className="text-sm font-semibold text-sky-200">5 mục Transition</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Đóng mục lục"
+                className="rounded-lg p-1 text-slate-400 hover:bg-white/5 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <nav className="part2-scrollbar mt-3 flex-1 space-y-1.5 overflow-y-auto">
+              {TRANSITION_NAV_VIEWS.map((sec) => {
+                const active = sec.id === activeViewId;
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    onClick={() => handleSelectView(sec.id)}
+                    className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
+                      active
+                        ? 'border-sky-400/45 bg-sky-500/15 text-sky-100'
+                        : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold">{sec.title}</span>
+                      {sec.badge && (
+                        <span
+                          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${badgeTone(sec.badge)}`}
+                        >
+                          {sec.badge}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 truncate text-[10px] text-slate-400">{sec.subtitle}</p>
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
+
+      {/* Desktop sticky sidebar */}
+      <aside className="hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100vh-6rem)] lg:w-72 lg:shrink-0 lg:flex-col lg:gap-4 lg:self-start">
+        {/* Quick Search Card */}
+        <div className="part2-card shrink-0 rounded-2xl border-sky-500/20 p-3.5">
+          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-300">
+            <Search className="h-3.5 w-3.5" />
+            <span>Quick Search</span>
+          </div>
+          <div className="relative">
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              placeholder="RC, Mail, Opt-Out, STOVE..."
+              className="w-full rounded-xl border border-sky-500/20 bg-[#0d111a] py-2 pl-3 pr-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => onQueryChange('')}
+                aria-label="Xóa từ khóa"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {!normalizedQuery ? (
+            <div className="mt-2.5 flex flex-wrap gap-1">
+              {SUGGESTED_KEYWORDS.map((kw) => (
+                <button
+                  key={kw}
+                  type="button"
+                  onClick={() => onQueryChange(kw)}
+                  className="rounded-md border border-white/10 bg-[#121722] px-2 py-0.5 text-[10px] text-slate-300 transition hover:border-sky-400/40 hover:text-sky-200"
+                >
+                  {kw}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="part2-scrollbar mt-2.5 max-h-60 space-y-1.5 overflow-y-auto pr-0.5">
+              {matches.length === 0 ? (
+                <p className="rounded-lg bg-[#0d111a] px-2.5 py-2 text-[11px] text-slate-400">
+                  Không tìm thấy &ldquo;{query}&rdquo;.
+                </p>
+              ) : (
+                matches.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleSelectView(m.viewId, { anchorId: m.anchorId })}
+                    className="flex w-full items-start justify-between gap-2 rounded-lg border border-sky-500/15 bg-[#0d111a] px-2.5 py-2 text-left transition hover:border-sky-400/45 hover:bg-sky-500/10"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[11px] font-semibold text-sky-200">{m.title}</p>
+                      <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-400">
+                        <span className="text-amber-300">{m.sectionLabel}</span> • {m.snippet}
+                      </p>
+                    </div>
+                    <ArrowUpRight className="mt-0.5 h-3 w-3 shrink-0 text-sky-400/70" />
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 5-View Navigation */}
+        <nav
+          aria-label="Mục lục Transition"
+          className="part2-card part2-scrollbar min-h-0 flex-1 overflow-y-auto rounded-2xl border-sky-500/20 p-2.5"
+        >
+          <div className="mb-1.5 flex items-center justify-between px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <span className="flex items-center gap-2">
+              <Compass className="h-3.5 w-3.5 text-sky-400" />
+              <span>Chuyên mục</span>
+            </span>
+            <span className="font-mono text-[10px] text-sky-300/80">5 mục</span>
+          </div>
+          <ul role="tablist" aria-orientation="vertical" className="space-y-1">
+            {TRANSITION_NAV_VIEWS.map((sec) => {
+              const active = sec.id === activeViewId;
+              return (
+                <li key={sec.id}>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectView(sec.id)}
+                    className={`w-full rounded-xl border px-2.5 py-2 text-left transition ${
+                      active
+                        ? 'border-sky-400/45 bg-gradient-to-r from-sky-500/20 to-sky-500/5 text-sky-100 shadow-sm shadow-sky-500/10'
+                        : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`truncate text-xs ${active ? 'font-bold' : 'font-medium'}`}>
+                        {sec.title}
+                      </span>
+                      {sec.badge && (
+                        <span
+                          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${badgeTone(sec.badge)}`}
+                        >
+                          {sec.badge}
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className={`mt-0.5 truncate text-[10px] ${
+                        active ? 'text-sky-200/75' : 'text-slate-400'
+                      }`}
+                    >
+                      {sec.subtitle}
+                    </p>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      </aside>
+    </>
+  );
+}
