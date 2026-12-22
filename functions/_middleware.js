@@ -1,4 +1,4 @@
-import { checkCharacters } from './lib/characterLookup.js';
+import { PUBLIC_BLACKLIST_SCOPE, checkCharacters } from './lib/characterLookup.js';
 import { withDatabase } from './lib/mongodb.js';
 import { resolveStaticPreviewMeta } from './lib/staticOgMeta.js';
 
@@ -7,6 +7,8 @@ const BOT_UA_RE =
 
 const LOOKUP_TIMEOUT_MS = 4500;
 const MAX_LOBBY_NAMES = 8;
+const OG_BANNER_PATH = '/og-image.png?v=2';
+const HOME_THEME_COLOR = '#7c3aed';
 
 const CLASS_NAMES = {
   berserker: 'Berserker',
@@ -102,7 +104,7 @@ function parsePreviewTarget(url) {
     return { mode: 'single', names: [qRaw] };
   }
 
-  return null;
+  return { mode: 'home' };
 }
 
 function truncateText(text, maxLen, { preserveNewlines = false } = {}) {
@@ -114,12 +116,8 @@ function truncateText(text, maxLen, { preserveNewlines = false } = {}) {
   return `${str.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
 }
 
-function escapeHtmlAttr(value) {
-  return String(value || '')
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+function formatCount(value) {
+  return (Number(value) || 0).toLocaleString('en-US');
 }
 
 function formatIlvl(itemLevel) {
@@ -281,6 +279,46 @@ function buildLobbyPreviewMeta({ results, counts, url }) {
   };
 }
 
+function buildHomePreviewMeta({ counts, url }) {
+  const hasCounts = Boolean(counts && counts.total > 0);
+  const description = hasCounts
+    ? `⛔ ${formatCount(counts.black)} Blacklist · ⚠️ ${formatCount(counts.watch)} Watchlist · ✅ ${formatCount(counts.white)} Whitelist\nTìm nhanh theo tên & alt · Dán ảnh Lobby tự đọc OCR · Roster Snapshot`
+    : 'Tìm nhanh theo tên & alt · Dán ảnh Lobby tự đọc OCR (8 người) · Blacklist, Watchlist, Whitelist & Roster Snapshot.';
+
+  return {
+    title: 'Tra cứu & Check Lobby Lost Ark',
+    siteName: 'LA General',
+    description,
+    themeColor: HOME_THEME_COLOR,
+    image: `${url.origin}${OG_BANNER_PATH}`,
+    twitterCard: 'summary_large_image',
+    url: `${url.origin}/`,
+  };
+}
+
+async function fetchCommunityCountsWithTimeout(env, waitUntil) {
+  let timerId = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = setTimeout(() => reject(new Error('Preview counts timeout')), LOOKUP_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([
+      withDatabase(env, waitUntil, async (db) => {
+        const [black, watch, white] = await Promise.all([
+          db.collection('blacklist').countDocuments(PUBLIC_BLACKLIST_SCOPE),
+          db.collection('watchlist').countDocuments({}),
+          db.collection('whitelist').countDocuments({}),
+        ]);
+        return { black, watch, white, total: black + watch + white };
+      }),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timerId !== null) clearTimeout(timerId);
+  }
+}
+
 async function lookupWithTimeout(env, waitUntil, names) {
   let timerId = null;
   const timeoutPromise = new Promise((_, reject) => {
@@ -299,7 +337,8 @@ async function lookupWithTimeout(env, waitUntil, names) {
 
 function rewriteHtmlWithMeta(baseResponse, meta, { maxAge = 120 } = {}) {
   const twitterCard = meta.twitterCard || 'summary';
-  const siteName = escapeHtmlAttr(meta.siteName || 'LA General');
+  const siteName = meta.siteName || 'LA General';
+  const isOgBanner = /\/og-image\.png(\?|$)/i.test(String(meta.image || ''));
 
   const rewriter = new HTMLRewriter()
     .on('title', {
@@ -317,6 +356,16 @@ function rewriteHtmlWithMeta(baseResponse, meta, { maxAge = 120 } = {}) {
         el.setAttribute('content', meta.description);
       },
     })
+    .on('meta[property="og:site_name"]', {
+      element(el) {
+        el.setAttribute('content', siteName);
+      },
+    })
+    .on('meta[property="og:url"]', {
+      element(el) {
+        el.setAttribute('content', meta.url);
+      },
+    })
     .on('meta[property="og:title"]', {
       element(el) {
         el.setAttribute('content', meta.title);
@@ -330,6 +379,21 @@ function rewriteHtmlWithMeta(baseResponse, meta, { maxAge = 120 } = {}) {
     .on('meta[property="og:image"]', {
       element(el) {
         el.setAttribute('content', meta.image);
+      },
+    })
+    .on('meta[property="og:image:width"]', {
+      element(el) {
+        if (!isOgBanner) el.remove();
+      },
+    })
+    .on('meta[property="og:image:height"]', {
+      element(el) {
+        if (!isOgBanner) el.remove();
+      },
+    })
+    .on('meta[property="og:image:alt"]', {
+      element(el) {
+        el.setAttribute('content', meta.title);
       },
     })
     .on('meta[name="twitter:card"]', {
@@ -350,14 +414,6 @@ function rewriteHtmlWithMeta(baseResponse, meta, { maxAge = 120 } = {}) {
     .on('meta[name="twitter:image"]', {
       element(el) {
         el.setAttribute('content', meta.image);
-      },
-    })
-    .on('head', {
-      element(el) {
-        el.append(
-          `<meta property="og:site_name" content="${siteName}" />\n<meta property="og:url" content="${escapeHtmlAttr(meta.url)}" />`,
-          { html: true },
-        );
       },
     });
 
@@ -405,6 +461,17 @@ export async function onRequest({ request, env, waitUntil, next }) {
   const contentType = (baseResponse.headers.get('content-type') || '').toLowerCase();
   if (!baseResponse.ok || !contentType.includes('text/html')) {
     return baseResponse;
+  }
+
+  if (target.mode === 'home') {
+    let counts = null;
+    try {
+      counts = await fetchCommunityCountsWithTimeout(env, waitUntil);
+    } catch (err) {
+      console.warn('OG home counts lookup failed:', err?.message || err);
+    }
+    const meta = buildHomePreviewMeta({ counts, url });
+    return rewriteHtmlWithMeta(baseResponse, meta, { maxAge: 300 });
   }
 
   let checkData;
