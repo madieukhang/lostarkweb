@@ -61,7 +61,7 @@ export default function RaidKpiBar({
                 cy="56"
                 r={radius}
                 fill="none"
-                stroke="rgba(63, 63, 70, 0.45)"
+                stroke="var(--admin-ring-track, rgba(63, 63, 70, 0.45))"
                 strokeWidth="10"
               />
               <circle

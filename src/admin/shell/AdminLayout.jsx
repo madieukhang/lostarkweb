@@ -4,9 +4,11 @@ import {
   ExternalLink,
   LogOut,
   Menu,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  Sun,
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -27,10 +29,22 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { lockBodyScroll } from '@/lib/scrollLock';
 import { SYNC_HEALTH_QUERY_KEY } from '../features/sync-health/queries';
 import { adminFetch } from '../lib/http';
+import { useAdminPreferences } from '../lib/preferences';
 import { ADMIN_ROUTES } from '../registry';
 import AdminCommandPalette from './AdminCommandPalette';
 
 const SIDEBAR_COLLAPSED_KEY = 'la_admin_sidebar_collapsed_v1';
+
+const SCALE_OPTIONS = [
+  { id: 'compact', label: 'Gọn' },
+  { id: 'medium', label: 'Vừa' },
+  { id: 'large', label: 'Lớn' },
+];
+
+const THEME_OPTIONS = [
+  { id: 'graphite', label: 'Tối', Icon: Moon },
+  { id: 'light', label: 'Sáng', Icon: Sun },
+];
 
 function loadSidebarCollapsed() {
   if (typeof window === 'undefined' || !window.localStorage) return false;
@@ -69,7 +83,17 @@ function ManagerAvatar({ manager, className = 'h-7 w-7 text-[11px]' }) {
   );
 }
 
-function ManagerMenuContent({ manager, onOpenSearch, onLogout, loggingOut, onClose }) {
+function ManagerMenuContent({
+  manager,
+  onOpenSearch,
+  onLogout,
+  loggingOut,
+  onClose,
+  theme,
+  onChangeTheme,
+  scale,
+  onChangeScale,
+}) {
   return (
     <div className="space-y-1">
       {manager && (
@@ -86,6 +110,54 @@ function ManagerMenuContent({ manager, onOpenSearch, onLogout, loggingOut, onClo
           </div>
         </div>
       )}
+
+      <div className="h-px bg-zinc-800/90" />
+
+      {/* Display preferences (theme + font scale) for desktop/mobile access */}
+      <div className="space-y-2 px-2 py-1.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+          Hiển thị
+        </p>
+        <div className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-800 bg-zinc-950/70 p-0.5">
+          {THEME_OPTIONS.map(({ id, label, Icon }) => {
+            const active = theme === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onChangeTheme?.(id)}
+                className={`inline-flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition ${
+                  active
+                    ? 'bg-violet-600 text-white shadow-sm'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="grid grid-cols-3 gap-1 rounded-lg border border-zinc-800 bg-zinc-950/70 p-0.5">
+          {SCALE_OPTIONS.map((opt) => {
+            const active = scale === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeScale?.(opt.id)}
+                className={`inline-flex h-7 items-center justify-center rounded-md text-xs font-medium transition ${
+                  active
+                    ? 'bg-violet-600 text-white shadow-sm'
+                    : 'text-zinc-400 hover:text-zinc-100'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="h-px bg-zinc-800/90" />
 
@@ -135,6 +207,7 @@ function ManagerMenuContent({ manager, onOpenSearch, onLogout, loggingOut, onClo
 
 export default function AdminLayout() {
   const { manager } = useOutletContext() || {};
+  const { theme, setTheme, toggleTheme, scale, setScale } = useAdminPreferences();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -324,7 +397,7 @@ export default function AdminLayout() {
                         <span className="truncate">{label}</span>
                       </span>
                       {badgeCount > 0 && (
-                        <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full border border-red-500/35 bg-red-500/15 px-1 font-mono text-[10px] font-semibold leading-none tabular-nums text-red-200">
+                        <span className="inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full border border-red-500/35 bg-red-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-red-200">
                           {badgeCount > 99 ? '99+' : badgeCount}
                         </span>
                       )}
@@ -416,6 +489,10 @@ export default function AdminLayout() {
                 onLogout={handleLogout}
                 loggingOut={loggingOut}
                 onClose={() => setDesktopPopoverOpen(false)}
+                theme={theme}
+                onChangeTheme={setTheme}
+                scale={scale}
+                onChangeScale={setScale}
               />
             </PopoverContent>
           </Popover>
@@ -455,6 +532,48 @@ export default function AdminLayout() {
             </div>
 
             <div className="flex items-center gap-2">
+              {/* Font Scale Segmented Control (Desktop) */}
+              <div
+                role="radiogroup"
+                aria-label="Chọn cỡ chữ"
+                className="hidden h-8 items-center rounded-lg border border-zinc-800 bg-zinc-900/90 p-0.5 lg:inline-flex"
+              >
+                {SCALE_OPTIONS.map((opt) => {
+                  const checked = scale === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      onClick={() => setScale(opt.id)}
+                      className={`h-full rounded-md px-2 text-xs font-medium transition ${
+                        checked
+                          ? 'bg-violet-600 text-white shadow-sm'
+                          : 'text-zinc-400 hover:text-zinc-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Theme Toggle (Graphite Dark / Clean Light) */}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title={theme === 'light' ? 'Chuyển sang giao diện Tối' : 'Chuyển sang giao diện Sáng'}
+                aria-label={theme === 'light' ? 'Chuyển sang giao diện Tối' : 'Chuyển sang giao diện Sáng'}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/90 text-zinc-300 transition hover:border-violet-500/40 hover:text-white"
+              >
+                {theme === 'light' ? (
+                  <Moon className="h-3.5 w-3.5 text-violet-400" />
+                ) : (
+                  <Sun className="h-3.5 w-3.5 text-amber-300" />
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={() => setCmdOpen(true)}
@@ -487,6 +606,10 @@ export default function AdminLayout() {
                       onLogout={handleLogout}
                       loggingOut={loggingOut}
                       onClose={() => setMobilePopoverOpen(false)}
+                      theme={theme}
+                      onChangeTheme={setTheme}
+                      scale={scale}
+                      onChangeScale={setScale}
                     />
                   </PopoverContent>
                 </Popover>
@@ -561,7 +684,7 @@ export default function AdminLayout() {
                           <span className="truncate">{label}</span>
                         </span>
                         {badgeCount > 0 && (
-                          <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full border border-red-500/35 bg-red-500/15 px-1 font-mono text-[10px] font-semibold leading-none tabular-nums text-red-200">
+                          <span className="inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full border border-red-500/35 bg-red-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-red-200">
                             {badgeCount > 99 ? '99+' : badgeCount}
                           </span>
                         )}

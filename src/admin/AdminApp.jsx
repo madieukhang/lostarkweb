@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { AdminPreferencesProvider, useAdminPreferences } from './lib/preferences';
 import { ADMIN_ROUTES } from './registry';
 import AdminLayout from './shell/AdminLayout';
 import AdminLogin from './shell/AdminLogin';
@@ -23,9 +24,15 @@ const queryClient = new QueryClient({
 
 const defaultRoutePath = ADMIN_ROUTES[0]?.path || 'raid-check';
 
-export default function AdminApp() {
+function AdminAppShell() {
+  const { theme, scale } = useAdminPreferences();
+
   return (
-    <div className="admin-root min-h-screen bg-background text-foreground antialiased">
+    <div
+      className="admin-root min-h-screen bg-background text-foreground antialiased"
+      data-admin-theme={theme}
+      data-admin-scale={scale}
+    >
       <QueryClientProvider client={queryClient}>
         <TooltipProvider delayDuration={250} disableHoverableContent>
           <Routes>
@@ -54,9 +61,17 @@ export default function AdminApp() {
               </Route>
             </Route>
           </Routes>
-          <Toaster position="bottom-right" />
+          <Toaster position="bottom-right" theme={theme === 'light' ? 'light' : 'dark'} />
         </TooltipProvider>
       </QueryClientProvider>
     </div>
+  );
+}
+
+export default function AdminApp() {
+  return (
+    <AdminPreferencesProvider>
+      <AdminAppShell />
+    </AdminPreferencesProvider>
   );
 }
