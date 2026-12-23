@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BarChart3, Plus, Search, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, Plus, ScrollText, Search, Sparkles } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
 
@@ -12,9 +12,11 @@ export default function Navbar({ onOpenAddModal }) {
         ? 'bg-amber-500/20 text-amber-200 shadow-sm ring-1 ring-amber-400/50'
         : accent === 'cyan'
           ? 'bg-sky-500/20 text-sky-200 shadow-sm ring-1 ring-sky-400/50'
-          : 'bg-zinc-800 text-white shadow-sm ring-1 ring-violet-500/40';
+          : accent === 'emerald'
+            ? 'bg-emerald-500/20 text-emerald-200 shadow-sm ring-1 ring-emerald-400/50'
+            : 'bg-zinc-800 text-white shadow-sm ring-1 ring-violet-500/40';
 
-    return `inline-flex items-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition sm:gap-1.5 sm:px-3 sm:text-sm ${
+    return `inline-flex items-center gap-1 rounded-full px-1.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition sm:gap-1.5 sm:px-3 sm:text-sm ${
       active ? activeTone : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
     }`;
   };
@@ -85,6 +87,19 @@ export default function Navbar({ onOpenAddModal }) {
                   }`}
                 />
                 <span>Transition</span>
+              </>
+            )}
+          </NavLink>
+          <NavLink to="/patch-notes" className={({ isActive }) => pillLinkClass(isActive, 'emerald')}>
+            {({ isActive }) => (
+              <>
+                <ScrollText
+                  className={`hidden h-3.5 w-3.5 shrink-0 sm:block ${
+                    isActive ? 'text-emerald-300' : 'text-emerald-400/80'
+                  }`}
+                />
+                <span className="sm:hidden">Notes</span>
+                <span className="hidden sm:inline">Patch Notes</span>
               </>
             )}
           </NavLink>

@@ -8,6 +8,7 @@ import Stats from './pages/Stats';
 const AdminApp = lazy(() => import('./admin/AdminApp'));
 const Part2Guide = lazy(() => import('./pages/Part2Guide'));
 const TransitionGuide = lazy(() => import('./pages/TransitionGuide'));
+const PatchNotesGuide = lazy(() => import('./pages/PatchNotesGuide'));
 
 function NotFound() {
   return (
@@ -66,6 +67,14 @@ function TransitionFallback() {
   );
 }
 
+function PatchNotesFallback() {
+  return (
+    <div className="part2-root flex min-h-screen items-center justify-center pt-16 text-sm text-emerald-200">
+      Đang tải Lost Ark Part 2 Full Patch Notes...
+    </div>
+  );
+}
+
 function PublicShell() {
   return (
     <PublicLayout>
@@ -92,6 +101,15 @@ function PublicShell() {
             }
           />
           <Route path="/transition-key-dates" element={<Navigate to="/transition" replace />} />
+          <Route
+            path="/patch-notes"
+            element={
+              <Suspense fallback={<PatchNotesFallback />}>
+                <PatchNotesGuide />
+              </Suspense>
+            }
+          />
+          <Route path="/part2-patch-notes" element={<Navigate to="/patch-notes" replace />} />
           <Route path="/blacklist" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

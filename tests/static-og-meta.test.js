@@ -115,3 +115,52 @@ test('resolveStaticPreviewMeta maps /transition, /transition-key-dates, and all 
     resolveStaticPreviewMeta(new URL(`${ORIGIN}/transition`))?.title,
   );
 });
+
+test('resolveStaticPreviewMeta maps /patch-notes, /part2-patch-notes, and all 7 tabs', () => {
+  for (const path of ['/patch-notes', '/patch-notes/', '/part2-patch-notes', '/part2-patch-notes/']) {
+    const meta = resolveStaticPreviewMeta(new URL(`${ORIGIN}${path}`));
+    assert.ok(meta, `expected meta for ${path}`);
+    assert.match(meta.title, /Patch Notes Part 2/);
+    assert.equal(meta.themeColor, '#10B981');
+    assert.equal(meta.twitterCard, 'summary_large_image');
+    assert.equal(meta.siteName, 'LA General · Patch Notes Hub');
+    assert.equal(meta.image, `${ORIGIN}/patch-notes/hero.webp`);
+  }
+
+  const tabs = [
+    ['raids-gold', /Raids & Gold/, '#10B981'],
+    ['gear-honing', /16 slot/, '#D4AF37'],
+    ['gems-builds', /Gem Lv\.12/, '#38BDF8'],
+    ['balance', /Class Balance 30 Class/, '#F59E0B'],
+    ['story-activities', /Tracer/, '#8B5CF6'],
+    ['world-roster', /Aldebaran/, '#14B8A6'],
+    ['events-updates', /Ark Booster/, '#EF4444'],
+  ];
+
+  const titles = new Set();
+  for (const [tab, re, color] of tabs) {
+    const meta = resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes?tab=${tab}`));
+    assert.ok(meta, `expected meta for tab=${tab}`);
+    assert.match(meta.title, re);
+    assert.equal(meta.themeColor, color);
+    titles.add(meta.title);
+  }
+  assert.equal(titles.size, 7);
+
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes?tab=raids`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes?tab=raids-gold`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes?tab=classes`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes?tab=balance`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes?tab=express`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes?tab=events-updates`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes?tab=unknown-xyz`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes`))?.title,
+  );
+});

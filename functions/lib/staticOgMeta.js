@@ -123,6 +123,79 @@ const TRANSITION_TAB_META = {
   },
 };
 
+const LEGACY_PATCH_NOTES_TAB_MAP = {
+  'raids-gold': 'raids-gold',
+  raids: 'raids-gold',
+  gold: 'raids-gold',
+  'gear-honing': 'gear-honing',
+  gear: 'gear-honing',
+  honing: 'gear-honing',
+  'gems-builds': 'gems-builds',
+  gems: 'gems-builds',
+  builds: 'gems-builds',
+  balance: 'balance',
+  classes: 'balance',
+  'class-balance': 'balance',
+  'story-activities': 'story-activities',
+  story: 'story-activities',
+  activities: 'story-activities',
+  tracer: 'story-activities',
+  'world-roster': 'world-roster',
+  world: 'world-roster',
+  roster: 'world-roster',
+  islands: 'world-roster',
+  'events-updates': 'events-updates',
+  events: 'events-updates',
+  updates: 'events-updates',
+  express: 'events-updates',
+  booster: 'events-updates',
+};
+
+const PATCH_NOTES_TAB_META = {
+  'raids-gold': {
+    title: 'Patch Notes Part 2 — Raids & Gold, Reward CP & Golden Compass',
+    description:
+      'Giới hạn 2 raid nhận Gold/nhân vật, bảng Gold Belgardin / Serca / Horizon Cathedral (Companion & Party), Reward CP 9 bậc & Golden Compass (KR 23/12/2026).',
+    themeColor: '#10B981',
+  },
+  'gear-honing': {
+    title: 'Patch Notes Part 2 — Trang bị 16 slot, Honing, Refining & Sidereal',
+    description:
+      'Bảng chuyển đổi T4 từng món, quy đổi phụ kiện & bracelet, Slot Honing +25, Refining, Magick Infusion & hoàn trả Sidereal / Ella.',
+    themeColor: '#D4AF37',
+  },
+  'gems-builds': {
+    title: 'Patch Notes Part 2 — Roster Gem Lv.12, Engraving, Thẻ bài & Ark Passive',
+    description:
+      'Bảng hiệu ứng Gem Lv.11–12 (Radiant Lv.1–2), Ability Stone → 5 ô Engraving Lv.7, Light of Salvation, Karma, Prowess & thay đổi chỉ số chiến đấu.',
+    themeColor: '#38BDF8',
+  },
+  balance: {
+    title: 'Patch Notes Part 2 — Class Balance 30 Class (745 dòng EN) & Trixion',
+    description:
+      'Bộ lọc tương tác cho toàn bộ 30 class (Skills, Ark Passive, Ark Grid, Supports only), Hyper Awakening +80%, Super Save & Trixion mới.',
+    themeColor: '#F59E0B',
+  },
+  'story-activities': {
+    title: 'Patch Notes Part 2 — Cadarum, Sacria, Tracer & Guardian Frontier',
+    description:
+      'Class mới Tracer (Female Gunner), Companion Expedition, Adventurer Requests (Alt+A), Guardian Frontier 15 màn & World Boss 40 người.',
+    themeColor: '#8B5CF6',
+  },
+  'world-roster': {
+    title: 'Patch Notes Part 2 — 17 đảo Aldebaran, Sea Fishing & Trade Skills',
+    description:
+      'Sea of Aldebaran, Adventure Islands, tàu & thủy thủ (Pirate Coins 20:1), Sea Fishing, Adventure Tome Part 2, Toypia, Pets & Guild activity.',
+    themeColor: '#14B8A6',
+  },
+  'events-updates': {
+    title: 'Patch Notes Part 2 — Ark Booster, Hot Time, Paradise S5 & DLSS 4.5',
+    description:
+      'Ark Booster miễn phí (<1725) & Booster Plus (1700–1740), Snowflake Festival, Hot Time, Paradise Season 5, giảm 18–46% loading & Bug fixes.',
+    themeColor: '#EF4444',
+  },
+};
+
 function normalizePath(pathname) {
   const raw = String(pathname || '/');
   if (raw.length > 1 && raw.endsWith('/')) {
@@ -167,6 +240,22 @@ export function resolveStaticPreviewMeta(url) {
       image: TRANSITION_HERO_IMAGE,
       twitterCard: 'summary_large_image',
       siteName: 'LA General · Transition Hub',
+      url: url.toString(),
+    };
+  }
+
+  if (pathname === '/patch-notes' || pathname === '/part2-patch-notes') {
+    const rawTab = (url.searchParams.get('tab') || '').trim().toLowerCase();
+    const tabKey = LEGACY_PATCH_NOTES_TAB_MAP[rawTab] || 'raids-gold';
+    const tabMeta = PATCH_NOTES_TAB_META[tabKey];
+
+    return {
+      title: tabMeta.title,
+      description: tabMeta.description,
+      themeColor: tabMeta.themeColor,
+      image: `${url.origin}/patch-notes/hero.webp`,
+      twitterCard: 'summary_large_image',
+      siteName: 'LA General · Patch Notes Hub',
       url: url.toString(),
     };
   }
