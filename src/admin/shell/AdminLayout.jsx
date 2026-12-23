@@ -425,7 +425,7 @@ export default function AdminLayout() {
       {/* Right Content Column (NO overflow-hidden so child sticky top-14 works!) */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="admin-glass sticky top-0 z-30 h-14 shrink-0 border-b border-white/10">
-          <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="mx-auto flex h-full max-w-[1760px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <Button
                 type="button"
@@ -495,7 +495,7 @@ export default function AdminLayout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-[1760px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <Outlet />
         </main>
       </div>
