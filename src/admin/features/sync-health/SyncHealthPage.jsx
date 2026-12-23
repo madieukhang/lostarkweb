@@ -1,0 +1,304 @@
+import { AlertCircle, CheckCircle2, Eye, EyeOff, RefreshCw, SearchX } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { loadHiddenMemberIds, saveHiddenMemberIds } from '../raid-check/hiddenMembers';
+import SyncHealthFilters from './components/SyncHealthFilters';
+import SyncHealthKpiBar from './components/SyncHealthKpiBar';
+import SyncHealthMemberCard from './components/SyncHealthMemberCard';
+import { useSyncHealthOverview } from './queries';
+import {
+  computeSyncHealthSummary,
+  filterSyncHealthMembers,
+  normalizeHealthFilter,
+  normalizeSyncModeFilter,
+} from './selectors';
+
+export default function SyncHealthPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [hiddenIds, setHiddenIds] = useState(() => loadHiddenMemberIds());
+  const [showHidden, setShowHidden] = useState(false);
+  const [expandedIds, setExpandedIds] = useState(() => new Set());
+  const [expandAllOverride, setExpandAllOverride] = useState(null);
+
+  const { data: response, isLoading, isFetching, isError, error, refetch } =
+    useSyncHealthOverview();
+
+  const search = searchParams.get('q') || '';
+  const healthFilter = normalizeHealthFilter(searchParams.get('filter') || 'all');
+  const syncMode = normalizeSyncModeFilter(searchParams.get('mode') || 'all');
+
+  const updateParams = (patch) => {
+    const nextQ = patch.q !== undefined ? patch.q : search;
+    const nextFilter =
+      patch.filter !== undefined ? normalizeHealthFilter(patch.filter) : healthFilter;
+    const nextMode =
+      patch.mode !== undefined ? normalizeSyncModeFilter(patch.mode) : syncMode;
+
+    const params = new URLSearchParams();
+    if (nextQ.trim()) params.set('q', nextQ);
+    if (nextFilter !== 'all') params.set('filter', nextFilter);
+    if (nextMode !== 'all') params.set('mode', nextMode);
+    setSearchParams(params, { replace: true });
+  };
+
+  const resetFilters = () => {
+    setExpandedIds(new Set());
+    setExpandAllOverride(null);
+    setSearchParams(new URLSearchParams(), { replace: true });
+  };
+
+  useEffect(() => {
+    setExpandedIds(new Set());
+    setExpandAllOverride(null);
+  }, [healthFilter, syncMode]);
+
+  const allMembers = response?.data?.members || [];
+  const meta = response?.meta || {};
+  const nowMs = meta.generatedAt || Date.now();
+
+  const activeMembers = useMemo(
+    () => allMembers.filter((m) => !hiddenIds.has(m.discordId)),
+    [allMembers, hiddenIds],
+  );
+  const hiddenMembers = useMemo(
+    () => allMembers.filter((m) => hiddenIds.has(m.discordId)),
+    [allMembers, hiddenIds],
+  );
+
+  const poolMembers = showHidden ? hiddenMembers : activeMembers;
+
+  const summary = useMemo(() => computeSyncHealthSummary(activeMembers), [activeMembers]);
+
+  const filteredMembers = useMemo(
+    () => filterSyncHealthMembers(poolMembers, { search, healthFilter, syncMode }),
+    [poolMembers, search, healthFilter, syncMode],
+  );
+
+  const hasSpecificFilter = Boolean(search.trim()) || healthFilter !== 'all' || syncMode !== 'all';
+
+  const isMemberExpanded = (member) => {
+    if (expandAllOverride !== null) return expandAllOverride;
+    if (expandedIds.has(member.discordId)) return !defaultExpanded(member);
+    return defaultExpanded(member);
+  };
+
+  const defaultExpanded = (member) => {
+    if (hasSpecificFilter && filteredMembers.length <= 10) return true;
+    return member.healthStatus === 'critical';
+  };
+
+  const toggleMemberExpand = (discordId) => {
+    setExpandAllOverride(null);
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(discordId)) next.delete(discordId);
+      else next.add(discordId);
+      return next;
+    });
+  };
+
+  const allExpanded =
+    filteredMembers.length > 0 && filteredMembers.every((m) => isMemberExpanded(m));
+
+  const toggleExpandAll = () => {
+    setExpandedIds(new Set());
+    setExpandAllOverride(!allExpanded);
+  };
+
+  const toggleHiddenMember = (member) => {
+    const id = member.discordId;
+    const willHide = !hiddenIds.has(id);
+    setHiddenIds((prev) => {
+      const next = new Set(prev);
+      if (willHide) next.add(id);
+      else next.delete(id);
+      saveHiddenMemberIds(next);
+      return next;
+    });
+
+    toast(willHide ? `Đã ẩn ${member.displayName}` : `Đã hiện lại ${member.displayName}`, {
+      description: 'Chỉ áp dụng trên trình duyệt này (đồng bộ với Raid Check).',
+      action: {
+        label: 'Hoàn tác',
+        onClick: () => {
+          setHiddenIds((prev) => {
+            const reverted = new Set(prev);
+            if (willHide) reverted.delete(id);
+            else reverted.add(id);
+            saveHiddenMemberIds(reverted);
+            return reverted;
+          });
+        },
+      },
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-12">
+          <Skeleton className="h-32 rounded-2xl bg-zinc-900 lg:col-span-4" />
+          <Skeleton className="h-32 rounded-2xl bg-zinc-900 lg:col-span-3" />
+          <Skeleton className="h-32 rounded-2xl bg-zinc-900 lg:col-span-2" />
+          <Skeleton className="h-32 rounded-2xl bg-zinc-900 lg:col-span-3" />
+        </div>
+        <Skeleton className="h-14 rounded-2xl bg-zinc-900" />
+        <div className="space-y-2.5">
+          <Skeleton className="h-16 rounded-xl bg-zinc-900" />
+          <Skeleton className="h-16 rounded-xl bg-zinc-900" />
+          <Skeleton className="h-16 rounded-xl bg-zinc-900" />
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-6 text-sm text-red-100">
+        <div className="flex items-start gap-3">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-400" />
+          <div className="space-y-3">
+            <div>
+              <h2 className="font-semibold text-white">Không tải được dữ liệu Sync Health</h2>
+              <p className="mt-1 text-xs text-red-200/90">
+                {error?.message || 'Đã xảy ra lỗi khi truy vấn dữ liệu sức khỏe đồng bộ.'}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              className="gap-1.5 border-red-400/40 bg-red-500/10 text-xs text-red-100 hover:bg-red-500/20"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Thử lại</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-white">
+            Sync &amp; Roster Health
+          </h1>
+          <p className="text-xs text-zinc-400">
+            Theo dõi trạng thái đồng bộ Auto/Local, Public Log tắt, lỗi refresh và biến động roster trong 7 ngày.
+          </p>
+        </div>
+        {hiddenMembers.length > 0 && showHidden && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setShowHidden(false)}
+            className="h-8 gap-1.5 border-violet-500/40 bg-violet-500/10 text-xs text-violet-200 hover:bg-violet-500/20"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>Quay lại danh sách chính</span>
+          </Button>
+        )}
+      </div>
+
+      <SyncHealthKpiBar
+        summary={summary}
+        meta={meta}
+        activeHealthFilter={healthFilter}
+        activeSyncMode={syncMode}
+        onSelectHealthFilter={(next) => {
+          setShowHidden(false);
+          updateParams({ filter: next });
+        }}
+        onSelectSyncMode={(next) => {
+          setShowHidden(false);
+          updateParams({ mode: next });
+        }}
+      />
+
+      <SyncHealthFilters
+        search={search}
+        healthFilter={healthFilter}
+        syncMode={syncMode}
+        onChangeSearch={(q) => updateParams({ q })}
+        onChangeHealthFilter={(filter) => updateParams({ filter })}
+        onChangeSyncMode={(mode) => updateParams({ mode })}
+        onResetFilters={resetFilters}
+        allExpanded={allExpanded}
+        onToggleExpandAll={toggleExpandAll}
+        onRefreshData={() => refetch()}
+        isFetching={isFetching}
+        visibleCount={filteredMembers.length}
+        hiddenCount={hiddenMembers.length}
+        showHidden={showHidden}
+        onToggleShowHidden={() => setShowHidden((prev) => !prev)}
+      />
+
+      {showHidden && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-violet-500/30 bg-violet-500/10 px-3.5 py-2 text-xs text-violet-100">
+          <span className="flex items-center gap-2">
+            <EyeOff className="h-3.5 w-3.5 text-violet-300" />
+            Đang xem <strong>{hiddenMembers.length}</strong> member đã ẩn (dùng chung với Raid Check).
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowHidden(false)}
+            className="font-medium text-violet-300 hover:text-white hover:underline"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
+      {filteredMembers.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-zinc-800 bg-[#111114] p-10 text-center">
+          {hasSpecificFilter ? (
+            <>
+              <SearchX className="mx-auto h-8 w-8 text-zinc-600" />
+              <p className="mt-3 text-sm font-medium text-zinc-200">
+                Không có member nào khớp bộ lọc hiện tại
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={resetFilters}
+                className="mt-4 border-zinc-700 bg-zinc-900 text-xs text-zinc-200 hover:bg-zinc-800"
+              >
+                Đặt lại bộ lọc
+              </Button>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500/80" />
+              <p className="mt-3 text-sm font-medium text-zinc-200">
+                Chưa có dữ liệu member để hiển thị
+              </p>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {filteredMembers.map((member) => (
+            <SyncHealthMemberCard
+              key={member.discordId}
+              member={member}
+              nowMs={nowMs}
+              expanded={isMemberExpanded(member)}
+              isHidden={hiddenIds.has(member.discordId)}
+              onToggleExpand={() => toggleMemberExpand(member.discordId)}
+              onToggleHidden={toggleHiddenMember}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

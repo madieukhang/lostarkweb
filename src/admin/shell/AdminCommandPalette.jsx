@@ -7,6 +7,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldAlert,
   Swords,
   User,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { lockBodyScroll } from '@/lib/scrollLock';
 import { RAID_CHECK_QUERY_KEY } from '../features/raid-check/queries';
+import { SYNC_HEALTH_QUERY_KEY } from '../features/sync-health/queries';
 import { ADMIN_ROUTES } from '../registry';
 
 const GROUP_ORDER = ['Điều hướng', 'Hành động nhanh', 'Raid', 'Member'];
@@ -94,6 +96,27 @@ export default function AdminCommandPalette({ open, onClose }) {
         run: () => {
           queryClient.invalidateQueries({ queryKey: RAID_CHECK_QUERY_KEY });
           toast.success('Đang làm mới dữ liệu Raid Check...');
+        },
+      },
+      {
+        id: 'action-sync-health-critical',
+        group: 'Hành động nhanh',
+        label: 'Lọc Sync Health lỗi / Public Log tắt',
+        hint: 'Filter: critical',
+        keywords: 'sync health loi error public log tat private',
+        Icon: ShieldAlert,
+        run: () => navigate('/admin/sync-health?filter=critical'),
+      },
+      {
+        id: 'action-sync-health-refresh',
+        group: 'Hành động nhanh',
+        label: 'Làm mới dữ liệu Sync Health',
+        hint: 'Invalidate cache',
+        keywords: 'refresh lam moi sync health reload',
+        Icon: RefreshCw,
+        run: () => {
+          queryClient.invalidateQueries({ queryKey: SYNC_HEALTH_QUERY_KEY });
+          toast.success('Đang làm mới dữ liệu Sync Health...');
         },
       },
     );
