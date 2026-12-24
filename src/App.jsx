@@ -9,6 +9,7 @@ const AdminApp = lazy(() => import('./admin/AdminApp'));
 const Part2Guide = lazy(() => import('./pages/Part2Guide'));
 const TransitionGuide = lazy(() => import('./pages/TransitionGuide'));
 const PatchNotesGuide = lazy(() => import('./pages/PatchNotesGuide'));
+const GameGuide = lazy(() => import('./pages/GameGuide'));
 
 function NotFound() {
   return (
@@ -75,6 +76,14 @@ function PatchNotesFallback() {
   );
 }
 
+function GameGuideFallback() {
+  return (
+    <div className="part2-root flex min-h-screen items-center justify-center pt-16 text-sm text-indigo-200">
+      Đang tải Lost Ark Part 2 Game Guide...
+    </div>
+  );
+}
+
 function PublicShell() {
   return (
     <PublicLayout>
@@ -110,6 +119,15 @@ function PublicShell() {
             }
           />
           <Route path="/part2-patch-notes" element={<Navigate to="/patch-notes" replace />} />
+          <Route
+            path="/game-guide"
+            element={
+              <Suspense fallback={<GameGuideFallback />}>
+                <GameGuide />
+              </Suspense>
+            }
+          />
+          <Route path="/guide" element={<Navigate to="/game-guide" replace />} />
           <Route path="/blacklist" element={<Navigate to="/" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

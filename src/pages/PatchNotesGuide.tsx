@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  BookOpen,
   ExternalLink,
   ScrollText,
   Sparkles,
@@ -253,6 +254,13 @@ export default function PatchNotesGuide() {
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       <span>Cẩm nang Part 2 &amp; Gear Converter</span>
+                    </Link>
+                    <Link
+                      to="/game-guide"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-3 py-2 text-xs font-semibold text-indigo-200 backdrop-blur-sm transition hover:bg-indigo-500/25"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      <span>Game Guide (71 trang)</span>
                     </Link>
                   </div>
                 </div>

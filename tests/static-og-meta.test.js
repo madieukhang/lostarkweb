@@ -164,3 +164,45 @@ test('resolveStaticPreviewMeta maps /patch-notes, /part2-patch-notes, and all 7 
     resolveStaticPreviewMeta(new URL(`${ORIGIN}/patch-notes`))?.title,
   );
 });
+
+test('resolveStaticPreviewMeta maps /game-guide, /guide, and all 9 categories', () => {
+  for (const path of ['/game-guide', '/game-guide/', '/guide', '/guide/']) {
+    const meta = resolveStaticPreviewMeta(new URL(`${ORIGIN}${path}`));
+    assert.ok(meta, `expected meta for ${path}`);
+    assert.match(meta.title, /Game Guide Part 2/);
+    assert.equal(meta.themeColor, '#6366F1');
+    assert.equal(meta.twitterCard, 'summary_large_image');
+    assert.equal(meta.siteName, 'LA General · Game Guide Hub');
+  }
+
+  const cats = [
+    ['part2', /Tóm tắt thay đổi/, '#6366F1'],
+    ['basics', /Ark Booster/, '#38BDF8'],
+    ['progression', /Refining/, '#D4AF37'],
+    ['combat', /Trixion/, '#F59E0B'],
+    ['systems', /Golden Compass/, '#14B8A6'],
+    ['contents', /Guardian Frontier/, '#EF4444'],
+    ['stronghold', /Stronghold/, '#10B981'],
+    ['community', /Guild/, '#8B5CF6'],
+    ['currency', /Pheon/, '#EAB308'],
+  ];
+
+  const titles = new Set();
+  for (const [cat, re, color] of cats) {
+    const meta = resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide?cat=${cat}`));
+    assert.ok(meta, `expected meta for cat=${cat}`);
+    assert.match(meta.title, re);
+    assert.equal(meta.themeColor, color);
+    titles.add(meta.title);
+  }
+  assert.equal(titles.size, 9);
+
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide?cat=growth`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide?cat=progression`))?.title,
+  );
+  assert.equal(
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide?cat=invalid-cat`))?.title,
+    resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide`))?.title,
+  );
+});

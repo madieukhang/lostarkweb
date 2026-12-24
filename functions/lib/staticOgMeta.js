@@ -196,6 +196,82 @@ const PATCH_NOTES_TAB_META = {
   },
 };
 
+const LEGACY_GAME_GUIDE_CAT_MAP = {
+  part2: 'part2',
+  basics: 'basics',
+  basic: 'basics',
+  progression: 'progression',
+  growth: 'progression',
+  gear: 'progression',
+  combat: 'combat',
+  systems: 'systems',
+  system: 'systems',
+  contents: 'contents',
+  content: 'contents',
+  stronghold: 'stronghold',
+  estate: 'stronghold',
+  community: 'community',
+  currency: 'currency',
+  shop: 'currency',
+};
+
+const GAME_GUIDE_CAT_META = {
+  part2: {
+    title: 'Game Guide Part 2 — Tóm tắt thay đổi & Hệ thống mới (KR Official)',
+    description:
+      'Bản dịch tiếng Việt đầy đủ 71 trang Smilegate KR GameGuide (9 danh mục): tóm tắt chuyển đổi Part 2, Refining (연마), 16 slot, Magick Infusion, Ark Grid & Companion.',
+    themeColor: '#6366F1',
+  },
+  basics: {
+    title: 'Game Guide Part 2 — Hướng dẫn cơ bản & Ark Booster (8 trang)',
+    description:
+      'Ark Booster, điều khiển cơ bản, giao diện HUD, màn hình chọn nhân vật, hồ sơ nhân vật, di chuyển nhanh, tiện ích & nhiệm vụ.',
+    themeColor: '#38BDF8',
+  },
+  progression: {
+    title: 'Game Guide Part 2 — Tăng trưởng, Refining (연마), Honing & Ark Grid',
+    description:
+      'Đủ 11 hướng dẫn cốt lõi: Growth Management, Trang bị 16 slot, Refining (연마), Slot Honing, Magick Infusion, Engraving, Gem, Ark Grid, Ark Passive, Companion & Cards.',
+    themeColor: '#D4AF37',
+  },
+  combat: {
+    title: 'Game Guide Part 2 — Chiến đấu, Prowess, Combat Analyzer & Trixion',
+    description:
+      'Cơ chế chiến đấu Part 2, chỉ số Combat Stats (Prowess), thông tin & thiết lập kỹ năng, Combat Analyzer và phòng tập Trixion.',
+    themeColor: '#F59E0B',
+  },
+  systems: {
+    title: 'Game Guide Part 2 — Hệ thống, World Map, Golden Compass & Market',
+    description:
+      '13 trang hệ thống: World Map, Golden Compass, Avatar & Stylebook, nhuộm skin, nhạc phổ, Selfie, kho đồ, Market/Auction House, Pet, Trophy & Triport.',
+    themeColor: '#14B8A6',
+  },
+  contents: {
+    title: 'Game Guide Part 2 — Hoạt động, Raids, Guardian Frontier & Sea Fishing',
+    description:
+      '14 trang hoạt động: Adventurer Requests, Companion Expedition, Guardian Frontier, World Boss, Peyto Members, Toypia, Trade Skills, Sailing, Sea Fishing, Paradise & Raids.',
+    themeColor: '#EF4444',
+  },
+  stronghold: {
+    title: 'Game Guide Part 2 — Stronghold / Lãnh địa Roster (5 trang)',
+    description:
+      'Khởi đầu Stronghold, hệ thống chính (chế tạo, phái cử, nông trại), trang trí lãnh địa, cộng đồng & khu vui chơi.',
+    themeColor: '#10B981',
+  },
+  community: {
+    title: 'Game Guide Part 2 — Cộng đồng, Guild, Party/Raid Setup & Mail',
+    description:
+      '8 trang cộng đồng: Guild Part 2, Bạn bè, thiết lập Party & Raid, tương tác, hòm thư, LOATalk/Chat, giao dịch cá nhân & báo cáo.',
+    themeColor: '#8B5CF6',
+  },
+  currency: {
+    title: 'Game Guide Part 2 — Tiền tệ, Pheon, Aldebaran Merchant & Yoz\'s Jar',
+    description:
+      'Hướng dẫn các loại tiền tệ Part 2, cơ chế Pheon, thương hội Aldebaran Merchant Guild và Yoz\'s Jar.',
+    themeColor: '#EAB308',
+  },
+};
+
 function normalizePath(pathname) {
   const raw = String(pathname || '/');
   if (raw.length > 1 && raw.endsWith('/')) {
@@ -256,6 +332,22 @@ export function resolveStaticPreviewMeta(url) {
       image: `${url.origin}/patch-notes/hero.webp`,
       twitterCard: 'summary_large_image',
       siteName: 'LA General · Patch Notes Hub',
+      url: url.toString(),
+    };
+  }
+
+  if (pathname === '/game-guide' || pathname === '/guide') {
+    const rawCat = (url.searchParams.get('cat') || '').trim().toLowerCase();
+    const catKey = LEGACY_GAME_GUIDE_CAT_MAP[rawCat] || 'part2';
+    const catMeta = GAME_GUIDE_CAT_META[catKey];
+
+    return {
+      title: catMeta.title,
+      description: catMeta.description,
+      themeColor: catMeta.themeColor,
+      image: `${url.origin}/patch-notes/hero.webp`,
+      twitterCard: 'summary_large_image',
+      siteName: 'LA General · Game Guide Hub',
       url: url.toString(),
     };
   }

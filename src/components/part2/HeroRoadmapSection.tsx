@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarDays, Compass, ScrollText, ShieldCheck, Sparkles, TrendingUp, Zap } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Compass, ScrollText, ShieldCheck, Sparkles, TrendingUp, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   FIVE_PILLARS,
@@ -78,6 +78,13 @@ export default function HeroRoadmapSection({ onJumpToSection }: HeroRoadmapSecti
                 >
                   <ScrollText className="h-4 w-4" />
                   <span>Full Patch Notes KR 23/12</span>
+                </Link>
+                <Link
+                  to="/game-guide"
+                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/35 bg-indigo-500/12 px-4 py-2.5 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/20 sm:text-sm"
+                >
+                  <BookOpen className="h-4 w-4" />
+                  <span>Game Guide KR (71 trang)</span>
                 </Link>
               </div>
             </div>
