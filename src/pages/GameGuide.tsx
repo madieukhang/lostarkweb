@@ -6,14 +6,18 @@ import {
   CalendarClock,
   ExternalLink,
   Hash,
+  Languages,
   ScrollText,
   Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import GameGuideBlockRenderer from '@/components/gameGuide/GameGuideBlockRenderer';
-import GameGuideLightbox from '@/components/gameGuide/GameGuideLightbox';
+import GameGuideLightbox, {
+  type GameGuideLightboxMode,
+} from '@/components/gameGuide/GameGuideLightbox';
 import GameGuideSidebar from '@/components/gameGuide/GameGuideSidebar';
+import rawOverlays from '@/data/gameGuideOverlays.json';
 import {
   GAME_GUIDE_CATEGORIES,
   GAME_GUIDE_PAGES_META,
@@ -24,8 +28,11 @@ import {
 import type {
   GameGuideCategoryData,
   GameGuideCategoryId,
+  GameGuideOverlayMap,
   GameGuidePage,
 } from '@/data/gameGuideTypes';
+
+const GUIDE_OVERLAYS = rawOverlays as unknown as GameGuideOverlayMap;
 
 const FEATURED_SHORTCUTS: { label: string; catId: GameGuideCategoryId; slug: string }[] = [
   { label: 'Tóm tắt Part 2', catId: 'part2', slug: 'changes-summary' },
@@ -59,6 +66,8 @@ export default function GameGuide() {
   const [query, setQuery] = useState('');
   const [showBackTop, setShowBackTop] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [lightboxMode, setLightboxMode] = useState<GameGuideLightboxMode>('en');
+  const [showOverlaysDefault, setShowOverlaysDefault] = useState(true);
   const [catCache, setCatCache] = useState<Partial<Record<GameGuideCategoryId, GameGuideCategoryData>>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -103,22 +112,30 @@ export default function GameGuide() {
   }, [catCache, activeCatId, activePageSlug]);
 
   // Extract all images and TOC headings for the currently viewed page
-  const { pageImages, imageIndexMap, tocHeadings } = useMemo(() => {
+  const { pageImages, imageIndexMap, tocHeadings, overlayCountOnPage } = useMemo(() => {
     const imgs: string[] = [];
     const idxMap = new Map<string, number>();
     const headings: { id: string; text: string; level: number }[] = [];
+    let overlayCount = 0;
 
     if (activePage) {
       activePage.blocks.forEach((b, bIdx) => {
         if (b.type === 'image' && !idxMap.has(b.src)) {
           idxMap.set(b.src, imgs.length);
           imgs.push(b.src);
+          const ov = GUIDE_OVERLAYS[b.src];
+          if (ov && ov.boxes.length > 0) overlayCount++;
         } else if (b.type === 'heading') {
           headings.push({ id: b.id || `sec-${bIdx}`, text: b.text, level: b.level });
         }
       });
     }
-    return { pageImages: imgs, imageIndexMap: idxMap, tocHeadings: headings };
+    return {
+      pageImages: imgs,
+      imageIndexMap: idxMap,
+      tocHeadings: headings,
+      overlayCountOnPage: overlayCount,
+    };
   }, [activePage]);
 
   // Dynamic Vietnamese SEO & OpenGraph metadata
@@ -295,13 +312,33 @@ export default function GameGuide() {
                 <h2 className="text-2xl font-extrabold leading-snug text-white sm:text-3xl">
                   {activePageMeta.title}
                 </h2>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
-                  <span>Tiếng Hàn: {activePageMeta.krTitle}</span>
-                  {activePageMeta.updatedAt && (
-                    <span className="inline-flex items-center gap-1">
-                      <CalendarClock className="h-3.5 w-3.5 text-slate-500" />
-                      Cập nhật KR: {activePageMeta.updatedAt}
-                    </span>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                    <span>Tiếng Hàn: {activePageMeta.krTitle}</span>
+                    {activePageMeta.updatedAt && (
+                      <span className="inline-flex items-center gap-1">
+                        <CalendarClock className="h-3.5 w-3.5 text-slate-500" />
+                        Cập nhật KR: {activePageMeta.updatedAt}
+                      </span>
+                    )}
+                  </div>
+
+                  {overlayCountOnPage > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowOverlaysDefault((prev) => !prev)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        showOverlaysDefault
+                          ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                          : 'border-white/15 bg-white/5 text-slate-300 hover:border-emerald-400/40 hover:text-emerald-200'
+                      }`}
+                    >
+                      <Languages className="h-3.5 w-3.5" />
+                      <span>
+                        Dịch ảnh EN ({overlayCountOnPage}/{pageImages.length}):{' '}
+                        {showOverlaysDefault ? 'Đang bật' : 'Đang tắt'}
+                      </span>
+                    </button>
                   )}
                 </div>
 
@@ -344,10 +381,16 @@ export default function GameGuide() {
                 </div>
               ) : (
                 <GameGuideBlockRenderer
+                  key={`${activePage.slug}-${showOverlaysDefault}`}
                   blocks={activePage.blocks}
                   pageTitle={activePage.title}
                   imageIndexMap={imageIndexMap}
-                  onOpenImage={(idx) => setLightboxIndex(idx)}
+                  overlays={GUIDE_OVERLAYS}
+                  showOverlaysDefault={showOverlaysDefault}
+                  onOpenImage={(idx, mode = 'en') => {
+                    setLightboxMode(mode);
+                    setLightboxIndex(idx);
+                  }}
                 />
               )}
             </article>
@@ -444,6 +487,8 @@ export default function GameGuide() {
       <GameGuideLightbox
         images={pageImages}
         activeIndex={lightboxIndex}
+        initialMode={lightboxMode}
+        overlays={GUIDE_OVERLAYS}
         pageTitle={activePageMeta.title}
         onChangeIndex={(nextIdx) => setLightboxIndex(nextIdx)}
         onClose={() => setLightboxIndex(null)}

@@ -74,3 +74,10 @@ export interface GameGuideCategoryMeta {
   pageCount: number;
   defaultPageSlug: string;
 }
+
+export interface GameGuideImageOverlay {
+  dims: [number, number];
+  boxes: [number, number, number, number, string][];
+}
+
+export type GameGuideOverlayMap = Record<string, GameGuideImageOverlay>;

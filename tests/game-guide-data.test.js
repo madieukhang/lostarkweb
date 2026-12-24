@@ -115,3 +115,29 @@ test('all 9 GameGuide category JSON files are valid, complete (71 pages), Hangul
   assert.equal(seenSlugs.size, GAME_GUIDE_PAGES_META.length);
   assert.ok(totalImages >= 600, `expected >= 600 CDN images, got ${totalImages}`);
 });
+
+test('gameGuideOverlays.json has valid EN overlays for core Part 2 & Progression screenshots with 0 Hangul', () => {
+  const overlayPath = path.resolve('src/data/gameGuideOverlays.json');
+  assert.ok(fs.existsSync(overlayPath), 'missing gameGuideOverlays.json');
+  const overlays = JSON.parse(fs.readFileSync(overlayPath, 'utf8'));
+  const entries = Object.entries(overlays);
+  assert.ok(entries.length >= 55, `expected >= 55 overlaid images, got ${entries.length}`);
+
+  let totalBoxes = 0;
+  for (const [url, entry] of entries) {
+    assert.ok(url.startsWith('https://cdn-lostark.game.onstove.com/'), `bad overlay url ${url}`);
+    assert.ok(Array.isArray(entry.dims) && entry.dims.length === 2);
+    const [w, h] = entry.dims;
+    assert.ok(w > 0 && h > 0);
+    assert.ok(Array.isArray(entry.boxes) && entry.boxes.length > 0);
+    for (const box of entry.boxes) {
+      assert.equal(box.length, 5);
+      const [x, y, bw, bh, text] = box;
+      assert.ok(x >= 0 && y >= 0 && bw > 0 && bh > 0 && x + bw <= w + 1 && y + bh <= h + 1);
+      assert.ok(typeof text === 'string' && text.trim().length > 0);
+      assert.equal(HANGUL_RE.test(text), false, `Hangul in overlay box: ${text}`);
+      totalBoxes++;
+    }
+  }
+  assert.ok(totalBoxes >= 500, `expected >= 500 overlay labels, got ${totalBoxes}`);
+});
