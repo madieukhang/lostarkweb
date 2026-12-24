@@ -9,3 +9,6 @@
 /api/auth/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store, private
+
+/patch-notes/*
+  Cache-Control: public, max-age=604800, immutable

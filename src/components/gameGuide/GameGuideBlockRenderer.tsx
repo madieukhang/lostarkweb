@@ -155,7 +155,7 @@ export default function GameGuideBlockRenderer({
                   )}
                 </div>
 
-                <span className="pointer-events-none absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black/75 px-2 py-1 text-[10px] font-semibold text-slate-200 opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
+                <span className="pointer-events-none absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black/75 px-2 py-1 text-[10px] font-semibold text-slate-200 opacity-85 backdrop-blur-sm transition sm:opacity-0 sm:group-hover:opacity-100">
                   <Maximize2 className="h-3 w-3" />
                   <span>Phóng to</span>
                 </span>

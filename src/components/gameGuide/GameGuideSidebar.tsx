@@ -1,5 +1,5 @@
 import { ArrowUpRight, BookOpen, ChevronDown, List, Search, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   GAME_GUIDE_CATEGORIES,
   GAME_GUIDE_PAGES_META,
@@ -34,9 +34,13 @@ export default function GameGuideSidebar({
 }: GameGuideSidebarProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-  const [expandedCat, setExpandedCat] = useState<GameGuideCategoryId>(activeCatId);
+  const [expandedCat, setExpandedCat] = useState<GameGuideCategoryId | null>(activeCatId);
 
-  // Keep expanded category synced when user switches category externally
+  // Keep expanded category synced when navigating externally (Hero shortcuts, Prev/Next, browser history)
+  useEffect(() => {
+    setExpandedCat(activeCatId);
+  }, [activeCatId]);
+
   const currentExpanded = expandedCat;
 
   const pagesByCategory = useMemo(() => {
@@ -87,10 +91,12 @@ export default function GameGuideSidebar({
   const handleSelectCategory = (catId: GameGuideCategoryId) => {
     const cat = GAME_GUIDE_CATEGORIES.find((c) => c.id === catId);
     if (!cat) return;
-    setExpandedCat(catId);
-    if (catId !== activeCatId) {
-      onSelectPage(catId, cat.defaultPageSlug);
+    if (catId === activeCatId) {
+      setExpandedCat((prev) => (prev === catId ? null : catId));
+      return;
     }
+    setExpandedCat(catId);
+    onSelectPage(catId, cat.defaultPageSlug);
   };
 
   return (
@@ -249,7 +255,7 @@ export default function GameGuideSidebar({
             <nav className="part2-scrollbar mt-3 flex-1 space-y-1.5 overflow-y-auto">
               {GAME_GUIDE_CATEGORIES.map((cat) => {
                 const isActiveCat = cat.id === activeCatId;
-                const isOpen = cat.id === currentExpanded || isActiveCat;
+                const isOpen = cat.id === currentExpanded;
                 const catPages = pagesByCategory.get(cat.id) ?? [];
 
                 return (

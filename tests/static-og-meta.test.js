@@ -205,4 +205,11 @@ test('resolveStaticPreviewMeta maps /game-guide, /guide, and all 9 categories', 
     resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide?cat=invalid-cat`))?.title,
     resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide`))?.title,
   );
+
+  const refiningBySlug = resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide?page=refining`));
+  const refiningByKr = resolveStaticPreviewMeta(new URL(`${ORIGIN}/game-guide?page=${encodeURIComponent('연마')}`));
+  assert.match(refiningBySlug.title, /Tinh luyện \(Refining\)/);
+  assert.equal(refiningBySlug.themeColor, '#D4AF37');
+  assert.equal(refiningByKr.title, refiningBySlug.title);
+  assert.equal(refiningByKr.themeColor, '#D4AF37');
 });

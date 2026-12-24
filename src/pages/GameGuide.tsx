@@ -169,15 +169,18 @@ export default function GameGuide() {
     const title = `${activePageMeta.title} (${activePageMeta.krTitle}) — Lost Ark Part 2 Game Guide`;
     const desc =
       activePageMeta.snippet ||
-      'Hướng dẫn chính thức Lost Ark Part 2 (Smilegate KR GameGuide) dịch đầy đủ 71 trang tiếng Việt across 9 danh mục.';
+      'Hướng dẫn chính thức Lost Ark Part 2 (Smilegate KR GameGuide) dịch đầy đủ 71 trang tiếng Việt thuộc 9 danh mục.';
+    const ogImg = `${window.location.origin}/patch-notes/hero.webp`;
 
     document.title = title;
     const cleanups = [
       setMetaAttr('meta[name="description"]', 'content', desc),
       setMetaAttr('meta[property="og:title"]', 'content', title),
       setMetaAttr('meta[property="og:description"]', 'content', desc),
+      setMetaAttr('meta[property="og:image"]', 'content', ogImg),
       setMetaAttr('meta[name="twitter:title"]', 'content', title),
       setMetaAttr('meta[name="twitter:description"]', 'content', desc),
+      setMetaAttr('meta[name="twitter:image"]', 'content', ogImg),
     ];
 
     return () => {

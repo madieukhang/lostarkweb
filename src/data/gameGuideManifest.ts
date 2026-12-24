@@ -1106,16 +1106,29 @@ export async function loadGameGuideOverlays(
     case 'part2':
       return (await import('./gameGuideOverlays/part2.json'))
         .default as unknown as GameGuideOverlayMap;
+    case 'basics':
+      return (await import('./gameGuideOverlays/basics.json'))
+        .default as unknown as GameGuideOverlayMap;
     case 'progression':
       return (await import('./gameGuideOverlays/progression.json'))
         .default as unknown as GameGuideOverlayMap;
     case 'combat':
       return (await import('./gameGuideOverlays/combat.json'))
         .default as unknown as GameGuideOverlayMap;
+    case 'systems':
+      return (await import('./gameGuideOverlays/systems.json'))
+        .default as unknown as GameGuideOverlayMap;
     case 'contents':
       return (await import('./gameGuideOverlays/contents.json'))
         .default as unknown as GameGuideOverlayMap;
-    default:
-      return {};
+    case 'stronghold':
+      return (await import('./gameGuideOverlays/stronghold.json'))
+        .default as unknown as GameGuideOverlayMap;
+    case 'community':
+      return (await import('./gameGuideOverlays/community.json'))
+        .default as unknown as GameGuideOverlayMap;
+    case 'currency':
+      return (await import('./gameGuideOverlays/currency.json'))
+        .default as unknown as GameGuideOverlayMap;
   }
 }

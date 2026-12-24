@@ -6,6 +6,7 @@ import { build } from 'esbuild';
 
 const GUIDE_DATA_DIR = path.resolve('src/data/gameGuide');
 const HANGUL_RE = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/;
+const HTML_ENTITY_RE = /&(?:nbsp|amp|lt|gt|quot|rarr|larr|#\d+);/i;
 
 async function loadManifest() {
   const result = await build({
@@ -55,7 +56,9 @@ test('all 9 GameGuide category JSON files are valid, complete (71 pages), Hangul
   for (const catMeta of GAME_GUIDE_CATEGORIES) {
     const filePath = path.join(GUIDE_DATA_DIR, `${catMeta.id}.json`);
     assert.ok(fs.existsSync(filePath), `missing category json ${filePath}`);
-    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const rawCatStr = fs.readFileSync(filePath, 'utf8');
+    assert.equal(HTML_ENTITY_RE.test(rawCatStr), false, `leftover HTML entity in ${catMeta.id}.json`);
+    const data = JSON.parse(rawCatStr);
 
     assert.equal(data.id, catMeta.id);
     assert.equal(data.pages.length, catMeta.pageCount);
@@ -116,13 +119,18 @@ test('all 9 GameGuide category JSON files are valid, complete (71 pages), Hangul
   assert.ok(totalImages >= 600, `expected >= 600 CDN images, got ${totalImages}`);
 });
 
-test('gameGuideOverlays/*.json have valid EN overlays for part2, progression, combat, and contents with 0 Hangul', () => {
+test('gameGuideOverlays/*.json have valid EN overlays for all 9 categories with 0 Hangul', () => {
   const overlayDir = path.resolve('src/data/gameGuideOverlays');
   const expectedCats = [
     ['part2', 2],
+    ['basics', 55],
     ['progression', 55],
     ['combat', 50],
+    ['systems', 110],
     ['contents', 100],
+    ['stronghold', 90],
+    ['community', 45],
+    ['currency', 18],
   ];
 
   let totalImages = 0;
@@ -156,6 +164,6 @@ test('gameGuideOverlays/*.json have valid EN overlays for part2, progression, co
     }
   }
 
-  assert.ok(totalImages >= 220, `expected >= 220 total overlaid images, got ${totalImages}`);
-  assert.ok(totalBoxes >= 2500, `expected >= 2500 total overlay labels, got ${totalBoxes}`);
+  assert.ok(totalImages >= 550, `expected >= 550 total overlaid images, got ${totalImages}`);
+  assert.ok(totalBoxes >= 8000, `expected >= 8000 total overlay labels, got ${totalBoxes}`);
 });
