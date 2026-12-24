@@ -17,12 +17,12 @@ import GameGuideLightbox, {
   type GameGuideLightboxMode,
 } from '@/components/gameGuide/GameGuideLightbox';
 import GameGuideSidebar from '@/components/gameGuide/GameGuideSidebar';
-import rawOverlays from '@/data/gameGuideOverlays.json';
 import {
   GAME_GUIDE_CATEGORIES,
   GAME_GUIDE_PAGES_META,
   GAME_GUIDE_SOURCE_URL,
   loadGameGuideCategory,
+  loadGameGuideOverlays,
   resolveGameGuideLocation,
 } from '@/data/gameGuideManifest';
 import type {
@@ -32,7 +32,7 @@ import type {
   GameGuidePage,
 } from '@/data/gameGuideTypes';
 
-const GUIDE_OVERLAYS = rawOverlays as unknown as GameGuideOverlayMap;
+const EMPTY_OVERLAYS: GameGuideOverlayMap = {};
 
 const FEATURED_SHORTCUTS: { label: string; catId: GameGuideCategoryId; slug: string }[] = [
   { label: 'Tóm tắt Part 2', catId: 'part2', slug: 'changes-summary' },
@@ -69,6 +69,9 @@ export default function GameGuide() {
   const [lightboxMode, setLightboxMode] = useState<GameGuideLightboxMode>('en');
   const [showOverlaysDefault, setShowOverlaysDefault] = useState(true);
   const [catCache, setCatCache] = useState<Partial<Record<GameGuideCategoryId, GameGuideCategoryData>>>({});
+  const [overlayCache, setOverlayCache] = useState<
+    Partial<Record<GameGuideCategoryId, GameGuideOverlayMap>>
+  >({});
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const activeCategoryMeta = useMemo(
@@ -81,29 +84,51 @@ export default function GameGuide() {
     [activePageSlug],
   );
 
-  // Lazy-load the active category's JSON chunk on demand
+  // Lazy-load the active category's JSON chunk & EN overlays on demand
   useEffect(() => {
-    if (catCache[activeCatId]) {
+    const needCat = !catCache[activeCatId];
+    const needOv = !overlayCache[activeCatId];
+    if (!needCat && !needOv) {
       setLoadError(null);
       return;
     }
     let cancelled = false;
     setLoadError(null);
-    loadGameGuideCategory(activeCatId)
-      .then((data) => {
-        if (!cancelled) {
-          setCatCache((prev) => ({ ...prev, [activeCatId]: data }));
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setLoadError(err?.message || 'Không thể tải dữ liệu trang hướng dẫn.');
-        }
-      });
+
+    if (needCat) {
+      loadGameGuideCategory(activeCatId)
+        .then((data) => {
+          if (!cancelled) {
+            setCatCache((prev) => ({ ...prev, [activeCatId]: data }));
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setLoadError(err?.message || 'Không thể tải dữ liệu trang hướng dẫn.');
+          }
+        });
+    }
+
+    if (needOv) {
+      loadGameGuideOverlays(activeCatId)
+        .then((ovData) => {
+          if (!cancelled) {
+            setOverlayCache((prev) => ({ ...prev, [activeCatId]: ovData }));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setOverlayCache((prev) => ({ ...prev, [activeCatId]: EMPTY_OVERLAYS }));
+          }
+        });
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [activeCatId, catCache]);
+  }, [activeCatId, catCache, overlayCache]);
+
+  const activeOverlays = overlayCache[activeCatId] ?? EMPTY_OVERLAYS;
 
   const activePage: GameGuidePage | null = useMemo(() => {
     const catData = catCache[activeCatId];
@@ -123,7 +148,7 @@ export default function GameGuide() {
         if (b.type === 'image' && !idxMap.has(b.src)) {
           idxMap.set(b.src, imgs.length);
           imgs.push(b.src);
-          const ov = GUIDE_OVERLAYS[b.src];
+          const ov = activeOverlays[b.src];
           if (ov && ov.boxes.length > 0) overlayCount++;
         } else if (b.type === 'heading') {
           headings.push({ id: b.id || `sec-${bIdx}`, text: b.text, level: b.level });
@@ -136,7 +161,7 @@ export default function GameGuide() {
       tocHeadings: headings,
       overlayCountOnPage: overlayCount,
     };
-  }, [activePage]);
+  }, [activePage, activeOverlays]);
 
   // Dynamic Vietnamese SEO & OpenGraph metadata
   useEffect(() => {
@@ -385,7 +410,7 @@ export default function GameGuide() {
                   blocks={activePage.blocks}
                   pageTitle={activePage.title}
                   imageIndexMap={imageIndexMap}
-                  overlays={GUIDE_OVERLAYS}
+                  overlays={activeOverlays}
                   showOverlaysDefault={showOverlaysDefault}
                   onOpenImage={(idx, mode = 'en') => {
                     setLightboxMode(mode);
@@ -488,7 +513,7 @@ export default function GameGuide() {
         images={pageImages}
         activeIndex={lightboxIndex}
         initialMode={lightboxMode}
-        overlays={GUIDE_OVERLAYS}
+        overlays={activeOverlays}
         pageTitle={activePageMeta.title}
         onChangeIndex={(nextIdx) => setLightboxIndex(nextIdx)}
         onClose={() => setLightboxIndex(null)}

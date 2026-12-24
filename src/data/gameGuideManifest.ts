@@ -2,6 +2,7 @@ import type {
   GameGuideCategoryData,
   GameGuideCategoryId,
   GameGuideCategoryMeta,
+  GameGuideOverlayMap,
   GameGuidePageMeta,
 } from './gameGuideTypes';
 
@@ -1095,5 +1096,26 @@ export async function loadGameGuideCategory(
       return (await import('./gameGuide/community.json')).default as unknown as GameGuideCategoryData;
     case 'currency':
       return (await import('./gameGuide/currency.json')).default as unknown as GameGuideCategoryData;
+  }
+}
+
+export async function loadGameGuideOverlays(
+  catId: GameGuideCategoryId,
+): Promise<GameGuideOverlayMap> {
+  switch (catId) {
+    case 'part2':
+      return (await import('./gameGuideOverlays/part2.json'))
+        .default as unknown as GameGuideOverlayMap;
+    case 'progression':
+      return (await import('./gameGuideOverlays/progression.json'))
+        .default as unknown as GameGuideOverlayMap;
+    case 'combat':
+      return (await import('./gameGuideOverlays/combat.json'))
+        .default as unknown as GameGuideOverlayMap;
+    case 'contents':
+      return (await import('./gameGuideOverlays/contents.json'))
+        .default as unknown as GameGuideOverlayMap;
+    default:
+      return {};
   }
 }
