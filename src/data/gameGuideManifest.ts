@@ -253,9 +253,9 @@ export const GAME_GUIDE_PAGES_META: GameGuidePageMeta[] = [
     "isNew": true,
     "updatedAt": "2026-12-22 23:42:53",
     "sourceUrl": "https://lostark.game.onstove.com/GameGuide/Pages/%EC%9E%A5%EB%B9%84",
-    "snippet": "Trang bị là các vật phẩm mà nhân vật có thể mặc vào và tháo ra ở các ô được phân loại thành Vũ khí, Giáp, Trang sức và Bảo cụ.",
-    "keywords": "equipment Trang bị Tìm hiểu cấu tạo trang bị Thông tin và hiệu ứng trang bị Trang bị Trang bị là các vật phẩm mà nhân vật có thể mặc vào và tháo ra ở các ô được phân loại thành Vũ khí, Giáp, Trang sức và Bảo cụ. Đồng thời, đây cũng là yếu tố tăng trưởng cơ bản nhất giúp nâng cao Combat Power (CP) và Item Level (iLvl). Tìm hiểu cấu tạo trang bị Bạn có thể kiểm tra thông tin các vật phẩm trang bị hiện đang mặc tại cửa sổ Thông tin Nhâ",
-    "headingCount": 3,
+    "snippet": "Cấu tạo 16 ô trang bị, 4 Tier mới (Bond / Dimension / Honor / Destiny), bỏ Quality, quy tắc phân rã nhận Tuning Stone, chuyển đổi đồ cũ, mốc iLvl lục địa và Reward Combat Power (Tier 1 ~ 9).",
+    "keywords": "equipment Trang bị 16 ô slot Bond Dimension Honor Destiny bỏ Quality phân rã dismantle Silver Tuning Stone Special Ancient Nightmare Golden Compass chuyển đổi Belt Bracelet Insignia Magic Infusion Scroll mốc Item Level lục địa Rohendel Yorn Feiton Punika South Vern Elgacia Pleccia Voldis Kurzan Rimeria Cadarum Reward Combat Power Tier 1 Tier 9 Character Roster Adventurer Requests World Boss Guild Adventure Islands Companion Expedition",
+    "headingCount": 6,
     "imageCount": 2
   },
   {
@@ -279,9 +279,9 @@ export const GAME_GUIDE_PAGES_META: GameGuidePageMeta[] = [
     "isNew": true,
     "updatedAt": "2026-12-24 11:46:17",
     "sourceUrl": "https://lostark.game.onstove.com/GameGuide/Pages/%EC%9E%AC%EB%A0%A8",
-    "snippet": "Cường hóa (Honing) là hệ thống nâng cấp 'ô trang bị' của Vũ khí và Giáp nhằm gia tăng chỉ số của vật phẩm đang mặc.",
-    "keywords": "honing Cường hóa (Honing) Bộ sưu tập Hiệu ứng Vũ khí Cường hóa (Honing) Cường hóa (Honing) là hệ thống nâng cấp 'ô trang bị' của Vũ khí và Giáp nhằm gia tăng chỉ số của vật phẩm đang mặc. Bạn có thể kiểm tra Slot Honing thông qua giao diện Quản lý Tăng trưởng (=). Có thể tiến hành Slot Honing ngay cả khi chưa trang bị Vũ khí hoặc Giáp. Khi cấp độ Slot Honing tăng lên, chỉ số sẽ tăng tương ứng theo ô được cường",
-    "headingCount": 2,
+    "snippet": "Slot Honing nâng cấp trực tiếp 8 ô Vũ khí & Giáp lên +25 (không tăng iLvl, giữ nguyên khi đổi đồ), dùng Life Destruction/Guardian Stone, Lumenter Fusion, Great Ember/Needle, bỏ nạp XP, Artisan's Energy & Cường hóa liên tiếp.",
+    "keywords": "honing Slot Honing Cường hóa ô trang bị 8 ô tối đa +25 không tăng Item Level Trust Độ tin cậy Life Destruction Stone Life Guardian Stone Lumenter Fusion Material Great Ember Great Needle bỏ nạp XP Shard Artisan Energy tỷ lệ cố định Continuous Honing Cường hóa liên tiếp Bộ sưu tập Hiệu ứng Vũ khí Sidereal Ella",
+    "headingCount": 5,
     "imageCount": 1
   },
   {
@@ -292,9 +292,9 @@ export const GAME_GUIDE_PAGES_META: GameGuidePageMeta[] = [
     "isNew": true,
     "updatedAt": "2026-12-22 23:42:35",
     "sourceUrl": "https://lostark.game.onstove.com/GameGuide/Pages/%EB%A7%88%EB%A0%A5%20%EC%A3%BC%EC%9E%85",
-    "snippet": "Truyền Ma Lực (Magick Infusion) là hệ thống gắn thêm các hiệu ứng mạnh mẽ hơn vào ô 'Bảo cụ' và 'Trang sức'.",
-    "keywords": "magick infusion Truyền Ma Lực (Magick Infusion) Truyền Ma Lực (Magick Infusion) Truyền Ma Lực (Magick Infusion) là hệ thống gắn thêm các hiệu ứng mạnh mẽ hơn vào ô 'Bảo cụ' và 'Trang sức'. Bạn có thể kiểm tra Truyền Ma Lực thông qua giao diện Quản lý Tăng trưởng (=). Có thể tiến hành Truyền Ma Lực ngay cả khi chưa trang bị Bảo cụ hoặc Trang sức. Không thể thực hiện Truyền Ma Lực cho các ô Vũ khí và Giáp.",
-    "headingCount": 1,
+    "snippet": "Truyền Ma Lực (Magick Infusion) cho 8 ô Bảo cụ & Trang sức: dùng Magic Core, tăng Trust, tự động đổi hiệu ứng Support, Biến đổi Ma lực (Magic Controller, 3 lượt), Cấp Pha tối đa Phase 11 và Cuộn Truyền Ma Lực.",
+    "keywords": "magick infusion magic infusion Truyền Ma Lực 8 ô Bảo cụ Trang sức Magic Core Trust Độ tin cậy Save Lưu Support Skill Power Skill Damage Magic Transmutation Biến đổi Ma lực Magic Controller 3 lượt giữ nguyên bậc Grade Phase 11 Phase XP Magic Infusion Scroll Cuộn Truyền Ma Lực ghi đè",
+    "headingCount": 5,
     "imageCount": 4
   },
   {
@@ -305,9 +305,9 @@ export const GAME_GUIDE_PAGES_META: GameGuidePageMeta[] = [
     "isNew": true,
     "updatedAt": "2026-12-22 23:42:26",
     "sourceUrl": "https://lostark.game.onstove.com/GameGuide/Pages/%EA%B0%81%EC%9D%B8",
-    "snippet": "Engraving là hệ thống kích hoạt các hiệu ứng chiến đấu mạnh mẽ hơn, có thể phát triển thông qua việc thu thập Sách Engraving và nâng cấp ô E",
-    "keywords": "engravings Khắc ấn (Engraving) Phẩm chất và Bậc Engraving Nâng cấp Ô Engraving Khắc ấn (Engraving) Engraving là hệ thống kích hoạt các hiệu ứng chiến đấu mạnh mẽ hơn, có thể phát triển thông qua việc thu thập Sách Engraving và nâng cấp ô Engraving. Hiệu ứng Engraving sẽ được mở khóa sau khi hoàn thành nhiệm vụ chính tuyến Luterra 'Vương quốc được giành lại'. Bạn có thể kiểm tra hiệu ứng Engraving thông qua phím tắt (Alt+I) hoặc giao di",
-    "headingCount": 3,
+    "snippet": "Khắc ấn Part 2: bỏ Ability Stone & sách Legendary, Relic Stage 0 là bậc cơ sở, mốc mở 5 ô (iLvl 500–1520), nâng ô Stage 0 ~ 7 (100%), bảng quy đổi Ability Stone và bảng chỉ số chính xác 43 Engraving.",
+    "keywords": "engravings Khắc ấn Engraving Ability Stone loại bỏ bảng quy đổi Activation Point Sum Accessory Magic Core Soaring Stone Relic Stage 0 Legendary bỏ sách mốc mở ô 500 900 1340 1520 Engraving Secret Tome Silver Stage 7 43 Engraving datamined Grudge Keen Blunt Weapon Adrenaline Cursed Doll Raid Captain Awakening Expert Heavy Armor",
+    "headingCount": 5,
     "imageCount": 6
   },
   {
@@ -318,9 +318,9 @@ export const GAME_GUIDE_PAGES_META: GameGuidePageMeta[] = [
     "isNew": true,
     "updatedAt": "2026-12-22 23:41:59",
     "sourceUrl": "https://lostark.game.onstove.com/GameGuide/Pages/%EB%B3%B4%EC%84%9D",
-    "snippet": "Cùng với Tripod, Gem là yếu tố tăng trưởng bắt buộc phải trang bị để cường hóa các kỹ năng chiến đấu.",
-    "keywords": "gems Ngọc (Gem) Hiệu ứng Gem Trang bị Gem Hợp thành Gem Ngọc (Gem) Cùng với Tripod, Gem là yếu tố tăng trưởng bắt buộc phải trang bị để cường hóa các kỹ năng chiến đấu. Khi nhận được, Gem sẽ được lưu trữ trong Kho Nguyên liệu thuộc hành trang. Gem được chia thành 2 loại: Gem Quang Huy và Gem Tinh Huy. Gem Quang Huy: Cấp 1 ~ Cấp 10 Gem Tinh Huy: Cấp 11, Cấp 12 Gem được phân chia thành 2 dạng khóa: khóa theo Roster",
-    "headingCount": 4,
+    "snippet": "Ngọc (Gem) Part 2: Brilliant (Lv. 1–10) & Astral (Lv. 11–12), chia sẻ toàn Roster với Gem giao dịch được, bảng chỉ số chính xác Lv. 1–12, nâng cấp Gem đang gắn và quy tắc chuyển đổi Gem cũ (kể cả Paradise).",
+    "keywords": "gems Ngọc Gem Brilliant Gem Quang Huy Astral Gem Tinh Huy Lv 11 Lv 12 Roster Gem Slots tradeable bound không thể hợp thành Material Storage Level Up Equip Gems Damage Haste Stagger Atk Speed Base Atk Power datamined Annihilation Crimson Flame Doomfire Blazing Paradise Selection Chest Universal Storage",
+    "headingCount": 5,
     "imageCount": 6
   },
   {
@@ -370,9 +370,9 @@ export const GAME_GUIDE_PAGES_META: GameGuidePageMeta[] = [
     "isNew": true,
     "updatedAt": "2026-12-22 23:41:19",
     "sourceUrl": "https://lostark.game.onstove.com/GameGuide/Pages/%EC%B9%B4%EB%93%9C",
-    "snippet": "Thẻ bài (Cards) là hệ thống cho phép thu thập để nhận nhiều hiệu ứng hữu ích cho chiến đấu và quá trình phát triển nhân vật.",
-    "keywords": "cards Thẻ bài (Cards) Kho Thẻ bài Bộ sưu tập Tăng trưởng Thẻ bài (Cards) Thẻ bài (Cards) là hệ thống cho phép thu thập để nhận nhiều hiệu ứng hữu ích cho chiến đấu và quá trình phát triển nhân vật. Bạn có thể nhận được Thẻ bài thông qua phần thưởng của nhiều nội dung đa dạng trong game. Lịch sử thu thập và các hiệu ứng Thẻ bài được tổng hợp thành Bộ sưu tập, áp dụng và chia sẻ chung toàn Roster. Phân loại Thẻ bài",
-    "headingCount": 4,
+    "snippet": "Thẻ bài (Cards) Part 2: bỏ trang bị Bộ thẻ, Signature Effect bị động (lấy mạnh nhất), Normal Element (Star of Destiny), cơ chế Imbue chọn hệ số cao nhất, cộng dồn All-Element, 8 thẻ & 2 bộ Card Book mới.",
+    "keywords": "cards Thẻ bài Cards Signature Effect Hiệu ứng Đại diện bỏ trang bị bộ thẻ hoàn Preset Hiệu ứng Sở hữu Card Book Collection Bonus Normal Element Star of Destiny Imbue gán nguyên tố All-Element Stacking Light of Salvation Guardian Purification Adventurer Compass Charm of Protection 8 thẻ mới Awakening",
+    "headingCount": 6,
     "imageCount": 6
   },
   {
