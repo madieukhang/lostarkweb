@@ -266,9 +266,9 @@ export const GAME_GUIDE_PAGES_META: GameGuidePageMeta[] = [
     "isNew": true,
     "updatedAt": "2026-12-22 23:42:43",
     "sourceUrl": "https://lostark.game.onstove.com/GameGuide/Pages/%EC%97%B0%EB%A7%88",
-    "snippet": "Tinh luyện vật phẩm (Refining) là yếu tố tăng trưởng giúp tăng Item Level đồng thời nhận thêm các hiệu ứng chiến đấu bổ sung.",
-    "keywords": "refining Tinh luyện Vật phẩm (Refining) Tinh luyện Vật phẩm (Refining) Tinh luyện vật phẩm (Refining) là yếu tố tăng trưởng giúp tăng Item Level đồng thời nhận thêm các hiệu ứng chiến đấu bổ sung. Quá trình Tinh luyện được thực hiện trực tiếp lên trang bị nhân vật đang mặc. Vì vậy, bạn bắt buộc phải đang mặc trang bị đó mới có thể tiến hành Tinh luyện. Có thể thực hiện Tinh luyện cho tất cả các vậ",
-    "headingCount": 1,
+    "snippet": "Tinh luyện vật phẩm (Refining / Polishing) là hệ thống tăng trưởng trực tiếp lên 16 món trang bị đang mặc (tối đa Bậc 5, tỷ lệ 100%), tăng Item Level, mở khóa hiệu ứng từ T4 Cổ đại, Chuyển đổi Hiệu ứng bằng Đá Điều chỉnh, Lóe sáng (Spark), Cổ đại Đặc biệt và Vũ khí Sidereal.",
+    "keywords": "refining polishing Tinh luyện Vật phẩm Gear Polishing Bậc 5 Stage 5 100% thành công Độ tin cậy Trust Hiệu ứng Tinh luyện Support Ark Passive Maximization Protection Proficiency Stigmata Chuyển đổi Hiệu ứng Effect Conversion Đá Điều chỉnh Tuning Stone phân rã dismantle Hiệu ứng Đặc biệt ô 3 ô 5 Lóe sáng Spark Flash Trang bị Cổ đại Đặc biệt Special Ancient Nightmare Golden Compass Vũ khí Sidereal Sidereal Energy Romantic Ingredient Kit Slot Honing +5 Unity",
+    "headingCount": 6,
     "imageCount": 3
   },
   {
