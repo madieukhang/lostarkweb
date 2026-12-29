@@ -44,3 +44,21 @@ export function deleteRosterAccount(payload) {
     body: payload,
   });
 }
+
+export function fetchGuildMembers(signal) {
+  return adminFetch('/api/admin/roster/guild-members', { signal });
+}
+
+export function postPreviewBibleRoster(payload) {
+  return adminFetch('/api/admin/roster/preview-bible', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function postSaveBibleRoster(payload) {
+  return adminFetch('/api/admin/roster/save', {
+    method: 'POST',
+    body: payload,
+  });
+}

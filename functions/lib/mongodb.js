@@ -578,6 +578,34 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
     };
   }
 
+  async function executeInsertOne(document) {
+    const cmd = {
+      insert: collectionName,
+      documents: [document],
+      ordered: true,
+    };
+
+    const response = await runCommand(cmd, dbName);
+    if (response.ok !== 1) {
+      throw new Error(
+        `MongoDB insertOne failed (${response.codeName || response.code || 'Error'}): ${response.errmsg || 'Unknown error'}`,
+      );
+    }
+    if (Array.isArray(response.writeErrors) && response.writeErrors.length > 0) {
+      const firstErr = response.writeErrors[0];
+      const err = new Error(
+        `MongoDB insertOne writeError (${firstErr.code || 'Error'}): ${firstErr.errmsg || 'Unknown write error'}`,
+      );
+      err.code = firstErr.code;
+      throw err;
+    }
+
+    return {
+      acknowledged: true,
+      insertedCount: Number(response.n) || 1,
+    };
+  }
+
   return {
     find(filter = {}, options = {}) {
       let limitValue = null;
@@ -595,6 +623,9 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
     async findOne(filter = {}, options = {}) {
       const docs = await executeFind(filter, options, 1);
       return docs[0] || null;
+    },
+    insertOne(document) {
+      return executeInsertOne(document);
     },
     updateOne(filter = {}, update = {}, options = {}) {
       return executeUpdateOne(filter, update, options);

@@ -4,14 +4,18 @@ import { SYNC_HEALTH_QUERY_KEY } from '../sync-health/queries';
 import {
   deleteRosterAccount,
   deleteRosterCharacter,
+  fetchGuildMembers,
   fetchMemberRosterDetail,
   fetchRaidCheckOverview,
   patchCharacterRaidConfig,
   patchGoldEarners,
+  postPreviewBibleRoster,
   postRaidSet,
+  postSaveBibleRoster,
 } from './api';
 
 export const RAID_CHECK_QUERY_KEY = ['admin', 'raid-check', 'overview'];
+export const GUILD_MEMBERS_QUERY_KEY = ['admin', 'roster', 'guild-members'];
 export const memberRosterDetailQueryKey = (discordId) => ['admin', 'roster', 'member', discordId];
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -132,6 +136,37 @@ export function useRemoveAccountMutation() {
         } else {
           queryClient.removeQueries({ queryKey: memberRosterDetailQueryKey(variables.discordId) });
         }
+      }
+      invalidateAdminRaidQueries(queryClient, variables?.discordId);
+    },
+  });
+}
+
+export function useGuildMembers({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: GUILD_MEMBERS_QUERY_KEY,
+    queryFn: ({ signal }) => fetchGuildMembers(signal),
+    enabled,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function usePreviewBibleRosterMutation() {
+  return useMutation({
+    mutationFn: (payload) => postPreviewBibleRoster(payload),
+  });
+}
+
+export function useSaveBibleRosterMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => postSaveBibleRoster(payload),
+    onSuccess: (res, variables) => {
+      if (res?.data?.rosterDetail && variables?.discordId) {
+        queryClient.setQueryData(memberRosterDetailQueryKey(variables.discordId), {
+          data: res.data.rosterDetail,
+          meta: res.meta || {},
+        });
       }
       invalidateAdminRaidQueries(queryClient, variables?.discordId);
     },

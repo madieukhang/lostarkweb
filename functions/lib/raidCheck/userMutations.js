@@ -1,7 +1,9 @@
 import {
   GOLD_RAID_CAP_PER_CHARACTER,
+  RAID_CHECK_MIN_ITEM_LEVEL,
   ensureAssignedRaids,
   getGoldOverride,
+  resolveClassInfo,
 } from './characterViewModel.js';
 import { buildAccountKey } from './dto.js';
 import {
@@ -16,6 +18,7 @@ import {
 import { ensureFreshWeekInMemory, getTargetResetKey } from './weeklyReset.js';
 
 export const GOLD_EARNER_CAP_PER_ACCOUNT = 6;
+export const MAX_CHARACTERS_PER_ACCOUNT = 20;
 const VALID_RAID_KEYS = new Set(RAID_ORDER);
 const VALID_ACTIONS = new Set(['complete', 'process', 'reset']);
 const RAID_REQUIREMENT_MAP = getRaidRequirementMap();
@@ -669,4 +672,462 @@ export function applyAdminRemoveAccount(
       remainingAccounts: userDoc.accounts.length,
     },
   };
+}
+
+function generateCharacterId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `char_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Compare fetched lostark.bible characters against an existing saved account
+ * (when editing) and tag each entry with status + default selection.
+ */
+export function buildBibleRosterPreview({
+  bibleCharacters = [],
+  existingAccount = null,
+  mode = 'add',
+} = {}) {
+  const existingChars = Array.isArray(existingAccount?.characters) ? existingAccount.characters : [];
+  const byCid = new Map();
+  const byName = new Map();
+
+  for (const ch of existingChars) {
+    const nameKey = normalizeName(getCharacterName(ch));
+    if (nameKey) byName.set(nameKey, ch);
+    const cid = Number(ch?.bibleCid);
+    if (Number.isFinite(cid) && cid > 0) byCid.set(cid, ch);
+  }
+
+  const matchedExisting = new Set();
+  const preview = [];
+
+  for (const bc of Array.isArray(bibleCharacters) ? bibleCharacters : []) {
+    const charName = cleanStr(bc?.charName || bc?.name);
+    const itemLevel = Number(bc?.itemLevel) || 0;
+    if (!charName || !(itemLevel > 0)) continue;
+
+    const cid = Number(bc?.cid);
+    const hasCid = Number.isFinite(cid) && cid > 0;
+    const classInfo = resolveClassInfo(bc?.className || bc?.class || bc?.classId);
+
+    const existingByCid = hasCid ? byCid.get(cid) : null;
+    const existingByName = byName.get(normalizeName(charName));
+    const existing = existingByCid || existingByName || null;
+
+    let status = 'new';
+    let savedId = null;
+    let savedName = null;
+    let defaultSelected = mode === 'add' ? itemLevel >= RAID_CHECK_MIN_ITEM_LEVEL : false;
+
+    if (existing) {
+      matchedExisting.add(existing);
+      savedId = cleanStr(existing?.id) || null;
+      savedName = getCharacterName(existing) || null;
+      const renamed = normalizeName(savedName) !== normalizeName(charName);
+      status = renamed ? 'renamed' : 'existing';
+      defaultSelected = true;
+    }
+
+    preview.push({
+      key: hasCid ? `cid:${cid}` : `name:${normalizeName(charName)}`,
+      charName,
+      classId: classInfo.classId,
+      className: classInfo.className,
+      role: classInfo.role,
+      itemLevel,
+      combatScore: cleanStr(bc?.combatScore) || '?',
+      cid: hasCid ? cid : null,
+      status,
+      savedId,
+      savedName,
+      defaultSelected,
+    });
+  }
+
+  // Fallback for add mode: if no char is >= 1720, pre-select top 6 by itemLevel
+  if (mode === 'add' && preview.length > 0 && !preview.some((p) => p.defaultSelected)) {
+    const sortedTop = [...preview]
+      .sort((a, b) => b.itemLevel - a.itemLevel)
+      .slice(0, Math.min(6, MAX_CHARACTERS_PER_ACCOUNT));
+    const topKeys = new Set(sortedTop.map((p) => p.key));
+    for (const item of preview) {
+      item.defaultSelected = topKeys.has(item.key);
+    }
+  }
+
+  // Append saved characters missing from Bible so admins don't accidentally drop them
+  if (mode === 'edit') {
+    for (const ch of existingChars) {
+      if (matchedExisting.has(ch)) continue;
+      const savedName = getCharacterName(ch);
+      if (!savedName) continue;
+      const classInfo = resolveClassInfo(ch?.class || ch?.className);
+      const cid = Number(ch?.bibleCid);
+      const hasCid = Number.isFinite(cid) && cid > 0;
+      preview.push({
+        key: cleanStr(ch?.id) ? `saved:${cleanStr(ch.id)}` : `saved:${normalizeName(savedName)}`,
+        charName: savedName,
+        classId: classInfo.classId,
+        className: classInfo.className,
+        role: classInfo.role,
+        itemLevel: Number(ch?.itemLevel) || 0,
+        combatScore: cleanStr(ch?.combatScore) || '?',
+        cid: hasCid ? cid : null,
+        status: 'missing',
+        savedId: cleanStr(ch?.id) || null,
+        savedName,
+        defaultSelected: true,
+      });
+    }
+  }
+
+  return preview;
+}
+
+const PRESERVED_ROSTER_CHAR_FIELDS = [
+  'bibleSerial',
+  'bibleCid',
+  'bibleRid',
+  'publicLogDisabled',
+  'publicLogDisabledAt',
+  'renamedFrom',
+  'renamedAt',
+];
+
+function buildSavedCharacterRecord(picked, existing, nowMs) {
+  const { className } = resolveClassInfo(picked?.className || picked?.class || picked?.classId);
+  const existingName = existing ? getCharacterName(existing) : '';
+  const pickedName = cleanStr(picked?.charName || picked?.name);
+  const renamed = Boolean(existing && existingName && normalizeName(existingName) !== normalizeName(pickedName));
+
+  const record = {
+    id: cleanStr(existing?.id) || generateCharacterId(),
+    name: pickedName,
+    class: className || cleanStr(picked?.className || existing?.class),
+    itemLevel: Number(picked?.itemLevel) || Number(existing?.itemLevel) || 0,
+    isGoldEarner: existing ? existing.isGoldEarner !== false : true,
+    combatScore: cleanStr(picked?.combatScore || existing?.combatScore),
+    assignedRaids: ensureAssignedRaids(
+      existing
+        ? {
+            ...existing,
+            itemLevel: Number(picked?.itemLevel) || Number(existing?.itemLevel) || 0,
+          }
+        : {
+            itemLevel: Number(picked?.itemLevel) || 0,
+            assignedRaids: {},
+          },
+    ),
+    tasks: Array.isArray(existing?.tasks) ? existing.tasks : [],
+    sideTasks: Array.isArray(existing?.sideTasks) ? existing.sideTasks : [],
+  };
+
+  if (existing) {
+    for (const field of PRESERVED_ROSTER_CHAR_FIELDS) {
+      if (Object.hasOwn(existing, field) && existing[field] !== undefined) {
+        record[field] = existing[field];
+      }
+    }
+  }
+
+  const cid = Number(picked?.cid);
+  if (Number.isFinite(cid) && cid > 0) {
+    record.bibleCid = cid;
+  }
+
+  if (renamed) {
+    record.renamedFrom = existingName;
+    record.renamedAt = nowMs;
+  }
+
+  return record;
+}
+
+/**
+ * Pure mutation adding a new roster or editing an existing roster using
+ * characters selected from a `lostark.bible` preview.
+ * Preserves existing raid progress, sideTasks, tasks, gold earner flag, and
+ * Public Log state for kept/renamed characters.
+ */
+export function applyAdminAddOrEditRoster(
+  userDoc,
+  {
+    mode = 'add',
+    accountKey = '',
+    accountName = '',
+    seedCharacterName = '',
+    selectedCharacters = [],
+    fetchedCids = [],
+    managerDiscordId = null,
+    now = new Date(),
+  } = {},
+) {
+  const cleanMode = cleanStr(mode).toLowerCase();
+  if (cleanMode !== 'add' && cleanMode !== 'edit') {
+    return fail('INVALID_MODE', 400, 'Chế độ không hợp lệ (add hoặc edit).');
+  }
+
+  if (!Array.isArray(selectedCharacters) || selectedCharacters.length === 0) {
+    return fail('INVALID_INPUT', 400, 'Vui lòng chọn ít nhất 1 nhân vật.');
+  }
+
+  if (selectedCharacters.length > MAX_CHARACTERS_PER_ACCOUNT) {
+    return fail(
+      'ROSTER_CHAR_CAP_EXCEEDED',
+      400,
+      `Mỗi roster chỉ lưu tối đa ${MAX_CHARACTERS_PER_ACCOUNT} nhân vật.`,
+    );
+  }
+
+  // Validate & deduplicate selected entries
+  const normalizedSelected = [];
+  const seenPickedNames = new Set();
+  for (const item of selectedCharacters) {
+    const charName = cleanStr(item?.charName || item?.name);
+    if (!charName) continue;
+    const key = normalizeName(charName);
+    if (seenPickedNames.has(key)) continue;
+    seenPickedNames.add(key);
+    normalizedSelected.push({
+      charName,
+      className: cleanStr(item?.className || item?.class),
+      classId: cleanStr(item?.classId),
+      itemLevel: Number(item?.itemLevel) || 0,
+      combatScore: cleanStr(item?.combatScore) || '?',
+      cid: Number.isFinite(Number(item?.cid)) && Number(item?.cid) > 0 ? Number(item.cid) : null,
+      savedId: cleanStr(item?.savedId) || null,
+    });
+  }
+
+  if (normalizedSelected.length === 0) {
+    return fail('INVALID_INPUT', 400, 'Danh sách nhân vật không hợp lệ.');
+  }
+
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const nowMs = nowDate.getTime();
+  if (!Array.isArray(userDoc.accounts)) userDoc.accounts = [];
+
+  const cleanKnownCids = [
+    ...new Set(
+      (Array.isArray(fetchedCids) ? fetchedCids : [])
+        .map((c) => Number(c))
+        .filter((c) => Number.isFinite(c) && c > 0),
+    ),
+  ];
+
+  if (cleanMode === 'add') {
+    const desiredName =
+      cleanStr(accountName) || cleanStr(seedCharacterName) || normalizedSelected[0].charName;
+    const desiredNameKey = normalizeName(desiredName);
+
+    const colliding = userDoc.accounts.find((acc) => {
+      if (normalizeName(acc?.accountName) === desiredNameKey) return true;
+      return (acc?.characters || []).some((ch) => {
+        const chKey = normalizeName(getCharacterName(ch));
+        return chKey && seenPickedNames.has(chKey);
+      });
+    });
+
+    if (colliding) {
+      return fail(
+        'DUPLICATE_ROSTER',
+        409,
+        `Roster này trùng tên hoặc nhân vật với roster "${colliding.accountName}" đã tồn tại.`,
+      );
+    }
+
+    const characters = normalizedSelected.map((picked) =>
+      buildSavedCharacterRecord(picked, null, nowMs),
+    );
+    const mergedCids = [
+      ...new Set([
+        ...cleanKnownCids,
+        ...characters.map((c) => Number(c.bibleCid)).filter((c) => Number.isFinite(c) && c > 0),
+      ]),
+    ];
+
+    const newAccount = {
+      accountName: desiredName,
+      characters,
+      lastRefreshedAt: nowMs,
+      knownBibleCids: mergedCids,
+      newRosterChars: [],
+      sharedTasks: [],
+    };
+    if (managerDiscordId && cleanStr(managerDiscordId) !== cleanStr(userDoc.discordId)) {
+      newAccount.registeredBy = cleanStr(managerDiscordId);
+    }
+
+    userDoc.accounts.push(newAccount);
+
+    return {
+      ok: true,
+      changed: true,
+      actionResult: {
+        mode: 'add',
+        accountName: desiredName,
+        addedCount: characters.length,
+        keptCount: 0,
+        removedCount: 0,
+        renamedCount: 0,
+        totalCharacters: characters.length,
+      },
+    };
+  }
+
+  // Edit mode
+  const accountIndex = resolveAccountIndex(userDoc, { accountKey, accountName });
+  if (accountIndex < 0) {
+    return fail('ACCOUNT_NOT_FOUND', 404, 'Không tìm thấy roster tương ứng.');
+  }
+
+  const account = userDoc.accounts[accountIndex];
+  const existingChars = Array.isArray(account?.characters) ? account.characters : [];
+  const byId = new Map();
+  const byCid = new Map();
+  const byName = new Map();
+
+  for (const ch of existingChars) {
+    const id = cleanStr(ch?.id);
+    if (id) byId.set(id, ch);
+    const cid = Number(ch?.bibleCid);
+    if (Number.isFinite(cid) && cid > 0) byCid.set(cid, ch);
+    const nameKey = normalizeName(getCharacterName(ch));
+    if (nameKey) byName.set(nameKey, ch);
+  }
+
+  const matchedOld = new Set();
+  let addedCount = 0;
+  let keptCount = 0;
+  let renamedCount = 0;
+
+  const updatedChars = normalizedSelected.map((picked) => {
+    const existing =
+      (picked.savedId && byId.get(picked.savedId)) ||
+      (picked.cid && byCid.get(picked.cid)) ||
+      byName.get(normalizeName(picked.charName)) ||
+      null;
+
+    if (existing) {
+      matchedOld.add(existing);
+      keptCount += 1;
+      if (normalizeName(getCharacterName(existing)) !== normalizeName(picked.charName)) {
+        renamedCount += 1;
+      }
+    } else {
+      addedCount += 1;
+    }
+
+    return buildSavedCharacterRecord(picked, existing, nowMs);
+  });
+
+  const removedCount = existingChars.filter((ch) => !matchedOld.has(ch)).length;
+  const prevKnownCids = Array.isArray(account.knownBibleCids) ? account.knownBibleCids : [];
+  account.characters = updatedChars;
+  account.lastRefreshedAt = nowMs;
+  account.knownBibleCids = [
+    ...new Set([
+      ...prevKnownCids,
+      ...cleanKnownCids,
+      ...updatedChars.map((c) => Number(c.bibleCid)).filter((c) => Number.isFinite(c) && c > 0),
+    ]),
+  ];
+
+  // Clear resolved entries from newRosterChars
+  if (Array.isArray(account.newRosterChars) && account.newRosterChars.length > 0) {
+    const savedNames = new Set(updatedChars.map((c) => normalizeName(c.name)));
+    account.newRosterChars = account.newRosterChars.filter(
+      (entry) => !savedNames.has(normalizeName(entry?.name)),
+    );
+  }
+
+  return {
+    ok: true,
+    changed: true,
+    actionResult: {
+      mode: 'edit',
+      accountName: account.accountName,
+      addedCount,
+      keptCount,
+      removedCount,
+      renamedCount,
+      totalCharacters: updatedChars.length,
+    },
+  };
+}
+
+/**
+ * Update an existing user with optimistic lock, or create a brand-new user doc
+ * matching bot onboarding defaults when `discordId` is not yet in `manage.users`.
+ */
+export async function upsertUserAndSaveRoster({
+  collection,
+  discordId,
+  guildMember = null,
+  mutateFn,
+  now = new Date(),
+  maxAttempts = 5,
+}) {
+  const cleanDiscordId = cleanStr(discordId);
+  if (!cleanDiscordId) {
+    return fail('INVALID_INPUT', 400, 'Thiếu discordId hợp lệ.');
+  }
+
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const nowMs = nowDate.getTime();
+
+  const existingOutcome = await mutateUserWithOptimisticLock({
+    collection,
+    discordId: cleanDiscordId,
+    mutateFn,
+    now: nowDate,
+    maxAttempts,
+  });
+
+  if (existingOutcome.code !== 'NOT_FOUND') {
+    return existingOutcome;
+  }
+
+  const newDoc = {
+    discordId: cleanDiscordId,
+    discordUsername: cleanStr(guildMember?.username),
+    discordGlobalName: cleanStr(guildMember?.globalName || guildMember?.displayName),
+    discordDisplayName: cleanStr(guildMember?.displayName),
+    weeklyResetKey: getTargetResetKey(nowDate),
+    accounts: [],
+    autoManageEnabled: false,
+    localSyncEnabled: true,
+    language: 'vi',
+    __v: 0,
+    createdAt: new Date(nowMs),
+    updatedAt: new Date(nowMs),
+  };
+
+  const outcome = await mutateFn(newDoc, { nowDate, nowMs, didRollWeek: false });
+  if (!outcome?.ok) return outcome;
+
+  try {
+    await collection.insertOne(newDoc);
+    return {
+      ...outcome,
+      saved: true,
+      createdUser: true,
+      userDoc: newDoc,
+    };
+  } catch (err) {
+    // Handle concurrent first-time insert race (E11000)
+    if (err?.code === 11000) {
+      return mutateUserWithOptimisticLock({
+        collection,
+        discordId: cleanDiscordId,
+        mutateFn,
+        now: nowDate,
+        maxAttempts,
+      });
+    }
+    throw err;
+  }
 }

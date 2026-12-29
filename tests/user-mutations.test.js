@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildMemberRosterDetail } from '../functions/lib/raidCheck/rosterDetailDto.js';
 import {
+  applyAdminAddOrEditRoster,
   applyAdminCharacterRaidConfig,
   applyAdminGoldEarners,
   applyAdminRaidSet,
   applyAdminRemoveAccount,
   applyAdminRemoveCharacter,
+  buildBibleRosterPreview,
   mutateUserWithOptimisticLock,
+  upsertUserAndSaveRoster,
 } from '../functions/lib/raidCheck/userMutations.js';
 import { getTargetResetKey } from '../functions/lib/raidCheck/weeklyReset.js';
 
@@ -325,4 +328,144 @@ test('buildMemberRosterDetail includes <1720 chars and hidden raids while stripp
   const armoche = mainChar.raids.find((r) => r.raidKey === 'armoche');
   assert.equal(armoche.hidden, true);
   assert.equal(detail.accounts[0].gold.total > 0, true);
+});
+
+test('buildBibleRosterPreview tags existing, renamed, new, and missing characters accurately', () => {
+  const existingAccount = {
+    accountName: 'Main',
+    characters: [
+      { id: 's1', name: 'OldMainName', class: 'Paladin', itemLevel: 1740, bibleCid: 101 },
+      { id: 's2', name: 'KeptAlt', class: 'Bard', itemLevel: 1720, bibleCid: 102 },
+      { id: 's3', name: 'UnlistedAlt', class: 'Reaper', itemLevel: 1700, bibleCid: 103 },
+    ],
+  };
+
+  const bibleCharacters = [
+    { charName: 'NewMainName', classId: 'holyknight', className: 'Paladin', itemLevel: 1750, combatScore: '4400', cid: 101 },
+    { charName: 'KeptAlt', classId: 'bard', className: 'Bard', itemLevel: 1725, combatScore: '3200', cid: 102 },
+    { charName: 'BrandNew', classId: 'blaster', className: 'Artillerist', itemLevel: 1730, combatScore: '3100', cid: 104 },
+  ];
+
+  const editPreview = buildBibleRosterPreview({ bibleCharacters, existingAccount, mode: 'edit' });
+  assert.equal(editPreview.length, 4);
+  assert.equal(editPreview.find((c) => c.charName === 'NewMainName').status, 'renamed');
+  assert.equal(editPreview.find((c) => c.charName === 'NewMainName').savedName, 'OldMainName');
+  assert.equal(editPreview.find((c) => c.charName === 'NewMainName').defaultSelected, true);
+  assert.equal(editPreview.find((c) => c.charName === 'KeptAlt').status, 'existing');
+  assert.equal(editPreview.find((c) => c.charName === 'BrandNew').status, 'new');
+  assert.equal(editPreview.find((c) => c.charName === 'BrandNew').defaultSelected, false);
+  assert.equal(editPreview.find((c) => c.charName === 'UnlistedAlt').status, 'missing');
+  assert.equal(editPreview.find((c) => c.charName === 'UnlistedAlt').defaultSelected, true);
+
+  // Add mode fallback selects top 6 when no char is >= 1720
+  const lowBible = Array.from({ length: 8 }, (_, i) => ({
+    charName: `Low${i}`,
+    className: 'Bard',
+    itemLevel: 1600 + i * 10,
+    cid: 200 + i,
+  }));
+  const addPreview = buildBibleRosterPreview({ bibleCharacters: lowBible, mode: 'add' });
+  assert.equal(addPreview.filter((c) => c.defaultSelected).length, 6);
+});
+
+test('applyAdminAddOrEditRoster preserves progress on rename/keep, caps at 20, and handles add conflicts', () => {
+  const doc = makeSampleUserDoc();
+  doc.accounts[0].characters[0].bibleCid = 101;
+  doc.accounts[0].characters[0].publicLogDisabled = true;
+  doc.accounts[0].newRosterChars = [{ name: 'NewGuy', seenAt: NOW_MS }];
+
+  const overCap = applyAdminAddOrEditRoster(doc, {
+    mode: 'add',
+    seedCharacterName: 'Seed',
+    selectedCharacters: Array.from({ length: 21 }, (_, i) => ({ charName: `C${i}`, className: 'Bard', itemLevel: 1720 })),
+    now: NOW,
+  });
+  assert.equal(overCap.ok, false);
+  assert.equal(overCap.code, 'ROSTER_CHAR_CAP_EXCEEDED');
+
+  const dup = applyAdminAddOrEditRoster(doc, {
+    mode: 'add',
+    accountName: 'MainChar',
+    selectedCharacters: [{ charName: 'FreshName', className: 'Bard', itemLevel: 1720 }],
+    now: NOW,
+  });
+  assert.equal(dup.ok, false);
+  assert.equal(dup.code, 'DUPLICATE_ROSTER');
+
+  const addOk = applyAdminAddOrEditRoster(doc, {
+    mode: 'add',
+    accountName: 'ThirdAcc',
+    managerDiscordId: '777777777777777777',
+    selectedCharacters: [{ charName: 'ThirdMain', className: 'Paladin', itemLevel: 1730, cid: 301 }],
+    fetchedCids: [301],
+    now: NOW,
+  });
+  assert.equal(addOk.ok, true);
+  assert.equal(doc.accounts[2].registeredBy, '777777777777777777');
+  assert.equal(doc.accounts[2].characters[0].isGoldEarner, true);
+
+  // Edit mode: rename c1 via cid, drop c2, add NewGuy
+  const editOk = applyAdminAddOrEditRoster(doc, {
+    mode: 'edit',
+    accountName: 'MainChar',
+    selectedCharacters: [
+      { charName: 'RenamedMain', className: 'Bard', itemLevel: 1760, cid: 101, savedId: 'c1' },
+      { charName: 'NewGuy', className: 'Sharpshooter', itemLevel: 1735, cid: 999 },
+    ],
+    fetchedCids: [101, 999],
+    now: NOW,
+  });
+  assert.equal(editOk.ok, true);
+  assert.equal(editOk.actionResult.keptCount, 1);
+  assert.equal(editOk.actionResult.renamedCount, 1);
+  assert.equal(editOk.actionResult.addedCount, 1);
+  assert.equal(editOk.actionResult.removedCount, 1);
+
+  const renamedChar = doc.accounts[0].characters[0];
+  assert.equal(renamedChar.name, 'RenamedMain');
+  assert.equal(renamedChar.renamedFrom, 'MainChar');
+  assert.equal(renamedChar.publicLogDisabled, true);
+  assert.equal(renamedChar.sideTasks[0].name, 'PRIVATE_SIDE');
+  assert.equal(renamedChar.assignedRaids.kazeros.G1.completedDate, NOW_MS - 1000);
+  assert.equal(doc.accounts[0].newRosterChars.length, 0);
+});
+
+test('upsertUserAndSaveRoster inserts brand-new user doc with Local Sync default', async () => {
+  let inserted = null;
+  const mockCollection = {
+    async findOne() {
+      return null;
+    },
+    async insertOne(doc) {
+      inserted = doc;
+      return { acknowledged: true, insertedCount: 1 };
+    },
+    async updateOne() {
+      return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
+    },
+  };
+
+  const outcome = await upsertUserAndSaveRoster({
+    collection: mockCollection,
+    discordId: '123456789012345678',
+    guildMember: { displayName: 'NewMember', username: 'new_m' },
+    now: NOW,
+    mutateFn: (doc) =>
+      applyAdminAddOrEditRoster(doc, {
+        mode: 'add',
+        accountName: 'NewAcc',
+        managerDiscordId: '888888888888888888',
+        selectedCharacters: [{ charName: 'Hero', className: 'Berserker', itemLevel: 1730, cid: 42 }],
+        fetchedCids: [42],
+        now: NOW,
+      }),
+  });
+
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.createdUser, true);
+  assert.equal(inserted.localSyncEnabled, true);
+  assert.equal(inserted.autoManageEnabled, false);
+  assert.equal(inserted.discordDisplayName, 'NewMember');
+  assert.equal(inserted.accounts[0].accountName, 'NewAcc');
+  assert.equal(inserted.accounts[0].registeredBy, '888888888888888888');
 });

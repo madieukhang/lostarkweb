@@ -1,9 +1,10 @@
-import { AlertCircle, Database, Eye, EyeOff, RefreshCw, SearchX } from 'lucide-react';
+import { AlertCircle, Database, Eye, EyeOff, Plus, RefreshCw, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import BibleRosterModal from './components/BibleRosterModal';
 import MemberDetailDrawer from './components/MemberDetailDrawer';
 import MemberRaidCard from './components/MemberRaidCard';
 import RaidCheckFilters from './components/RaidCheckFilters';
@@ -43,6 +44,7 @@ export default function RaidCheckPage() {
   const [viewMode, setViewMode] = useState(() => loadInitialViewMode());
   const [detailMemberId, setDetailMemberId] = useState(null);
   const [busyRaidKey, setBusyRaidKey] = useState(null);
+  const [addRosterOpen, setAddRosterOpen] = useState(false);
 
   const { data: response, isLoading, isFetching, isError, error, refetch } = useRaidCheckOverview();
   const raidSetMutation = useRaidSetMutation();
@@ -361,6 +363,15 @@ export default function RaidCheckPage() {
             Theo dõi tiến độ raid tuần (iLvl ≥ 1720 · 3 slot gold · bỏ qua Solo &amp; Hidden).
           </p>
         </div>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => setAddRosterOpen(true)}
+          className="h-9 gap-1.5 bg-violet-600 px-3 text-xs font-medium text-white shadow-sm hover:bg-violet-500"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Thêm Roster</span>
+        </Button>
       </div>
 
       <RaidKpiBar
@@ -538,6 +549,11 @@ export default function RaidCheckPage() {
               }
             : undefined
         }
+      />
+      <BibleRosterModal
+        open={addRosterOpen}
+        mode="add"
+        onClose={() => setAddRosterOpen(false)}
       />
     </div>
   );

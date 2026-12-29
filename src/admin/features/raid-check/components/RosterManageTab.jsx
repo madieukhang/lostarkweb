@@ -9,6 +9,8 @@ import {
   Loader2,
   Lock,
   Pin,
+  Plus,
+  RefreshCw,
   Trash2,
   X,
 } from 'lucide-react';
@@ -27,6 +29,7 @@ import {
   useRemoveAccountMutation,
   useRemoveCharacterMutation,
 } from '../queries';
+import BibleRosterModal from './BibleRosterModal';
 
 const GOLD_EARNER_CAP = 6;
 
@@ -116,6 +119,7 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
   const [confirmCharKey, setConfirmCharKey] = useState(null);
   const [confirmAccountKey, setConfirmAccountKey] = useState(null);
   const [confirmAccountText, setConfirmAccountText] = useState('');
+  const [bibleModalState, setBibleModalState] = useState(null);
 
   const detail = response?.data || null;
   const accounts = detail?.accounts || [];
@@ -264,14 +268,24 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">
-        <span className="inline-flex items-center gap-1.5 font-medium">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          <span>
-            Mọi thay đổi ở tab này ghi trực tiếp vào MongoDB của bot (dùng optimistic lock{' '}
-            <code className="font-mono">__v</code>). Hiển thị cả nhân vật &lt; 1720 và raid đang ẩn.
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex-1 rounded-xl border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Ghi trực tiếp vào MongoDB (optimistic lock <code className="font-mono">__v</code>). Hiển thị cả char &lt; 1720 và raid ẩn.
+            </span>
           </span>
-        </span>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => setBibleModalState({ mode: 'add', account: null })}
+          className="h-8 shrink-0 gap-1 bg-violet-600 px-2.5 text-xs text-white hover:bg-violet-500"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Thêm Roster</span>
+        </Button>
       </div>
 
       {accounts.map((account) => {
@@ -315,6 +329,18 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
                     </span>
                   )}
                 </span>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setBibleModalState({ mode: 'edit', account })}
+                  title={`Đồng bộ roster ${account.accountName} từ lostark.bible`}
+                  className="h-7 gap-1 px-2 text-[11px] text-violet-300 hover:bg-violet-500/15 hover:text-violet-200"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span className="hidden sm:inline">Đồng bộ Bible</span>
+                </Button>
 
                 <Button
                   type="button"
@@ -631,6 +657,23 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
           </section>
         );
       })}
+
+      <BibleRosterModal
+        open={Boolean(bibleModalState)}
+        mode={bibleModalState?.mode || 'add'}
+        targetMember={
+          detail
+            ? {
+                discordId: detail.discordId,
+                displayName: detail.displayName,
+                username: detail.username,
+                avatarUrl: detail.avatarUrl,
+              }
+            : { discordId }
+        }
+        existingAccount={bibleModalState?.account || null}
+        onClose={() => setBibleModalState(null)}
+      />
     </div>
   );
 }
