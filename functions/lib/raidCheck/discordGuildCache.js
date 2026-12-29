@@ -8,6 +8,7 @@ const MAX_GUILD_PAGES = 3;
 const MAX_USER_FETCH_PER_REQUEST = 25;
 const USER_FETCH_CONCURRENCY = 5;
 const SNOWFLAKE_RE = /^\d{17,20}$/;
+export const DEFAULT_LOST_ARK_ROLE_ID = '1185060903515848744';
 
 export function parseGuildIds(env) {
   const seen = new Set();
@@ -19,6 +20,20 @@ export function parseGuildIds(env) {
     out.push(trimmed);
   }
   return out;
+}
+
+export function parseRoleIds(env) {
+  const raw = String(env?.RAID_GUILD_ROLE_ID || '').trim();
+  if (!raw) return [DEFAULT_LOST_ARK_ROLE_ID];
+  const seen = new Set();
+  const out = [];
+  for (const part of raw.split(/[\s,;]+/)) {
+    const trimmed = part.trim();
+    if (!SNOWFLAKE_RE.test(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out.length > 0 ? out : [DEFAULT_LOST_ARK_ROLE_ID];
 }
 
 export function buildDefaultDiscordAvatarUrl(discordId, discriminator = '0') {
@@ -49,7 +64,7 @@ export function buildDiscordAvatarUrl({ discordId, userAvatar, memberAvatar, gui
 
 async function fetchSingleGuildMembers(botToken, guildId, cache, waitUntil) {
   const cacheKey = new Request(
-    `https://cache.la-general.internal/admin/guild-members/v2/${encodeURIComponent(guildId)}`,
+    `https://cache.la-general.internal/admin/guild-members/v3/${encodeURIComponent(guildId)}`,
   );
 
   if (cache) {
@@ -102,7 +117,11 @@ async function fetchSingleGuildMembers(botToken, guildId, cache, waitUntil) {
           guildId,
           discriminator: user?.discriminator,
         });
-        entries.push({ discordId, displayName, username, avatarUrl });
+        const roles = Array.isArray(member?.roles)
+          ? member.roles.map((r) => String(r || '').trim()).filter(Boolean)
+          : [];
+        const isBot = Boolean(user?.bot);
+        entries.push({ discordId, displayName, username, avatarUrl, roles, isBot });
       }
 
       if (batch.length < 1000) break;
@@ -155,15 +174,49 @@ export async function fetchGuildMembersCached(env, waitUntil) {
           displayName: entry.displayName || '',
           username: entry.username || '',
           avatarUrl: entry.avatarUrl || null,
+          roles: Array.isArray(entry.roles) ? [...entry.roles] : [],
+          isBot: Boolean(entry.isBot),
           inGuild: true,
         });
-      } else if (!existing.avatarUrl && entry.avatarUrl) {
-        existing.avatarUrl = entry.avatarUrl;
+      } else {
+        if (!existing.avatarUrl && entry.avatarUrl) {
+          existing.avatarUrl = entry.avatarUrl;
+        }
+        if (Array.isArray(entry.roles) && entry.roles.length > 0) {
+          existing.roles = [...new Set([...(existing.roles || []), ...entry.roles])];
+        }
+        if (entry.isBot) existing.isBot = true;
       }
     }
   }
 
   return { memberMap, guildChecked };
+}
+
+export function filterGuildMembersByRole(memberMap, roleIds = []) {
+  const allowedRoles = new Set(
+    (Array.isArray(roleIds) ? roleIds : []).map((id) => String(id || '').trim()).filter(Boolean),
+  );
+  const members = [];
+
+  for (const [discordId, info] of memberMap.entries()) {
+    if (info?.isBot) continue;
+    if (allowedRoles.size > 0) {
+      const userRoles = Array.isArray(info?.roles) ? info.roles : [];
+      if (!userRoles.some((r) => allowedRoles.has(String(r).trim()))) continue;
+    }
+    members.push({
+      discordId,
+      displayName: info?.displayName || info?.username || discordId,
+      username: info?.username || '',
+      avatarUrl: info?.avatarUrl || null,
+    });
+  }
+
+  members.sort((a, b) =>
+    a.displayName.localeCompare(b.displayName, 'vi', { sensitivity: 'base' }),
+  );
+  return members;
 }
 
 export async function enrichMissingDiscordUsers(

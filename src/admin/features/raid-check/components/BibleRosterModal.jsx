@@ -358,7 +358,7 @@ export default function BibleRosterModal({
                               ? selectedMemberInfo.displayName
                               : guildLoading
                                 ? 'Đang tải danh sách Discord...'
-                                : 'Chọn từ server Discord'}
+                                : 'Chọn member (role Lost Ark)'}
                           </span>
                         </span>
                         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-400" />

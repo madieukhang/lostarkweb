@@ -8,8 +8,11 @@ import {
 } from '../functions/lib/adminAuth.js';
 import { resolveClassInfo } from '../functions/lib/raidCheck/characterViewModel.js';
 import {
+  DEFAULT_LOST_ARK_ROLE_ID,
   buildDefaultDiscordAvatarUrl,
+  filterGuildMembersByRole,
   parseGuildIds,
+  parseRoleIds,
 } from '../functions/lib/raidCheck/discordGuildCache.js';
 import {
   buildRaidCheckOverview,
@@ -308,4 +311,27 @@ test('parseGuildIds, buildDefaultDiscordAvatarUrl, and inGuild null/false DTO ha
     now: now.getTime(),
   });
   assert.equal(dtoOutGuild?.inGuild, false);
+});
+
+test('parseRoleIds and filterGuildMembersByRole filter to Lost Ark role and exclude bots', () => {
+  assert.deepEqual(parseRoleIds({}), [DEFAULT_LOST_ARK_ROLE_ID]);
+  assert.equal(DEFAULT_LOST_ARK_ROLE_ID, '1185060903515848744');
+  assert.deepEqual(
+    parseRoleIds({ RAID_GUILD_ROLE_ID: '111111111111111111, bad, 222222222222222222; 111111111111111111' }),
+    ['111111111111111111', '222222222222222222'],
+  );
+
+  const memberMap = new Map([
+    ['1', { displayName: 'Zoe', username: 'zoe', roles: [DEFAULT_LOST_ARK_ROLE_ID], isBot: false }],
+    ['2', { displayName: 'An', username: 'an', roles: [DEFAULT_LOST_ARK_ROLE_ID, '999'], isBot: false }],
+    ['3', { displayName: 'NoRole', username: 'norole', roles: ['999'], isBot: false }],
+    ['4', { displayName: 'ArtistBot', username: 'artist', roles: [DEFAULT_LOST_ARK_ROLE_ID], isBot: true }],
+  ]);
+
+  const filtered = filterGuildMembersByRole(memberMap, parseRoleIds({}));
+  assert.deepEqual(
+    filtered.map((m) => m.discordId),
+    ['2', '1'],
+  );
+  assert.equal(filtered[0].displayName, 'An');
 });
