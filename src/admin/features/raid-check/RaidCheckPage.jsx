@@ -10,7 +10,7 @@ import RaidCheckFilters from './components/RaidCheckFilters';
 import RaidKpiBar from './components/RaidKpiBar';
 import RaidMatrixView from './components/RaidMatrixView';
 import { loadHiddenMemberIds, saveHiddenMemberIds } from './hiddenMembers';
-import { useRaidCheckOverview } from './queries';
+import { useRaidCheckOverview, useRaidSetMutation } from './queries';
 import { buildDiscordRaidReminder, copyTextToClipboard } from './reminder';
 import {
   computeMemberFilterOptions,
@@ -42,8 +42,10 @@ export default function RaidCheckPage() {
   const [showHidden, setShowHidden] = useState(false);
   const [viewMode, setViewMode] = useState(() => loadInitialViewMode());
   const [detailMemberId, setDetailMemberId] = useState(null);
+  const [busyRaidKey, setBusyRaidKey] = useState(null);
 
   const { data: response, isLoading, isFetching, isError, error, refetch } = useRaidCheckOverview();
+  const raidSetMutation = useRaidSetMutation();
 
   const filters = useMemo(
     () => ({
@@ -114,6 +116,44 @@ export default function RaidCheckPage() {
   const allMembers = response?.data?.members || [];
   const raidOptions = response?.data?.raidOptions || [];
   const meta = response?.meta || {};
+
+  useEffect(() => {
+    if (!detailMemberId) return;
+    if (!isLoading && !allMembers.some((m) => m.discordId === detailMemberId)) {
+      setDetailMemberId(null);
+    }
+  }, [allMembers, detailMemberId, isLoading]);
+
+  const handleRaidSet = async ({ member, account, character, raid, action, gate }) => {
+    const key = `${member.discordId}:${account.accountKey}:${character.id}:${raid.raidKey}`;
+    setBusyRaidKey(key);
+    try {
+      await raidSetMutation.mutateAsync({
+        discordId: member.discordId,
+        accountKey: account.accountKey,
+        accountName: account.accountName,
+        characterId: character.id,
+        characterName: character.name,
+        raidKey: raid.raidKey,
+        modeKey: raid.modeKey,
+        action,
+        gate: gate || undefined,
+        expectedResetKey: meta.resetKey || undefined,
+      });
+
+      const actionText =
+        action === 'complete'
+          ? 'Complete'
+          : action === 'reset'
+            ? 'Reset'
+            : `Clear tới ${gate}`;
+      toast.success(`${character.name} · ${raid.label}: ${actionText}`);
+    } catch (err) {
+      toast.error(err?.message || 'Cập nhật tiến độ raid thất bại.');
+    } finally {
+      setBusyRaidKey((prev) => (prev === key ? null : prev));
+    }
+  };
 
   const activeMembers = useMemo(
     () => allMembers.filter((m) => !hiddenIds.has(m.discordId)),
@@ -396,6 +436,8 @@ export default function RaidCheckPage() {
                 onCopyReminder={() => handleCopyReminder(member)}
                 selectedRaidIds={filters.raidIds}
                 onToggleRaidId={toggleRaidId}
+                onRaidSet={handleRaidSet}
+                busyRaidKey={busyRaidKey}
                 defaultRosterExpanded={defaultRosterExpanded}
                 rosterResetKey={rosterResetKey}
               />
@@ -430,6 +472,8 @@ export default function RaidCheckPage() {
           selectedRaidIds={filters.raidIds}
           onToggleRaidId={toggleRaidId}
           onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
+          onRaidSet={handleRaidSet}
+          busyRaidKey={busyRaidKey}
         />
       ) : (
         <div className="space-y-3">
@@ -466,6 +510,8 @@ export default function RaidCheckPage() {
               onCopyReminder={() => handleCopyReminder(member)}
               selectedRaidIds={filters.raidIds}
               onToggleRaidId={toggleRaidId}
+              onRaidSet={handleRaidSet}
+              busyRaidKey={busyRaidKey}
               defaultRosterExpanded={defaultRosterExpanded}
               rosterResetKey={rosterResetKey}
             />
@@ -478,6 +524,8 @@ export default function RaidCheckPage() {
         nowMs={nowMs}
         isHidden={detailMember ? hiddenIds.has(detailMember.discordId) : false}
         onClose={() => setDetailMemberId(null)}
+        onRaidSet={handleRaidSet}
+        busyRaidKey={busyRaidKey}
         onToggleHidden={
           detailMember
             ? () => {

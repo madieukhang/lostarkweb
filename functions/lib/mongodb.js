@@ -543,6 +543,41 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
     return response.cursor?.firstBatch || [];
   }
 
+  async function executeUpdateOne(filter = {}, update = {}, options = {}) {
+    const cmd = {
+      update: collectionName,
+      updates: [
+        {
+          q: filter,
+          u: update,
+          upsert: Boolean(options.upsert),
+          multi: false,
+        },
+      ],
+      ordered: true,
+    };
+
+    const response = await runCommand(cmd, dbName);
+    if (response.ok !== 1) {
+      throw new Error(
+        `MongoDB updateOne failed (${response.codeName || response.code || 'Error'}): ${response.errmsg || 'Unknown error'}`,
+      );
+    }
+    if (Array.isArray(response.writeErrors) && response.writeErrors.length > 0) {
+      const firstErr = response.writeErrors[0];
+      throw new Error(
+        `MongoDB updateOne writeError (${firstErr.code || 'Error'}): ${firstErr.errmsg || 'Unknown write error'}`,
+      );
+    }
+
+    return {
+      acknowledged: true,
+      matchedCount: Number(response.n) || 0,
+      modifiedCount: Number(response.nModified) || 0,
+      upsertedCount: Array.isArray(response.upserted) ? response.upserted.length : 0,
+    };
+  }
+
   return {
     find(filter = {}, options = {}) {
       let limitValue = null;
@@ -556,6 +591,13 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
         },
       };
       return cursor;
+    },
+    async findOne(filter = {}, options = {}) {
+      const docs = await executeFind(filter, options, 1);
+      return docs[0] || null;
+    },
+    updateOne(filter = {}, update = {}, options = {}) {
+      return executeUpdateOne(filter, update, options);
     },
     aggregate(pipeline = [], options = {}) {
       return {

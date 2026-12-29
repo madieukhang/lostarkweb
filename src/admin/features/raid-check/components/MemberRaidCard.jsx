@@ -20,6 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { copyTextToClipboard } from '../reminder';
 import { formatRelativeTimeVi, isTimestampStale } from '../selectors';
+import RaidSetPopover from './RaidSetPopover';
 
 const SYNC_MODE_META = {
   auto: {
@@ -92,6 +93,8 @@ export default function MemberRaidCard({
   onCopyReminder,
   selectedRaidIds = [],
   onToggleRaidId,
+  onRaidSet,
+  busyRaidKey = null,
   defaultRosterExpanded = false,
   rosterResetKey = '',
 }) {
@@ -500,52 +503,82 @@ export default function MemberRaidCard({
                             const active = selectedRaidSet.has(raid.raidId);
                             const pillStyle =
                               RAID_PILL_STYLES[raid.status] || RAID_PILL_STYLES.pending;
-                            const gateSummary = gates
-                              .map((g) => `${g.key} ${g.done ? '✓' : '○'}`)
-                              .join(' · ');
-                            const lastCompletedAt = gates
-                              .map((g) => g.completedAt)
-                              .filter((ts) => Number.isFinite(ts) && ts > 0)
-                              .sort((a, b) => b - a)[0];
+                            const rowKey = `${member.discordId}:${account.accountKey}:${character.id}:${raid.raidKey}`;
+                            const isBusy = busyRaidKey === rowKey;
+
+                            const pillButton = (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition disabled:opacity-60 ${pillStyle} ${
+                                  active ? 'ring-1 ring-violet-500/60' : ''
+                                }`}
+                              >
+                                {raid.status === 'done' && <span>✓</span>}
+                                <span>
+                                  {raid.label}
+                                  {raid.retired ? ' (retired)' : ''}
+                                </span>
+                                {raid.status === 'partial' && (
+                                  <span className="rounded bg-amber-400/20 px-1 font-mono text-[10px] tabular-nums text-amber-200">
+                                    {doneGates}/{gates.length}
+                                  </span>
+                                )}
+                              </button>
+                            );
+
+                            if (typeof onRaidSet === 'function') {
+                              return (
+                                <RaidSetPopover
+                                  key={raid.raidId}
+                                  raid={raid}
+                                  characterName={character.name}
+                                  isBusy={isBusy}
+                                  isFiltered={active}
+                                  onSelectAction={({ action, gate }) =>
+                                    onRaidSet({
+                                      member,
+                                      account,
+                                      character,
+                                      raid,
+                                      action,
+                                      gate,
+                                    })
+                                  }
+                                  onToggleFilter={
+                                    typeof onToggleRaidId === 'function'
+                                      ? () => onToggleRaidId(raid.raidId)
+                                      : undefined
+                                  }
+                                >
+                                  {pillButton}
+                                </RaidSetPopover>
+                              );
+                            }
 
                             return (
-                              <Tooltip key={raid.raidId}>
-                                <TooltipTrigger asChild>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      typeof onToggleRaidId === 'function' &&
-                                      onToggleRaidId(raid.raidId)
-                                    }
-                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition ${pillStyle} ${
-                                      active ? 'ring-1 ring-violet-500/60' : ''
-                                    }`}
-                                  >
-                                    {raid.status === 'done' && <span>✓</span>}
-                                    <span>
-                                      {raid.label}
-                                      {raid.retired ? ' (retired)' : ''}
-                                    </span>
-                                    {raid.status === 'partial' && (
-                                      <span className="rounded bg-amber-400/20 px-1 font-mono text-[10px] tabular-nums text-amber-200">
-                                        {doneGates}/{gates.length}
-                                      </span>
-                                    )}
-                                  </button>
-                                </TooltipTrigger>
-                                <TooltipContent side="bottom">
-                                  <div className="space-y-0.5">
-                                    <p className="font-medium text-white">
-                                      {raid.label}: {gateSummary || `${doneGates}/${gates.length}`}
-                                    </p>
-                                    {lastCompletedAt && (
-                                      <p className="text-[11px] text-zinc-400">
-                                        Cập nhật: {new Date(lastCompletedAt).toLocaleString('vi-VN')}
-                                      </p>
-                                    )}
-                                  </div>
-                                </TooltipContent>
-                              </Tooltip>
+                              <button
+                                key={raid.raidId}
+                                type="button"
+                                onClick={() =>
+                                  typeof onToggleRaidId === 'function' &&
+                                  onToggleRaidId(raid.raidId)
+                                }
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition ${pillStyle} ${
+                                  active ? 'ring-1 ring-violet-500/60' : ''
+                                }`}
+                              >
+                                {raid.status === 'done' && <span>✓</span>}
+                                <span>
+                                  {raid.label}
+                                  {raid.retired ? ' (retired)' : ''}
+                                </span>
+                                {raid.status === 'partial' && (
+                                  <span className="rounded bg-amber-400/20 px-1 font-mono text-[10px] tabular-nums text-amber-200">
+                                    {doneGates}/{gates.length}
+                                  </span>
+                                )}
+                              </button>
                             );
                           })}
                         </div>

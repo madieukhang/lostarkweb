@@ -1,6 +1,7 @@
 import { Crown, Lock } from 'lucide-react';
 import ClassIcon from '@/components/ClassIcon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import RaidSetPopover from './RaidSetPopover';
 
 export default function RaidMatrixView({
   members,
@@ -8,6 +9,8 @@ export default function RaidMatrixView({
   selectedRaidIds = [],
   onToggleRaidId,
   onOpenMemberDetail,
+  onRaidSet,
+  busyRaidKey = null,
 }) {
   const selectedRaidSet = new Set(Array.isArray(selectedRaidIds) ? selectedRaidIds : []);
   // Build columns from breakdown (already ordered) or fallback to raids present in members
@@ -178,36 +181,60 @@ export default function RaidMatrixView({
                     );
                   }
 
+                  const rowKey = `${member.discordId}:${account.accountKey}:${character.id}:${raid.raidKey}`;
+                  const isBusy = busyRaidKey === rowKey;
+                  const cellContent = (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      className="flex w-full items-center gap-1 rounded-md font-mono text-[11px] tabular-nums transition hover:opacity-90 disabled:opacity-60"
+                    >
+                      {(raid.gates || []).map((gate) => (
+                        <span
+                          key={gate.key}
+                          className={`flex-1 rounded border px-1.5 py-1 text-center font-medium ${
+                            gate.done
+                              ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-200'
+                              : raid.status === 'partial'
+                                ? 'border-amber-400/30 bg-amber-400/15 text-amber-200'
+                                : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                          }`}
+                        >
+                          {gate.key}
+                        </span>
+                      ))}
+                    </button>
+                  );
+
                   return (
                     <td key={col.raidId} className="border-l border-zinc-800/70 px-2.5 py-2.5">
-                      <div className="flex items-center gap-1 font-mono text-[11px] tabular-nums">
-                        {(raid.gates || []).map((gate) => (
-                          <Tooltip key={gate.key}>
-                            <TooltipTrigger asChild>
-                              <span
-                                className={`flex-1 rounded border px-1.5 py-1 text-center font-medium ${
-                                  gate.done
-                                    ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-200'
-                                    : raid.status === 'partial'
-                                      ? 'border-amber-400/30 bg-amber-400/15 text-amber-200'
-                                      : 'border-zinc-800 bg-zinc-900 text-zinc-400'
-                                }`}
-                              >
-                                {gate.key}
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">
-                              {gate.done && gate.completedAt
-                                ? `${raid.label} ${gate.key}: hoàn thành lúc ${new Date(
-                                    gate.completedAt,
-                                  ).toLocaleString('vi-VN')}`
-                                : gate.done
-                                  ? `${raid.label} ${gate.key}: đã xong`
-                                  : `${raid.label} ${gate.key}: chưa xong`}
-                            </TooltipContent>
-                          </Tooltip>
-                        ))}
-                      </div>
+                      {typeof onRaidSet === 'function' ? (
+                        <RaidSetPopover
+                          raid={raid}
+                          characterName={character.name}
+                          isBusy={isBusy}
+                          isFiltered={selectedRaidSet.has(col.raidId)}
+                          onSelectAction={({ action, gate }) =>
+                            onRaidSet({
+                              member,
+                              account,
+                              character,
+                              raid,
+                              action,
+                              gate,
+                            })
+                          }
+                          onToggleFilter={
+                            typeof onToggleRaidId === 'function'
+                              ? () => onToggleRaidId(col.raidId)
+                              : undefined
+                          }
+                        >
+                          {cellContent}
+                        </RaidSetPopover>
+                      ) : (
+                        cellContent
+                      )}
                     </td>
                   );
                 })}

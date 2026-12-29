@@ -1,8 +1,19 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { fetchRaidCheckOverview } from './api';
+import { SYNC_HEALTH_QUERY_KEY } from '../sync-health/queries';
+import {
+  deleteRosterAccount,
+  deleteRosterCharacter,
+  fetchMemberRosterDetail,
+  fetchRaidCheckOverview,
+  patchCharacterRaidConfig,
+  patchGoldEarners,
+  postRaidSet,
+} from './api';
 
 export const RAID_CHECK_QUERY_KEY = ['admin', 'raid-check', 'overview'];
+export const memberRosterDetailQueryKey = (discordId) => ['admin', 'roster', 'member', discordId];
+
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
 export function useRaidCheckOverview() {
@@ -30,4 +41,99 @@ export function useRaidCheckOverview() {
   }, [nextResetAt, queryClient]);
 
   return query;
+}
+
+export function useMemberRosterDetail(discordId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: memberRosterDetailQueryKey(discordId),
+    queryFn: ({ signal }) => fetchMemberRosterDetail(discordId, signal),
+    enabled: Boolean(enabled && discordId),
+    staleTime: 15_000,
+  });
+}
+
+function invalidateAdminRaidQueries(queryClient, discordId) {
+  queryClient.invalidateQueries({ queryKey: RAID_CHECK_QUERY_KEY });
+  queryClient.invalidateQueries({ queryKey: SYNC_HEALTH_QUERY_KEY });
+  if (discordId) {
+    queryClient.invalidateQueries({ queryKey: memberRosterDetailQueryKey(discordId) });
+  }
+}
+
+export function useRaidSetMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => postRaidSet(payload),
+    onSuccess: (_res, variables) => {
+      invalidateAdminRaidQueries(queryClient, variables?.discordId);
+    },
+  });
+}
+
+export function useGoldEarnersMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => patchGoldEarners(payload),
+    onSuccess: (res, variables) => {
+      if (res?.data?.rosterDetail && variables?.discordId) {
+        queryClient.setQueryData(memberRosterDetailQueryKey(variables.discordId), {
+          data: res.data.rosterDetail,
+          meta: res.meta || {},
+        });
+      }
+      invalidateAdminRaidQueries(queryClient, variables?.discordId);
+    },
+  });
+}
+
+export function useCharacterRaidConfigMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => patchCharacterRaidConfig(payload),
+    onSuccess: (res, variables) => {
+      if (res?.data?.rosterDetail && variables?.discordId) {
+        queryClient.setQueryData(memberRosterDetailQueryKey(variables.discordId), {
+          data: res.data.rosterDetail,
+          meta: res.meta || {},
+        });
+      }
+      invalidateAdminRaidQueries(queryClient, variables?.discordId);
+    },
+  });
+}
+
+export function useRemoveCharacterMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => deleteRosterCharacter(payload),
+    onSuccess: (res, variables) => {
+      if (res?.data?.rosterDetail && variables?.discordId) {
+        queryClient.setQueryData(memberRosterDetailQueryKey(variables.discordId), {
+          data: res.data.rosterDetail,
+          meta: res.meta || {},
+        });
+      }
+      invalidateAdminRaidQueries(queryClient, variables?.discordId);
+    },
+  });
+}
+
+export function useRemoveAccountMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => deleteRosterAccount(payload),
+    onSuccess: (res, variables) => {
+      if (variables?.discordId) {
+        if (res?.data?.rosterDetail) {
+          queryClient.setQueryData(memberRosterDetailQueryKey(variables.discordId), {
+            data: res.data.rosterDetail,
+            meta: res.meta || {},
+          });
+        } else {
+          queryClient.removeQueries({ queryKey: memberRosterDetailQueryKey(variables.discordId) });
+        }
+      }
+      invalidateAdminRaidQueries(queryClient, variables?.discordId);
+    },
+  });
 }
