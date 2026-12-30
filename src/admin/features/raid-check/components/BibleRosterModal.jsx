@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { lockBodyScroll } from '@/lib/scrollLock';
+import { parseCombatPower } from '../selectors';
 import {
   useGuildMembers,
   usePreviewBibleRosterMutation,
@@ -209,7 +210,11 @@ export default function BibleRosterModal({
   const selectTop6 = () => {
     const next = new Set(
       [...previewChars]
-        .sort((a, b) => b.itemLevel - a.itemLevel)
+        .sort((a, b) => {
+          const cpDiff = parseCombatPower(b) - parseCombatPower(a);
+          if (cpDiff !== 0) return cpDiff;
+          return b.itemLevel - a.itemLevel;
+        })
         .slice(0, 6)
         .map((c) => c.key),
     );

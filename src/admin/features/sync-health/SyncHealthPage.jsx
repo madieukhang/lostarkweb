@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import MemberDetailDrawer from '../raid-check/components/MemberDetailDrawer';
 import { loadHiddenMemberIds, saveHiddenMemberIds } from '../raid-check/hiddenMembers';
 import SyncHealthFilters from './components/SyncHealthFilters';
 import SyncHealthKpiBar from './components/SyncHealthKpiBar';
@@ -22,6 +23,7 @@ export default function SyncHealthPage() {
   const [showHidden, setShowHidden] = useState(false);
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [expandAllOverride, setExpandAllOverride] = useState(null);
+  const [manageMemberId, setManageMemberId] = useState(null);
 
   const { data: response, isLoading, isFetching, isError, error, refetch } =
     useSyncHealthOverview();
@@ -79,16 +81,21 @@ export default function SyncHealthPage() {
 
   const hasSpecificFilter = Boolean(search.trim()) || healthFilter !== 'all' || syncMode !== 'all';
 
+  const defaultExpanded = (member) => {
+    if (hasSpecificFilter && filteredMembers.length <= 10) return true;
+    return member.healthStatus === 'critical';
+  };
+
   const isMemberExpanded = (member) => {
     if (expandAllOverride !== null) return expandAllOverride;
     if (expandedIds.has(member.discordId)) return !defaultExpanded(member);
     return defaultExpanded(member);
   };
 
-  const defaultExpanded = (member) => {
-    if (hasSpecificFilter && filteredMembers.length <= 10) return true;
-    return member.healthStatus === 'critical';
-  };
+  const manageMember = useMemo(
+    () => (manageMemberId ? allMembers.find((m) => m.discordId === manageMemberId) || null : null),
+    [allMembers, manageMemberId],
+  );
 
   const toggleMemberExpand = (discordId) => {
     setExpandAllOverride(null);
@@ -295,10 +302,20 @@ export default function SyncHealthPage() {
               isHidden={hiddenIds.has(member.discordId)}
               onToggleExpand={() => toggleMemberExpand(member.discordId)}
               onToggleHidden={toggleHiddenMember}
+              onManageRoster={(m) => setManageMemberId(m.discordId)}
             />
           ))}
         </div>
       )}
+
+      <MemberDetailDrawer
+        member={manageMember}
+        nowMs={nowMs}
+        rosterOnly
+        isHidden={manageMember ? hiddenIds.has(manageMember.discordId) : false}
+        onClose={() => setManageMemberId(null)}
+        onToggleHidden={manageMember ? () => toggleHiddenMember(manageMember) : undefined}
+      />
     </div>
   );
 }

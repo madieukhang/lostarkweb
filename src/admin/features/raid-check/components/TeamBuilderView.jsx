@@ -11,7 +11,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import ClassIcon from '@/components/ClassIcon';
 import { Badge } from '@/components/ui/badge';
@@ -242,6 +242,10 @@ export default function TeamBuilderView({
   members,
   breakdown = [],
   selectedRaidIds = [],
+  persistedRaidId = '',
+  onChangePersistedRaidId,
+  pickedKeys: controlledPickedKeys,
+  onChangePickedKeys,
   onSelectSingleRaid,
   onOpenMemberDetail,
   onRaidSet,
@@ -252,11 +256,15 @@ export default function TeamBuilderView({
     return firstPending?.raidId || breakdown[0]?.raidId || '';
   }, [breakdown]);
 
-  const [localRaidId, setLocalRaidId] = useState(defaultRaidId);
+  const [internalRaidId, setInternalRaidId] = useState(defaultRaidId);
   const [teamSize, setTeamSize] = useState(8);
   const [pendingOnly, setPendingOnly] = useState(true);
   const [hidePickedMembers, setHidePickedMembers] = useState(false);
-  const [pickedKeys, setPickedKeys] = useState(() => new Set());
+  const [internalPickedKeys, setInternalPickedKeys] = useState(() => new Set());
+
+  const localRaidId = persistedRaidId || internalRaidId;
+  const pickedKeys = controlledPickedKeys ?? internalPickedKeys;
+  const updatePickedKeys = onChangePickedKeys ?? setInternalPickedKeys;
 
   const activeRaidId =
     selectedRaidIds.length === 1
@@ -265,9 +273,16 @@ export default function TeamBuilderView({
         ? localRaidId
         : defaultRaidId;
 
+  const prevRaidIdRef = useRef(activeRaidId);
   useEffect(() => {
-    setPickedKeys(new Set());
-  }, [activeRaidId]);
+    if (prevRaidIdRef.current !== activeRaidId) {
+      prevRaidIdRef.current = activeRaidId;
+      updatePickedKeys(new Set());
+    }
+    if (activeRaidId && persistedRaidId !== activeRaidId && typeof onChangePersistedRaidId === 'function') {
+      onChangePersistedRaidId(activeRaidId);
+    }
+  }, [activeRaidId, persistedRaidId, onChangePersistedRaidId, updatePickedKeys]);
 
   const activeRaidMeta = breakdown.find((b) => b.raidId === activeRaidId) || null;
   const sizeSpec = TEAM_SIZE_OPTIONS.find((opt) => opt.size === teamSize) || TEAM_SIZE_OPTIONS[0];
@@ -322,14 +337,17 @@ export default function TeamBuilderView({
   const avgDpsCp = computeAvgCp(pickedDps);
 
   const handleSelectRaid = (raidId) => {
-    setLocalRaidId(raidId);
+    setInternalRaidId(raidId);
+    if (typeof onChangePersistedRaidId === 'function') {
+      onChangePersistedRaidId(raidId);
+    }
     if (typeof onSelectSingleRaid === 'function') {
       onSelectSingleRaid(raidId);
     }
   };
 
   const togglePick = (entryKey) => {
-    setPickedKeys((prev) => {
+    updatePickedKeys((prev) => {
       const next = new Set(prev);
       if (next.has(entryKey)) next.delete(entryKey);
       else next.add(entryKey);
@@ -502,7 +520,7 @@ export default function TeamBuilderView({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setPickedKeys(new Set())}
+                onClick={() => updatePickedKeys(new Set())}
                 className="h-7 gap-1 border-zinc-700 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800"
               >
                 <Trash2 className="h-3 w-3" />

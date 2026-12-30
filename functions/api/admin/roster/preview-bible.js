@@ -119,6 +119,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
           MONGODB_COLLECTION: collectionName,
         });
         console.error('[admin/roster/preview-bible] db lookup failed:', mongoErr);
+        return adminError(
+          'UPSTREAM_UNAVAILABLE',
+          'Không thể đọc roster hiện tại từ MongoDB để so sánh. Vui lòng thử lại.',
+          503,
+          { reason: mongoErr.code },
+        );
       }
     }
 

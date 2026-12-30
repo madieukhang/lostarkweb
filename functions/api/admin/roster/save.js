@@ -46,7 +46,8 @@ export async function onRequestPost({ request, env, waitUntil, data }) {
     return adminError('INVALID_INPUT', 'Discord ID không hợp lệ (cần 17–20 chữ số).', 400);
   }
 
-  const managerDiscordId = cleanStr(data?.adminSession?.sub) || null;
+  const managerDiscordId =
+    cleanStr(data?.adminSession?.discordId || data?.adminSession?.sub) || null;
   const collectionName = String(env.RAID_MONGODB_COLLECTION || 'users').trim() || 'users';
   const now = new Date();
 

@@ -49,6 +49,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
               'accounts.characters.class': 1,
               'accounts.characters.className': 1,
               'accounts.characters.itemLevel': 1,
+              'accounts.characters.combatScore': 1,
               'accounts.characters.isGoldEarner': 1,
               'accounts.characters.publicLogDisabled': 1,
               'accounts.characters.raids': 1,

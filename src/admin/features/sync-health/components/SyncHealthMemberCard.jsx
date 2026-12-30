@@ -10,6 +10,7 @@ import {
   EyeOff,
   Folder,
   RefreshCw,
+  Settings2,
   ShieldAlert,
   UserPlus,
 } from 'lucide-react';
@@ -76,6 +77,7 @@ export default function SyncHealthMemberCard({
   isHidden = false,
   onToggleExpand,
   onToggleHidden,
+  onManageRoster,
 }) {
   const healthMeta = HEALTH_BADGE_MAP[member.healthStatus] || HEALTH_BADGE_MAP.healthy;
   const HealthIcon = healthMeta.Icon;
@@ -193,6 +195,20 @@ export default function SyncHealthMemberCard({
           </span>
 
           <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            {typeof onManageRoster === 'function' && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onManageRoster(member)}
+                title="Quản lý Roster (bao gồm char < 1720 & raid ẩn)"
+                aria-label={`Quản lý Roster của ${member.displayName}`}
+                className="h-7 w-7 p-0 text-zinc-400 hover:bg-zinc-800 hover:text-violet-300"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+
             <Button
               type="button"
               variant="ghost"

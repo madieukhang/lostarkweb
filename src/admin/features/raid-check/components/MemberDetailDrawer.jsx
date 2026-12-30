@@ -27,18 +27,19 @@ export default function MemberDetailDrawer({
   member,
   nowMs,
   isHidden = false,
+  rosterOnly = false,
   onClose,
   onToggleHidden,
   onRaidSet,
   busyRaidKey = null,
 }) {
-  const [activeTab, setActiveTab] = useState('progress');
+  const [activeTab, setActiveTab] = useState(rosterOnly ? 'roster' : 'progress');
   const closeButtonRef = useRef(null);
   const previousFocusRef = useRef(null);
 
   useEffect(() => {
-    setActiveTab('progress');
-  }, [member?.discordId]);
+    setActiveTab(rosterOnly ? 'roster' : 'progress');
+  }, [member?.discordId, rosterOnly]);
 
   useEffect(() => {
     if (!member) return undefined;
@@ -133,15 +134,17 @@ export default function MemberDetailDrawer({
                 <h2 className="truncate text-base font-semibold text-white">
                   {member.displayName}
                 </h2>
-                <Badge
-                  className={`font-mono text-[11px] tabular-nums ${
-                    doneCount === totalCount
-                      ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                      : 'border-amber-400/30 bg-amber-400/15 text-amber-200'
-                  }`}
-                >
-                  {doneCount}/{totalCount} xong
-                </Badge>
+                {!rosterOnly && (
+                  <Badge
+                    className={`font-mono text-[11px] tabular-nums ${
+                      doneCount === totalCount
+                        ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
+                        : 'border-amber-400/30 bg-amber-400/15 text-amber-200'
+                    }`}
+                  >
+                    {doneCount}/{totalCount} xong
+                  </Badge>
+                )}
                 {isHidden && (
                   <Badge className="border-zinc-700 bg-zinc-800 text-[11px] text-zinc-300">
                     Đang ẩn
@@ -178,32 +181,34 @@ export default function MemberDetailDrawer({
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex items-center gap-1 border-b border-zinc-800 bg-zinc-950/50 px-5 py-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('progress')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              activeTab === 'progress'
-                ? 'bg-violet-600 text-white shadow-sm'
-                : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100'
-            }`}
-          >
-            <Swords className="h-3.5 w-3.5" />
-            <span>Tiến độ Raid</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('roster')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-              activeTab === 'roster'
-                ? 'bg-violet-600 text-white shadow-sm'
-                : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100'
-            }`}
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-            <span>Quản lý Roster</span>
-          </button>
-        </div>
+        {!rosterOnly && (
+          <div className="flex items-center gap-1 border-b border-zinc-800 bg-zinc-950/50 px-5 py-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('progress')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                activeTab === 'progress'
+                  ? 'bg-violet-600 text-white shadow-sm'
+                  : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100'
+              }`}
+            >
+              <Swords className="h-3.5 w-3.5" />
+              <span>Tiến độ Raid</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('roster')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                activeTab === 'roster'
+                  ? 'bg-violet-600 text-white shadow-sm'
+                  : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100'
+              }`}
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              <span>Quản lý Roster</span>
+            </button>
+          </div>
+        )}
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
@@ -448,20 +453,24 @@ export default function MemberDetailDrawer({
                 )}
               </Button>
             )}
-            <span className="text-xs text-zinc-400">
-              {pendingChars > 0 ? `${pendingChars} nhân vật còn raid` : 'Đã clear hết tuần'}
-            </span>
+            {!rosterOnly && (
+              <span className="text-xs text-zinc-400">
+                {pendingChars > 0 ? `${pendingChars} nhân vật còn raid` : 'Đã clear hết tuần'}
+              </span>
+            )}
           </div>
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleCopyReminder}
-            className="h-8 gap-1.5 bg-violet-600 text-xs text-white hover:bg-violet-500"
-          >
-            <Copy className="h-3.5 w-3.5" />
-            <span>Copy nhắc raid Discord</span>
-          </Button>
+          {!rosterOnly && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleCopyReminder}
+              className="h-8 gap-1.5 bg-violet-600 text-xs text-white hover:bg-violet-500"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>Copy nhắc raid Discord</span>
+            </Button>
+          )}
         </div>
       </div>
     </div>

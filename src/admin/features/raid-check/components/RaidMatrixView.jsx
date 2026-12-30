@@ -5,6 +5,41 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatCombatPower, sortMatrixRows } from '../selectors';
 import RaidSetPopover from './RaidSetPopover';
 
+const MATRIX_SORT_STORAGE_KEY = 'lostark_admin_raid_matrix_sort_v1';
+const VALID_MATRIX_SORTS = new Set([
+  'cp_desc',
+  'cp_asc',
+  'role_sup',
+  'role_dps',
+  'name_asc',
+  'member_asc',
+]);
+
+function loadMatrixSortPrefs() {
+  const defaults = { sortBy: 'cp_desc', pendingFirst: false };
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const raw = window.localStorage.getItem(MATRIX_SORT_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      sortBy: VALID_MATRIX_SORTS.has(parsed?.sortBy) ? parsed.sortBy : 'cp_desc',
+      pendingFirst: Boolean(parsed?.pendingFirst),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveMatrixSortPrefs(prefs) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MATRIX_SORT_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota / privacy errors
+  }
+}
+
 const MATRIX_SORT_PRESETS = [
   { id: 'cp_desc', label: 'CP giảm dần' },
   { id: 'role_sup', label: 'SUP → DPS' },
@@ -20,8 +55,31 @@ export default function RaidMatrixView({
   onRaidSet,
   busyRaidKey = null,
 }) {
-  const [sortBy, setSortBy] = useState('cp_desc');
-  const [pendingFirst, setPendingFirst] = useState(false);
+  const [sortPrefs, setSortPrefs] = useState(() => loadMatrixSortPrefs());
+  const { sortBy, pendingFirst } = sortPrefs;
+
+  const setSortBy = (updater) => {
+    setSortPrefs((prev) => {
+      const nextSort = typeof updater === 'function' ? updater(prev.sortBy) : updater;
+      const next = {
+        sortBy: VALID_MATRIX_SORTS.has(nextSort) ? nextSort : 'cp_desc',
+        pendingFirst: prev.pendingFirst,
+      };
+      saveMatrixSortPrefs(next);
+      return next;
+    });
+  };
+
+  const setPendingFirst = (updater) => {
+    setSortPrefs((prev) => {
+      const next = {
+        sortBy: prev.sortBy,
+        pendingFirst: Boolean(typeof updater === 'function' ? updater(prev.pendingFirst) : updater),
+      };
+      saveMatrixSortPrefs(next);
+      return next;
+    });
+  };
 
   const selectedRaidSet = new Set(Array.isArray(selectedRaidIds) ? selectedRaidIds : []);
   // Build columns from breakdown (already ordered) or fallback to raids present in members

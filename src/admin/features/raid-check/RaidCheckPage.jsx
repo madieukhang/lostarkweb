@@ -65,6 +65,10 @@ export default function RaidCheckPage() {
   const [showHidden, setShowHidden] = useState(false);
   const [viewMode, setViewMode] = useState(() => loadInitialViewMode());
   const [sortPrefs, setSortPrefs] = useState(() => loadInitialSortPrefs());
+  const [teamDraft, setTeamDraft] = useState(() => ({
+    raidId: '',
+    pickedKeys: new Set(),
+  }));
   const [detailMemberId, setDetailMemberId] = useState(null);
   const [busyRaidKey, setBusyRaidKey] = useState(null);
   const [addRosterOpen, setAddRosterOpen] = useState(false);
@@ -510,6 +514,52 @@ export default function RaidCheckPage() {
             ))}
           </div>
         </div>
+      ) : viewMode === 'team' ? (
+        teamBuilderMembers.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-4 py-14 text-center">
+            <SearchX className="h-8 w-8 text-zinc-500" />
+            <p className="mt-3 text-sm font-medium text-zinc-200">
+              Không có member nào khớp bộ lọc hiện tại
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              Thử đổi member hoặc đặt lại bộ lọc để xếp team.
+            </p>
+            {(filters.userId || hasRaidFilter || filters.status !== 'all') && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={resetFilters}
+                className="mt-4 border-zinc-700 bg-zinc-900 text-xs text-zinc-200"
+              >
+                Đặt lại bộ lọc
+              </Button>
+            )}
+          </div>
+        ) : (
+          <TeamBuilderView
+            members={teamBuilderMembers}
+            breakdown={breakdown}
+            selectedRaidIds={filters.raidIds}
+            persistedRaidId={teamDraft.raidId}
+            onChangePersistedRaidId={(raidId) =>
+              setTeamDraft((prev) =>
+                prev.raidId === raidId ? prev : { raidId, pickedKeys: new Set() },
+              )
+            }
+            pickedKeys={teamDraft.pickedKeys}
+            onChangePickedKeys={(updater) =>
+              setTeamDraft((prev) => ({
+                ...prev,
+                pickedKeys: typeof updater === 'function' ? updater(prev.pickedKeys) : updater,
+              }))
+            }
+            onSelectSingleRaid={(raidId) => updateFilters({ raidIds: raidId ? [raidId] : [] })}
+            onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
+            onRaidSet={handleRaidSet}
+            busyRaidKey={busyRaidKey}
+          />
+        )
       ) : filteredMembers.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-4 py-14 text-center">
           <SearchX className="h-8 w-8 text-zinc-500" />
@@ -531,16 +581,6 @@ export default function RaidCheckPage() {
             </Button>
           )}
         </div>
-      ) : viewMode === 'team' ? (
-        <TeamBuilderView
-          members={teamBuilderMembers}
-          breakdown={breakdown}
-          selectedRaidIds={filters.raidIds}
-          onSelectSingleRaid={(raidId) => updateFilters({ raidIds: raidId ? [raidId] : [] })}
-          onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
-          onRaidSet={handleRaidSet}
-          busyRaidKey={busyRaidKey}
-        />
       ) : viewMode === 'matrix' ? (
         <RaidMatrixView
           members={sortedMembers}

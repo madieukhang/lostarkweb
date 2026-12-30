@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { lockBodyScroll } from '@/lib/scrollLock';
+import { fetchSyncHealthOverview } from '../features/sync-health/api';
 import { SYNC_HEALTH_QUERY_KEY } from '../features/sync-health/queries';
 import { adminFetch } from '../lib/http';
 import { useAdminPreferences } from '../lib/preferences';
@@ -218,11 +219,12 @@ export default function AdminLayout() {
   const [desktopPopoverOpen, setDesktopPopoverOpen] = useState(false);
   const [mobilePopoverOpen, setMobilePopoverOpen] = useState(false);
 
-  // Subscribe to cached Sync Health data without triggering extra background fetches
+  // Pre-warm Sync Health summary so the sidebar critical badge is accurate on initial admin load
   const { data: syncHealthCache } = useQuery({
     queryKey: SYNC_HEALTH_QUERY_KEY,
-    queryFn: () => null,
-    enabled: false,
+    queryFn: ({ signal }) => fetchSyncHealthOverview(signal),
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   });
   const criticalSyncCount = Number(syncHealthCache?.data?.summary?.criticalMembers) || 0;
 

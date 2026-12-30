@@ -3,6 +3,7 @@ import {
   RAID_CHECK_MIN_ITEM_LEVEL,
   ensureAssignedRaids,
   getGoldOverride,
+  parseCombatScore,
   resolveClassInfo,
 } from './characterViewModel.js';
 import { buildAccountKey } from './dto.js';
@@ -747,10 +748,14 @@ export function buildBibleRosterPreview({
     });
   }
 
-  // Fallback for add mode: if no char is >= 1720, pre-select top 6 by itemLevel
+  // Fallback for add mode: if no char is >= 1720, pre-select top 6 by CP (itemLevel tiebreak)
   if (mode === 'add' && preview.length > 0 && !preview.some((p) => p.defaultSelected)) {
     const sortedTop = [...preview]
-      .sort((a, b) => b.itemLevel - a.itemLevel)
+      .sort((a, b) => {
+        const cpDiff = parseCombatScore(b.combatScore) - parseCombatScore(a.combatScore);
+        if (cpDiff !== 0) return cpDiff;
+        return b.itemLevel - a.itemLevel;
+      })
       .slice(0, Math.min(6, MAX_CHARACTERS_PER_ACCOUNT));
     const topKeys = new Set(sortedTop.map((p) => p.key));
     for (const item of preview) {
@@ -985,7 +990,28 @@ export function applyAdminAddOrEditRoster(
   }
 
   const account = userDoc.accounts[accountIndex];
+
+  // Prevent duplicating a character that already belongs to another roster of this user
+  const collidingSibling = userDoc.accounts.find((acc, idx) => {
+    if (idx === accountIndex) return false;
+    return (acc?.characters || []).some((ch) => {
+      const chKey = normalizeName(getCharacterName(ch));
+      return chKey && seenPickedNames.has(chKey);
+    });
+  });
+  if (collidingSibling) {
+    return fail(
+      'DUPLICATE_CHARACTER',
+      409,
+      `Nhân vật trùng với roster "${collidingSibling.accountName}" của member này.`,
+    );
+  }
+
   const existingChars = Array.isArray(account?.characters) ? account.characters : [];
+  const prevAccountNameKey = normalizeName(account?.accountName);
+  const hadSeedChar = existingChars.some(
+    (ch) => normalizeName(getCharacterName(ch)) === prevAccountNameKey,
+  );
   const byId = new Map();
   const byCid = new Map();
   const byName = new Map();
@@ -1036,6 +1062,15 @@ export function applyAdminAddOrEditRoster(
     ]),
   ];
 
+  // Re-seed accountName if the seed character was removed/renamed out during Bible sync
+  const stillHasAccountNameChar = updatedChars.some(
+    (c) => normalizeName(getCharacterName(c)) === prevAccountNameKey,
+  );
+  const reseededTo =
+    hadSeedChar && !stillHasAccountNameChar && updatedChars.length > 0
+      ? reseedAccountName(userDoc, account)
+      : null;
+
   // Clear resolved entries from newRosterChars
   if (Array.isArray(account.newRosterChars) && account.newRosterChars.length > 0) {
     const savedNames = new Set(updatedChars.map((c) => normalizeName(c.name)));
@@ -1050,6 +1085,7 @@ export function applyAdminAddOrEditRoster(
     actionResult: {
       mode: 'edit',
       accountName: account.accountName,
+      reseededTo,
       addedCount,
       keptCount,
       removedCount,

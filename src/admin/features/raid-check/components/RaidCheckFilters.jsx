@@ -460,38 +460,40 @@ export default function RaidCheckFilters({
           </PopoverContent>
         </Popover>
 
-        {/* Status Segmented Control (role="radiogroup") */}
-        <div
-          role="radiogroup"
-          aria-label="Lọc theo trạng thái raid"
-          className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
-        >
-          {STATUS_OPTIONS.map((opt) => {
-            const checked = filters.status === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                tabIndex={checked ? 0 : -1}
-                onClick={() => onChangeFilter({ status: opt.id })}
-                onKeyDown={(e) =>
-                  handleRadioGroupKeyDown(e, STATUS_OPTIONS, filters.status, (id) =>
-                    onChangeFilter({ status: id }),
-                  )
-                }
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  checked
-                    ? 'bg-violet-600 text-white shadow-sm'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Status Segmented Control (hidden in Team Builder, which has its own pending toggle) */}
+        {(showHidden || viewMode !== 'team') && (
+          <div
+            role="radiogroup"
+            aria-label="Lọc theo trạng thái raid"
+            className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
+          >
+            {STATUS_OPTIONS.map((opt) => {
+              const checked = filters.status === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  tabIndex={checked ? 0 : -1}
+                  onClick={() => onChangeFilter({ status: opt.id })}
+                  onKeyDown={(e) =>
+                    handleRadioGroupKeyDown(e, STATUS_OPTIONS, filters.status, (id) =>
+                      onChangeFilter({ status: id }),
+                    )
+                  }
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                    checked
+                      ? 'bg-violet-600 text-white shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Right utility actions */}
         <div className="ml-auto flex flex-wrap items-center gap-2">

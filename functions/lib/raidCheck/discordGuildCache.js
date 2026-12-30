@@ -4,7 +4,7 @@ const GUILD_CACHE_TTL_SECONDS = 300;
 const USER_CACHE_TTL_SECONDS = 1800;
 const GUILD_FETCH_TIMEOUT_MS = 6000;
 const USER_FETCH_TIMEOUT_MS = 4000;
-const MAX_GUILD_PAGES = 3;
+const MAX_GUILD_PAGES = 10;
 const MAX_USER_FETCH_PER_REQUEST = 25;
 const USER_FETCH_CONCURRENCY = 5;
 const SNOWFLAKE_RE = /^\d{17,20}$/;
@@ -243,39 +243,47 @@ export async function enrichMissingDiscordUsers(
   }
 
   const cache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
-  const userCacheKey = new Request('https://cache.la-general.internal/admin/discord-users/v1');
-  let cachedUsers = {};
-
-  if (cache) {
-    try {
-      const cached = await cache.match(userCacheKey);
-      if (cached) {
-        const parsed = await cached.json();
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          cachedUsers = parsed;
-        }
-      }
-    } catch {
-      // Ignore cache read failures
-    }
-  }
+  const userCacheKeyFor = (id) =>
+    new Request(`https://cache.la-general.internal/admin/discord-user/v1/${encodeURIComponent(id)}`);
 
   const toFetch = [];
-  for (const id of missingIds) {
-    const cached = cachedUsers[id];
-    if (cached && typeof cached === 'object') {
-      memberMap.set(id, {
-        displayName: String(cached.displayName || ''),
-        username: String(cached.username || ''),
-        avatarUrl: cached.avatarUrl || buildDefaultDiscordAvatarUrl(id),
-        inGuild: guildChecked ? false : null,
-      });
-    } else if (toFetch.length < MAX_USER_FETCH_PER_REQUEST) {
-      toFetch.push(id);
+  if (cache) {
+    const cacheHits = await Promise.all(
+      missingIds.map(async (id) => {
+        try {
+          const hit = await cache.match(userCacheKeyFor(id));
+          if (!hit) return { id, data: null };
+          const parsed = await hit.json();
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            return { id, data: parsed };
+          }
+        } catch {
+          // Ignore cache read failures
+        }
+        return { id, data: null };
+      }),
+    );
+
+    for (const { id, data } of cacheHits) {
+      if (data) {
+        memberMap.set(id, {
+          displayName: String(data.displayName || ''),
+          username: String(data.username || ''),
+          avatarUrl: data.avatarUrl || buildDefaultDiscordAvatarUrl(id),
+          inGuild: guildChecked ? false : null,
+        });
+      } else if (toFetch.length < MAX_USER_FETCH_PER_REQUEST) {
+        toFetch.push(id);
+      }
+    }
+  } else {
+    for (const id of missingIds) {
+      if (toFetch.length < MAX_USER_FETCH_PER_REQUEST) {
+        toFetch.push(id);
+      }
     }
   }
 
-  let fetchedAny = false;
   let rateLimited = false;
 
   for (let i = 0; i < toFetch.length && !rateLimited; i += USER_FETCH_CONCURRENCY) {
@@ -309,30 +317,27 @@ export async function enrichMissingDiscordUsers(
             discriminator: user?.discriminator,
           });
 
-          cachedUsers[id] = { displayName, username, avatarUrl };
+          const entry = { displayName, username, avatarUrl };
           memberMap.set(id, {
-            displayName,
-            username,
-            avatarUrl,
+            ...entry,
             inGuild: guildChecked ? false : null,
           });
-          fetchedAny = true;
+
+          if (cache) {
+            const cacheRes = new Response(JSON.stringify(entry), {
+              headers: {
+                'Content-Type': 'application/json',
+                'Cache-Control': `public, max-age=${USER_CACHE_TTL_SECONDS}`,
+              },
+            });
+            const writePromise = cache.put(userCacheKeyFor(id), cacheRes).catch(() => {});
+            if (typeof waitUntil === 'function') waitUntil(writePromise);
+          }
         } catch {
           // Ignore individual user fetch failures
         }
       }),
     );
-  }
-
-  if (cache && fetchedAny) {
-    const cacheRes = new Response(JSON.stringify(cachedUsers), {
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': `public, max-age=${USER_CACHE_TTL_SECONDS}`,
-      },
-    });
-    const writePromise = cache.put(userCacheKey, cacheRes).catch(() => {});
-    if (typeof waitUntil === 'function') waitUntil(writePromise);
   }
 
   return memberMap.size > 0 || guildChecked ? memberMap : null;

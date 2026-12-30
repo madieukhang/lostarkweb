@@ -357,15 +357,21 @@ test('buildBibleRosterPreview tags existing, renamed, new, and missing character
   assert.equal(editPreview.find((c) => c.charName === 'UnlistedAlt').status, 'missing');
   assert.equal(editPreview.find((c) => c.charName === 'UnlistedAlt').defaultSelected, true);
 
-  // Add mode fallback selects top 6 when no char is >= 1720
+  // Add mode fallback selects top 6 by CP (itemLevel tiebreak) when no char is >= 1720
   const lowBible = Array.from({ length: 8 }, (_, i) => ({
     charName: `Low${i}`,
     className: 'Bard',
     itemLevel: 1600 + i * 10,
+    combatScore: String(i < 2 ? 5000 - i * 100 : 1000 + i * 10),
     cid: 200 + i,
   }));
   const addPreview = buildBibleRosterPreview({ bibleCharacters: lowBible, mode: 'add' });
-  assert.equal(addPreview.filter((c) => c.defaultSelected).length, 6);
+  const pickedFallback = addPreview.filter((c) => c.defaultSelected).map((c) => c.charName);
+  assert.equal(pickedFallback.length, 6);
+  assert.equal(pickedFallback.includes('Low0'), true);
+  assert.equal(pickedFallback.includes('Low1'), true);
+  assert.equal(pickedFallback.includes('Low2'), false);
+  assert.equal(pickedFallback.includes('Low3'), false);
 });
 
 test('applyAdminAddOrEditRoster preserves progress on rename/keep, caps at 20, and handles add conflicts', () => {
@@ -428,6 +434,20 @@ test('applyAdminAddOrEditRoster preserves progress on rename/keep, caps at 20, a
   assert.equal(renamedChar.sideTasks[0].name, 'PRIVATE_SIDE');
   assert.equal(renamedChar.assignedRaids.kazeros.G1.completedDate, NOW_MS - 1000);
   assert.equal(doc.accounts[0].newRosterChars.length, 0);
+  assert.equal(editOk.actionResult.reseededTo, 'RenamedMain');
+  assert.equal(doc.accounts[0].accountName, 'RenamedMain');
+
+  // Edit mode rejects duplicating a character from a sibling roster of the same user
+  const dupSibling = applyAdminAddOrEditRoster(doc, {
+    mode: 'edit',
+    accountName: 'RenamedMain',
+    selectedCharacters: [
+      { charName: 'AltTwo', className: 'Reaper', itemLevel: 1730 },
+    ],
+    now: NOW,
+  });
+  assert.equal(dupSibling.ok, false);
+  assert.equal(dupSibling.code, 'DUPLICATE_CHARACTER');
 });
 
 test('upsertUserAndSaveRoster inserts brand-new user doc with Local Sync default', async () => {

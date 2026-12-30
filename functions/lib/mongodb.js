@@ -463,12 +463,17 @@ function isZeroCursorId(cursorId) {
   return String(cursorId) === '0';
 }
 
-function createCollectionAdapter(runCommand, dbName, collectionName) {
+function createCollectionAdapter(
+  runCommand,
+  dbName,
+  collectionName,
+  { readPreferenceMode = 'primaryPreferred' } = {},
+) {
   async function executeFind(filter, options, limitValue) {
     const cmd = {
       find: collectionName,
       filter,
-      $readPreference: { mode: 'primaryPreferred' },
+      $readPreference: { mode: readPreferenceMode },
     };
     if (options.projection) {
       cmd.projection = options.projection;
@@ -527,7 +532,7 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
       aggregate: collectionName,
       pipeline,
       cursor: { batchSize: options.batchSize || 50 },
-      $readPreference: { mode: 'primaryPreferred' },
+      $readPreference: { mode: readPreferenceMode },
     };
     if (options.collation) {
       cmd.collation = options.collation;
@@ -640,7 +645,11 @@ function createCollectionAdapter(runCommand, dbName, collectionName) {
   };
 }
 
-export async function withCustomDatabase({ uri, dbName }, waitUntil, callback) {
+export async function withCustomDatabase(
+  { uri, dbName, preferPrimary = false },
+  waitUntil,
+  callback,
+) {
   if (!uri || !dbName) {
     throw new Error('Required MongoDB connection parameters are missing.');
   }
@@ -649,6 +658,18 @@ export async function withCustomDatabase({ uri, dbName }, waitUntil, callback) {
   const session = await openAuthenticatedConnection(config);
   const connRef = { current: session.conn };
   let activeHello = session.hello;
+
+  if (preferPrimary && !activeHello?.isWritablePrimary && activeHello?.primary) {
+    const primaryTarget = parseHostPort(activeHello.primary);
+    if (primaryTarget) {
+      await connRef.current.close();
+      const primarySession = await connectAndAuthHost(primaryTarget, config);
+      connRef.current = primarySession.conn;
+      activeHello = primarySession.hello;
+    }
+  }
+
+  const readPreferenceMode = preferPrimary ? 'primary' : 'primaryPreferred';
 
   async function runCommand(cmd, targetDb = dbName) {
     let response = await connRef.current.sendCommand(targetDb, cmd);
@@ -673,7 +694,9 @@ export async function withCustomDatabase({ uri, dbName }, waitUntil, callback) {
     const db = {
       name: dbName,
       collection(collectionName) {
-        return createCollectionAdapter(runCommand, dbName, collectionName);
+        return createCollectionAdapter(runCommand, dbName, collectionName, {
+          readPreferenceMode,
+        });
       },
       command(cmd, targetDb = dbName) {
         return runCommand(cmd, targetDb);
@@ -705,7 +728,7 @@ export async function withRaidDatabase(env, waitUntil, callback) {
     err.code = 'CONFIG_ERROR';
     throw err;
   }
-  return withCustomDatabase({ uri, dbName }, waitUntil, callback);
+  return withCustomDatabase({ uri, dbName, preferPrimary: true }, waitUntil, callback);
 }
 
 export async function withCollection(env, waitUntil, callback) {
