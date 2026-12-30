@@ -124,15 +124,14 @@ function indexRegisteredCharacters(members) {
       for (const character of Array.isArray(account?.characters) ? account.characters : []) {
         const key = normalizeName(character?.name);
         if (!key) continue;
-        // Prefer keeping the first match (members are already sorted Leader-first)
-        if (!index.has(key)) {
-          index.set(key, {
-            member,
-            account,
-            character,
-            hasMultipleAccounts,
-          });
-        }
+        const list = index.get(key) || [];
+        list.push({
+          member,
+          account,
+          character,
+          hasMultipleAccounts,
+        });
+        index.set(key, list);
       }
     }
   }
@@ -352,8 +351,8 @@ export function computeAdminLocalSyncView({
     let hasCoRaidManaged = false;
 
     for (const part of rawParticipants) {
-      const reg = charIndex.get(part.normalizedName);
-      if (!reg) {
+      const regs = charIndex.get(part.normalizedName);
+      if (!regs || regs.length === 0) {
         encounterParticipants.push({
           charName: part.charName,
           classId: part.classId,
@@ -369,102 +368,117 @@ export function computeAdminLocalSyncView({
         continue;
       }
 
-      managedCount += 1;
-      const isCoRaid = Boolean(localCharNorm && part.normalizedName !== localCharNorm);
-      if (isCoRaid) hasCoRaidManaged = true;
+      const duplicateNameWarning = regs.length > 1;
 
-      const { member, account, character, hasMultipleAccounts } = reg;
-      const clientKey = buildClientKey({
-        discordId: member.discordId,
-        accountKey: account.accountKey,
-        characterId: character.id,
-        raidKey: gateInfo.raidKey,
-        modeKey,
-      });
+      for (const reg of regs) {
+        managedCount += 1;
+        const isCoRaid = Boolean(localCharNorm && part.normalizedName !== localCharNorm);
+        if (isCoRaid) hasCoRaidManaged = true;
 
-      const evalState = evaluateCharacterRaidState({
-        character,
-        raidKey: gateInfo.raidKey,
-        modeKey,
-        targetGateIndex: gateIndex,
-        raidMeta,
-        indexes,
-        weekStartMs: floorMs,
-      });
-
-      if (evalState.status === 'new') newCount += 1;
-      else if (evalState.status === 'conflict') conflictCount += 1;
-
-      const existingAgg = aggregated.get(clientKey);
-      if (!existingAgg) {
-        aggregated.set(clientKey, {
-          clientKey,
+        const { member, account, character, hasMultipleAccounts } = reg;
+        const clientKey = buildClientKey({
           discordId: member.discordId,
-          memberDisplayName: member.displayName,
-          memberUsername: member.username,
-          memberAvatarUrl: member.avatarUrl,
-          memberIsManager: member.isManager === true,
           accountKey: account.accountKey,
-          accountName: account.accountName,
-          hasMultipleAccounts,
           characterId: character.id,
-          characterName: character.name,
+          raidKey: gateInfo.raidKey,
+          modeKey,
+        });
+
+        const rawEvalState = evaluateCharacterRaidState({
+          character,
+          raidKey: gateInfo.raidKey,
+          modeKey,
+          targetGateIndex: gateIndex,
+          raidMeta,
+          indexes,
+          weekStartMs: floorMs,
+        });
+        const evalState = {
+          ...rawEvalState,
+          duplicateNameWarning,
+          defaultSelected: duplicateNameWarning ? false : rawEvalState.defaultSelected,
+        };
+
+        if (evalState.status === 'new') newCount += 1;
+        else if (evalState.status === 'conflict') conflictCount += 1;
+
+        const existingAgg = aggregated.get(clientKey);
+        if (!existingAgg) {
+          aggregated.set(clientKey, {
+            clientKey,
+            discordId: member.discordId,
+            memberDisplayName: member.displayName,
+            memberUsername: member.username,
+            memberAvatarUrl: member.avatarUrl,
+            memberIsManager: member.isManager === true,
+            accountKey: account.accountKey,
+            accountName: account.accountName,
+            hasMultipleAccounts,
+            characterId: character.id,
+            characterName: character.name,
+            classId: character.classId || part.classId,
+            className: character.className || part.className,
+            iconUrl: character.classId
+              ? `/class-icons/${character.classId}.png`
+              : part.iconUrl,
+            role: character.role || 'dps',
+            itemLevel: Number(character.itemLevel) || 0,
+            raidKey: gateInfo.raidKey,
+            raidLabel: raidMeta.label || gateInfo.raidKey,
+            modeKey,
+            modeLabel: evalState.modeLabel,
+            gateIndex,
+            gate: officialGates[gateIndex],
+            gates: evalState.gates,
+            clearedAt,
+            sourceCharName: localCharName || character.name,
+            isCoRaid,
+            encounterCount: 1,
+            supersededByModeLabel: null,
+            ...evalState,
+          });
+        } else {
+          existingAgg.encounterCount += 1;
+          if (isCoRaid) existingAgg.isCoRaid = true;
+          if (duplicateNameWarning) {
+            existingAgg.duplicateNameWarning = true;
+            existingAgg.defaultSelected = false;
+          }
+          if (gateIndex > existingAgg.gateIndex) {
+            existingAgg.gateIndex = gateIndex;
+            existingAgg.gate = officialGates[gateIndex];
+            existingAgg.clearedAt = clearedAt;
+            existingAgg.sourceCharName = localCharName || existingAgg.sourceCharName;
+            Object.assign(existingAgg, evalState);
+          } else if (gateIndex === existingAgg.gateIndex && clearedAt > existingAgg.clearedAt) {
+            existingAgg.clearedAt = clearedAt;
+            existingAgg.sourceCharName = localCharName || existingAgg.sourceCharName;
+          }
+        }
+
+        encounterParticipants.push({
+          charName: character.name,
           classId: character.classId || part.classId,
           className: character.className || part.className,
-          iconUrl: character.classId
-            ? `/class-icons/${character.classId}.png`
-            : part.iconUrl,
-          role: character.role || 'dps',
-          itemLevel: Number(character.itemLevel) || 0,
-          raidKey: gateInfo.raidKey,
-          raidLabel: raidMeta.label || gateInfo.raidKey,
-          modeKey,
-          modeLabel: evalState.modeLabel,
-          gateIndex,
-          gate: officialGates[gateIndex],
-          gates: evalState.gates,
-          clearedAt,
-          sourceCharName: localCharName || character.name,
+          iconUrl: character.classId ? `/class-icons/${character.classId}.png` : part.iconUrl,
+          isLocalPlayer: part.isLocalPlayer,
+          managed: true,
           isCoRaid,
-          encounterCount: 1,
-          ...evalState,
+          duplicateNameWarning,
+          discordId: member.discordId,
+          memberDisplayName: member.displayName,
+          memberIsManager: member.isManager === true,
+          accountName: hasMultipleAccounts || duplicateNameWarning ? account.accountName : '',
+          itemLevel: Number(character.itemLevel) || 0,
+          status: evalState.status,
+          clientKey,
+          defaultSelected: evalState.defaultSelected,
+          existingModeLabel: evalState.existingModeLabel,
+          willPreserveBaselineMode: evalState.willPreserveBaselineMode,
+          baselineModeLabel: evalState.baselineModeLabel,
+          isPartialUpgrade: evalState.isPartialUpgrade,
         });
-      } else {
-        existingAgg.encounterCount += 1;
-        if (isCoRaid) existingAgg.isCoRaid = true;
-        if (gateIndex > existingAgg.gateIndex) {
-          existingAgg.gateIndex = gateIndex;
-          existingAgg.gate = officialGates[gateIndex];
-          existingAgg.clearedAt = clearedAt;
-          existingAgg.sourceCharName = localCharName || existingAgg.sourceCharName;
-          Object.assign(existingAgg, evalState);
-        } else if (gateIndex === existingAgg.gateIndex && clearedAt > existingAgg.clearedAt) {
-          existingAgg.clearedAt = clearedAt;
-          existingAgg.sourceCharName = localCharName || existingAgg.sourceCharName;
-        }
       }
-
-      encounterParticipants.push({
-        charName: character.name,
-        classId: character.classId || part.classId,
-        className: character.className || part.className,
-        iconUrl: character.classId ? `/class-icons/${character.classId}.png` : part.iconUrl,
-        isLocalPlayer: part.isLocalPlayer,
-        managed: true,
-        isCoRaid,
-        discordId: member.discordId,
-        memberDisplayName: member.displayName,
-        memberIsManager: member.isManager === true,
-        accountName: hasMultipleAccounts ? account.accountName : '',
-        itemLevel: Number(character.itemLevel) || 0,
-        status: evalState.status,
-        clientKey,
-        defaultSelected: evalState.defaultSelected,
-        existingModeLabel: evalState.existingModeLabel,
-        willPreserveBaselineMode: evalState.willPreserveBaselineMode,
-        baselineModeLabel: evalState.baselineModeLabel,
-        isPartialUpgrade: evalState.isPartialUpgrade,
-      });
     }
 
     // Sort managed participants first (local player + Leader-first), then PUGs
@@ -499,6 +513,27 @@ export function computeAdminLocalSyncView({
       hasCoRaidManaged,
       participants: encounterParticipants,
     });
+  }
+
+  // Resolve split-gate dual modes for the same (member, account, char, raid):
+  // when multiple `new` modes exist in one week (e.g. G1 Hard + G2 Normal),
+  // auto-select only the winning mode (highest gate, tie-break latest clear).
+  const newByCharRaid = new Map();
+  for (const item of aggregated.values()) {
+    if (item.status !== 'new') continue;
+    const charRaidKey = `${item.discordId}::${item.accountKey}::${item.characterId}::${item.raidKey}`;
+    const list = newByCharRaid.get(charRaidKey) || [];
+    list.push(item);
+    newByCharRaid.set(charRaidKey, list);
+  }
+  for (const list of newByCharRaid.values()) {
+    if (list.length <= 1) continue;
+    list.sort((a, b) => b.gateIndex - a.gateIndex || (b.clearedAt || 0) - (a.clearedAt || 0));
+    const winner = list[0];
+    for (let i = 1; i < list.length; i += 1) {
+      list[i].defaultSelected = false;
+      list[i].supersededByModeLabel = winner.modeLabel;
+    }
   }
 
   // Group aggregated items by member for Tab 1

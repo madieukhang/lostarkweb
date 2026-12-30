@@ -145,15 +145,17 @@ export function buildLocalSyncSnapshot(
 
     for (let idx = 0; idx < rawAccounts.length; idx += 1) {
       const account = rawAccounts[idx];
-      const characters = (Array.isArray(account?.characters) ? account.characters : [])
-        .map((c) => toSnapshotCharacter(c))
-        .filter(Boolean);
-      if (characters.length === 0) continue;
-
+      // Compute accountKey BEFORE skipping empty accounts so indices stay 100%
+      // aligned with resolveAccountIndex in batchApply.js and userMutations.js.
       const baseKey = buildAccountKey(account, idx);
       const seenCount = seenAccountKeys.get(baseKey) || 0;
       seenAccountKeys.set(baseKey, seenCount + 1);
       const accountKey = seenCount === 0 ? baseKey : `${baseKey}#${seenCount}`;
+
+      const characters = (Array.isArray(account?.characters) ? account.characters : [])
+        .map((c) => toSnapshotCharacter(c))
+        .filter(Boolean);
+      if (characters.length === 0) continue;
 
       characterCount += characters.length;
       accounts.push({

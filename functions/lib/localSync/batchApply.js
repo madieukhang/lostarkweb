@@ -117,6 +117,9 @@ function deduplicateItems(rawItems) {
       continue;
     }
 
+    const clearedAtRaw = Number(item?.clearedAt);
+    const clearedAt = Number.isFinite(clearedAtRaw) && clearedAtRaw > 0 ? clearedAtRaw : 0;
+
     const dedupKey = [
       discordId,
       accountKey || normalizeName(accountName),
@@ -137,6 +140,7 @@ function deduplicateItems(rawItems) {
         modeKey,
         gateIndex,
         gate: officialGates[gateIndex],
+        clearedAt,
         allowModeOverwrite: item?.allowModeOverwrite === true,
         clientKeys: clientKey ? [clientKey] : [],
       });
@@ -145,6 +149,9 @@ function deduplicateItems(rawItems) {
         existing.gateIndex = gateIndex;
         existing.gate = officialGates[gateIndex];
       }
+      if (clearedAt > existing.clearedAt) {
+        existing.clearedAt = clearedAt;
+      }
       existing.allowModeOverwrite = existing.allowModeOverwrite || item?.allowModeOverwrite === true;
       if (clientKey && !existing.clientKeys.includes(clientKey)) {
         existing.clientKeys.push(clientKey);
@@ -152,7 +159,13 @@ function deduplicateItems(rawItems) {
     }
   }
 
-  return { items: [...merged.values()], invalid };
+  // Sort oldest-first (matching bot apply-targets.js) so a newer clear remains
+  // the source of truth when a character splits gates across difficulties.
+  const sorted = [...merged.values()].sort(
+    (a, b) => (a.clearedAt - b.clearedAt) || (a.gateIndex - b.gateIndex),
+  );
+
+  return { items: sorted, invalid };
 }
 
 /**
@@ -186,6 +199,7 @@ export function applyAdminLocalSyncBatch(
   const applied = [];
   const skipped = [];
   const failed = [...invalid];
+  const completedRaidsInBatch = new Set();
   let changed = false;
 
   for (const item of items) {
@@ -245,6 +259,25 @@ export function applyAdminLocalSyncBatch(
       }
     }
 
+    const batchRaidKey = `${accountIndex}::${charIndex}::${item.raidKey}`;
+    if (completedRaidsInBatch.has(batchRaidKey)) {
+      const isDifferentMode = Boolean(existingClearedModeKey && existingClearedModeKey !== item.modeKey);
+      skipped.push({
+        clientKeys: item.clientKeys,
+        discordId: item.discordId,
+        characterName: resolvedCharName,
+        raidKey: item.raidKey,
+        modeKey: item.modeKey,
+        gate: item.gate,
+        existingModeKey: existingClearedModeKey || null,
+        existingModeLabel: existingClearedModeKey
+          ? getRaidModeDisplayLabel(item.raidKey, existingClearedModeKey)
+          : null,
+        reason: isDifferentMode ? 'mode_conflict' : 'already_synced',
+      });
+      continue;
+    }
+
     // Safety Rule: never overwrite a different difficulty cleared this week
     // unless the admin explicitly ticked overwrite.
     if (
@@ -268,13 +301,22 @@ export function applyAdminLocalSyncBatch(
     }
 
     // Skip if every requested gate is already completed this week in matching mode.
+    const sameModeOrUnset = !existingClearedModeKey || existingClearedModeKey === item.modeKey;
+    const highestExistingSameModeGateIndex =
+      existingClearedGates.length > 0 && sameModeOrUnset
+        ? Math.max(...existingClearedGates.map((g) => officialGates.indexOf(g)))
+        : -1;
+
     const requiredGates = officialGates.slice(0, item.gateIndex + 1);
     const alreadySynced =
       existingClearedGates.length > 0 &&
-      (!existingClearedModeKey || existingClearedModeKey === item.modeKey) &&
+      sameModeOrUnset &&
       requiredGates.every((g) => existingClearedGates.includes(g));
 
     if (alreadySynced) {
+      if (existingClearedGates.length >= officialGates.length) {
+        completedRaidsInBatch.add(batchRaidKey);
+      }
       skipped.push({
         clientKeys: item.clientKeys,
         discordId: item.discordId,
@@ -287,7 +329,14 @@ export function applyAdminLocalSyncBatch(
       continue;
     }
 
-    const action = item.gateIndex >= officialGates.length - 1 ? 'complete' : 'process';
+    // Prevent gate regression (e.g. if DB has G2 cleared without G1 and batch sends G1)
+    const effectiveGateIndex =
+      sameModeOrUnset && highestExistingSameModeGateIndex > item.gateIndex
+        ? highestExistingSameModeGateIndex
+        : item.gateIndex;
+    const effectiveGate = officialGates[effectiveGateIndex];
+    const action = effectiveGateIndex >= officialGates.length - 1 ? 'complete' : 'process';
+
     const outcome = applyAdminRaidSet(userDoc, {
       accountKey: item.accountKey,
       accountName: item.accountName,
@@ -296,7 +345,7 @@ export function applyAdminLocalSyncBatch(
       raidKey: item.raidKey,
       modeKey: item.modeKey,
       action,
-      gate: item.gate,
+      gate: effectiveGate,
       expectedResetKey,
       now: nowDate,
     });
@@ -308,7 +357,7 @@ export function applyAdminLocalSyncBatch(
         characterName: resolvedCharName,
         raidKey: item.raidKey,
         modeKey: item.modeKey,
-        gate: item.gate,
+        gate: effectiveGate,
         reason: outcome.code,
         message: outcome.message,
       });
@@ -317,6 +366,9 @@ export function applyAdminLocalSyncBatch(
 
     if (outcome.changed) {
       changed = true;
+      if (effectiveGateIndex >= officialGates.length - 1) {
+        completedRaidsInBatch.add(batchRaidKey);
+      }
       applied.push({
         clientKeys: item.clientKeys,
         discordId: item.discordId,
@@ -325,7 +377,7 @@ export function applyAdminLocalSyncBatch(
         raidLabel: getRaidLabel(item.raidKey),
         modeKey: item.modeKey,
         modeLabel: getRaidModeDisplayLabel(item.raidKey, item.modeKey),
-        gate: item.gate,
+        gate: effectiveGate,
         overwroteMode:
           existingClearedGates.length > 0 &&
           Boolean(existingClearedModeKey && existingClearedModeKey !== item.modeKey),
@@ -341,7 +393,7 @@ export function applyAdminLocalSyncBatch(
         characterName: resolvedCharName,
         raidKey: item.raidKey,
         modeKey: item.modeKey,
-        gate: item.gate,
+        gate: effectiveGate,
         reason: 'already_synced',
       });
     }

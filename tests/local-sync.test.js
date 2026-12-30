@@ -390,9 +390,12 @@ test('buildWeeklyEncounterSql handles optional columns cleanly without GROUP BY'
     clearedSql: '"cleared"',
     charSql: '"local_player"',
     playersSql: '"players"',
+    bossNames: ['Abyss Lord Kazeros', "Witch's Test"],
   });
   assert.ok(sql.includes('FROM "encounter_preview"'));
   assert.ok(sql.includes('AND "cleared" = 1'));
+  assert.ok(sql.includes(`AND "current_boss" IN ('Abyss Lord Kazeros', 'Witch''s Test')`));
+  assert.ok(sql.indexOf('IN (') < sql.indexOf('LIMIT'));
   assert.equal(sql.includes('GROUP BY'), false);
 
   const legacySql = buildWeeklyEncounterSql({
@@ -402,4 +405,193 @@ test('buildWeeklyEncounterSql handles optional columns cleanly without GROUP BY'
   });
   assert.ok(legacySql.includes("'Normal' AS difficulty"));
   assert.equal(legacySql.includes('GROUP BY'), false);
+});
+
+test('localSync catalog resolves legacy DB difficulty shorthands', () => {
+  assert.equal(normalizeLocalSyncDifficulty('HM'), 'hard');
+  assert.equal(normalizeLocalSyncDifficulty('NM'), 'normal');
+  assert.equal(normalizeLocalSyncDifficulty('TF'), 'nightmare');
+  assert.equal(normalizeLocalSyncDifficulty('The First'), 'nightmare');
+});
+
+test('buildLocalSyncSnapshot keeps accountKey aligned when an earlier duplicate-named account is empty', () => {
+  const docs = [
+    {
+      discordId: 'u-dup',
+      weeklyResetKey: RESET_KEY,
+      discordDisplayName: 'DupUser',
+      accounts: [
+        { accountName: 'Main', characters: [] },
+        {
+          accountName: 'Main',
+          characters: [
+            {
+              id: 'c-real',
+              name: 'RealChar',
+              class: 'Bard',
+              itemLevel: 1750,
+              assignedRaids: {},
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  const snapshot = buildLocalSyncSnapshot(docs, { now: NOW });
+  assert.equal(snapshot.data.members[0].accounts.length, 1);
+  assert.equal(snapshot.data.members[0].accounts[0].accountKey, 'name:main#1');
+});
+
+test('applyAdminLocalSyncBatch orders oldest-first, guards completed raids in batch, and prevents gate regression', () => {
+  const freshClearTs = WEEK_START_MS + 1000;
+  const userDoc = {
+    discordId: 'u-safe',
+    weeklyResetKey: RESET_KEY,
+    accounts: [
+      {
+        accountName: 'Main',
+        characters: [
+          {
+            id: 'c-1',
+            name: 'CharOne',
+            class: 'Bard',
+            itemLevel: 1750,
+            assignedRaids: {
+              kazeros: {
+                modeKey: 'hard',
+                G1: { difficulty: 'Hard', completedDate: null },
+                G2: { difficulty: 'Hard', completedDate: freshClearTs },
+              },
+              serca: {
+                modeKey: 'normal',
+                G1: { difficulty: 'Normal', completedDate: null },
+                G2: { difficulty: 'Normal', completedDate: null },
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  const outcome = applyAdminLocalSyncBatch(
+    userDoc,
+    [
+      // Sending G1 when G2 is already cleared -> must NOT wipe G2!
+      {
+        clientKey: 'k-kaz-g1',
+        discordId: 'u-safe',
+        accountName: 'Main',
+        characterId: 'c-1',
+        characterName: 'CharOne',
+        raidKey: 'kazeros',
+        modeKey: 'hard',
+        gate: 'G1',
+        clearedAt: freshClearTs + 1000,
+      },
+      // Two modes for serca: older G1 Hard, newer G2 Normal
+      {
+        clientKey: 'k-serca-hard',
+        discordId: 'u-safe',
+        accountName: 'Main',
+        characterId: 'c-1',
+        characterName: 'CharOne',
+        raidKey: 'serca',
+        modeKey: 'hard',
+        gate: 'G1',
+        clearedAt: freshClearTs + 2000,
+      },
+      {
+        clientKey: 'k-serca-normal',
+        discordId: 'u-safe',
+        accountName: 'Main',
+        characterId: 'c-1',
+        characterName: 'CharOne',
+        raidKey: 'serca',
+        modeKey: 'normal',
+        gate: 'G2',
+        clearedAt: freshClearTs + 5000,
+        allowModeOverwrite: true,
+      },
+    ],
+    { expectedResetKey: RESET_KEY, now: NOW },
+  );
+
+  assert.equal(outcome.ok, true);
+  assert.ok(userDoc.accounts[0].characters[0].assignedRaids.kazeros.G1.completedDate > 0);
+  assert.ok(userDoc.accounts[0].characters[0].assignedRaids.kazeros.G2.completedDate > 0);
+  assert.equal(userDoc.accounts[0].characters[0].assignedRaids.serca.modeKey, 'normal');
+  assert.ok(userDoc.accounts[0].characters[0].assignedRaids.serca.G2.completedDate > 0);
+});
+
+test('diffEngine handles split-gate dual modes and duplicate character names across members', () => {
+  const catalog = buildLocalSyncCatalog();
+  const t1 = WEEK_START_MS + 10_000;
+  const t2 = WEEK_START_MS + 20_000;
+
+  const docs = [
+    {
+      discordId: 'm-1',
+      weeklyResetKey: RESET_KEY,
+      discordDisplayName: 'OwnerA',
+      accounts: [
+        {
+          accountName: 'RosterA',
+          characters: [
+            { id: 'ca', name: 'SharedName', class: 'Bard', itemLevel: 1750, assignedRaids: {} },
+          ],
+        },
+      ],
+    },
+    {
+      discordId: 'm-2',
+      weeklyResetKey: RESET_KEY,
+      discordDisplayName: 'OwnerB',
+      accounts: [
+        {
+          accountName: 'RosterB',
+          characters: [
+            { id: 'cb', name: 'SharedName', class: 'Bard', itemLevel: 1750, assignedRaids: {} },
+            { id: 'cs', name: 'SplitChar', class: 'Sorceress', itemLevel: 1750, assignedRaids: {} },
+          ],
+        },
+      ],
+    },
+  ];
+
+  const snapshot = buildLocalSyncSnapshot(docs, { now: NOW });
+  const rawRows = [
+    ['Abyss Lord Kazeros', 'Hard', 1, 'SharedName', t1, '204:SharedName'],
+    ['Abyss Lord Kazeros', 'Hard', 1, 'SplitChar', t1, '205:SplitChar'],
+    ['Archdemon Kazeros', 'Normal', 1, 'SplitChar', t2, '205:SplitChar'],
+  ];
+
+  const view = computeAdminLocalSyncView({
+    rawRows,
+    snapshot: snapshot.data,
+    catalog,
+    weekStartMs: WEEK_START_MS,
+  });
+
+  // Both owners matched with duplicateNameWarning and defaultSelected=false
+  const sharedA = view.memberGroups
+    .find((g) => g.discordId === 'm-1')
+    .items.find((i) => i.characterName === 'SharedName');
+  const sharedB = view.memberGroups
+    .find((g) => g.discordId === 'm-2')
+    .items.find((i) => i.characterName === 'SharedName');
+  assert.equal(sharedA.duplicateNameWarning, true);
+  assert.equal(sharedA.defaultSelected, false);
+  assert.equal(sharedB.duplicateNameWarning, true);
+  assert.equal(sharedB.defaultSelected, false);
+
+  // SplitChar has only the winning mode (Normal G2) auto-selected
+  const splitItems = view.memberGroups
+    .find((g) => g.discordId === 'm-2')
+    .items.filter((i) => i.characterName === 'SplitChar');
+  const win = splitItems.find((i) => i.modeKey === 'normal');
+  const lose = splitItems.find((i) => i.modeKey === 'hard');
+  assert.equal(win.defaultSelected, true);
+  assert.equal(lose.defaultSelected, false);
+  assert.equal(lose.supersededByModeLabel, 'Normal');
 });

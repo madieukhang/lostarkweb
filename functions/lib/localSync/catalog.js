@@ -36,21 +36,27 @@ export const BOSS_TO_RAID_GATE = new Map([
  */
 export const DIFFICULTY_TO_MODE_KEY = Object.freeze({
   normal: 'normal',
+  nor: 'normal',
+  nm: 'normal',
   'level 1': 'normal',
   level1: 'normal',
   l1: 'normal',
   solo: 'solo',
   'solo mode': 'solo',
   hard: 'hard',
+  hm: 'hard',
   'level 2': 'hard',
   level2: 'hard',
   l2: 'hard',
   nightmare: 'nightmare',
+  '9m': 'nightmare',
   'level 3': 'nightmare',
   level3: 'nightmare',
   l3: 'nightmare',
   trial: 'nightmare',
   inferno: 'nightmare',
+  tf: 'nightmare',
+  'the first': 'nightmare',
 });
 
 const NUMERIC_CLASS_META = Object.freeze({

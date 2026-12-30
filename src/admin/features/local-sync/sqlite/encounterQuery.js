@@ -2,10 +2,17 @@ import { listColumns, quoteIdent, resolveEncounterSource } from './sqliteSchema.
 
 export const MAX_WEEKLY_ENCOUNTERS = 600;
 
+function sqlStringLiteral(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
 /**
  * Query every individual cleared encounter in the current raid week (no GROUP BY),
  * preserving each run's exact timestamp and full party roster for the Encounter
  * Timeline tab and accurate member diffing.
+ *
+ * When `bossNames` is provided, filters to catalog bosses BEFORE `LIMIT 600`
+ * so Guardians, Chaos Dungeons, and old raids never evict current endgame clears.
  *
  * Result row layout:
  *   [boss, difficulty, cleared, localCharName, clearedAtMs, playersRaw]
@@ -18,12 +25,20 @@ export function buildWeeklyEncounterSql({
   clearedSql = null,
   charSql = null,
   playersSql = null,
+  bossNames = null,
 }) {
   const difficultySelect = diffSql ? `COALESCE(${diffSql}, '')` : `'Normal'`;
   const charSelect = charSql ? `COALESCE(${charSql}, '')` : `''`;
   const playersSelect = playersSql ? `COALESCE(${playersSql}, '')` : `''`;
   const clearedSelect = clearedSql ? clearedSql : '1';
   const clearedWhere = clearedSql ? `AND ${clearedSql} = 1` : '';
+  const validBosses = Array.isArray(bossNames)
+    ? [...new Set(bossNames.map((b) => String(b || '').trim()).filter(Boolean))]
+    : [];
+  const bossFilterWhere =
+    validBosses.length > 0
+      ? `AND ${bossSql} IN (${validBosses.map(sqlStringLiteral).join(', ')})`
+      : '';
 
   return `
     SELECT ${bossSql} AS boss,
@@ -36,6 +51,7 @@ export function buildWeeklyEncounterSql({
     WHERE ${tsSql} >= ?
       AND ${bossSql} IS NOT NULL
       AND ${bossSql} != ''
+      ${bossFilterWhere}
       ${clearedWhere}
     ORDER BY ${tsSql} DESC
     LIMIT ${MAX_WEEKLY_ENCOUNTERS};
@@ -45,7 +61,7 @@ export function buildWeeklyEncounterSql({
 export async function runWeeklyEncounterQuery(
   sqlite3,
   db,
-  { weekStartMs = 0, checkSuperseded = null } = {},
+  { weekStartMs = 0, bossNames = null, checkSuperseded = null } = {},
 ) {
   const [previewCols, encounterCols] = await Promise.all([
     listColumns(sqlite3, db, 'encounter_preview'),
@@ -70,6 +86,7 @@ export async function runWeeklyEncounterQuery(
     clearedSql: source.clearedCol ? quoteIdent(source.clearedCol) : null,
     charSql: source.charCol ? quoteIdent(source.charCol) : null,
     playersSql: source.playersCol ? quoteIdent(source.playersCol) : null,
+    bossNames,
   });
 
   const rows = [];

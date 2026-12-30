@@ -156,7 +156,14 @@ export default function EncounterTimelineList({
         const newKeys = [
           ...new Set(
             enc.participants
-              .filter((p) => p.managed && p.status === 'new' && p.clientKey && itemsByKey.has(p.clientKey))
+              .filter(
+                (p) =>
+                  p.managed &&
+                  p.status === 'new' &&
+                  p.defaultSelected &&
+                  p.clientKey &&
+                  itemsByKey.has(p.clientKey),
+              )
               .map((p) => p.clientKey),
           ),
         ];
@@ -327,6 +334,11 @@ export default function EncounterTimelineList({
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         {participantStatusChip(p)}
+                        {p.duplicateNameWarning && (
+                          <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[10px] font-medium text-amber-300">
+                            Trùng tên
+                          </span>
+                        )}
                         {p.isLocalPlayer && (
                           <span className="rounded bg-violet-500/15 px-1 py-0.5 text-[10px] text-violet-300">
                             Log

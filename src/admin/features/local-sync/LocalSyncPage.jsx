@@ -43,6 +43,22 @@ const VIEW_TABS = [
   { id: 'encounter', label: 'Theo Trận Party', Icon: Swords },
 ];
 
+const APPLY_BATCH_CHUNK_SIZE = 100;
+
+const DEFAULT_ENDGAME_BOSS_NAMES = [
+  'Brelshaza, Ember in the Ashes',
+  'Armoche, Sentinel of the Abyss',
+  'Abyss Lord Kazeros',
+  'Archdemon Kazeros',
+  'Death Incarnate Kazeros',
+  'Witch of Agony, Serca',
+  'Corvus Tul Rak',
+  'Archbishop Arcenos',
+  'Arcenos, Vanguard of Fanaticism',
+  'Belgardin, Arbiter of Death',
+  'Phaetus An Kragma',
+];
+
 const PROBLEM_MESSAGES = {
   NOT_LOA_LOGS: 'File này không có bảng encounter_preview hoặc encounter của LOA Logs.',
   SCHEMA_UNSUPPORTED: 'Cấu trúc bảng SQLite trong file này chưa được hỗ trợ.',
@@ -88,22 +104,32 @@ export default function LocalSyncPage() {
   const [coRaidOnly, setCoRaidOnly] = useState(false);
 
   // Non-destructive manual overrides so Live Watch refreshes auto-pick newly
-  // arriving `new` clears without resetting Admin's manual toggles.
+  // arriving defaultSelected=true clears without resetting Admin's manual toggles.
   const [userUncheckedNewKeys, setUserUncheckedNewKeys] = useState(() => new Set());
-  const [userCheckedConflictKeys, setUserCheckedConflictKeys] = useState(() => new Set());
+  const [userCheckedOverrideKeys, setUserCheckedOverrideKeys] = useState(() => new Set());
+  const [liveScanSeq, setLiveScanSeq] = useState(0);
 
   const monitorRef = useRef(null);
   const fileHandleRef = useRef(null);
   const fileRef = useRef(null);
   const isMountedRef = useRef(true);
   const weekStartMsRef = useRef(weekStartMs);
+  const prevWeekStartMsRef = useRef(weekStartMs);
+  const bossNamesRef = useRef(DEFAULT_ENDGAME_BOSS_NAMES);
   const lastLiveRefetchRef = useRef(0);
   const prevNewCountRef = useRef(null);
-  const pendingLiveNotifyRef = useRef(false);
+  const lastNotifiedScanSeqRef = useRef(0);
 
   useEffect(() => {
     weekStartMsRef.current = weekStartMs;
   }, [weekStartMs]);
+
+  useEffect(() => {
+    const pairs = snapshot?.catalog?.bossToRaidGate;
+    if (Array.isArray(pairs) && pairs.length > 0) {
+      bossNamesRef.current = pairs.map(([boss]) => boss).filter(Boolean);
+    }
+  }, [snapshot?.catalog?.bossToRaidGate]);
 
   useEffect(() => {
     fileHandleRef.current = fileHandle;
@@ -130,6 +156,7 @@ export default function LocalSyncPage() {
         (sqlite3, db) =>
           runWeeklyEncounterQuery(sqlite3, db, {
             weekStartMs: weekStartMsRef.current,
+            bossNames: bossNamesRef.current,
             checkSuperseded,
           }),
         { checkSuperseded },
@@ -159,6 +186,16 @@ export default function LocalSyncPage() {
       setSelectedFile(file);
       setRevision(rev);
 
+      // Fast-reject non-SQLite files before downloading the ~2 MB wa-sqlite WASM binary.
+      if (!rev.sqlite) {
+        setRawRows([]);
+        setSourceTable('');
+        setTruncated(false);
+        setScanError('File đã chọn không phải cơ sở dữ liệu SQLite hợp lệ (encounters.db).');
+        setIsScanning(false);
+        return;
+      }
+
       const outcome = await scanRunnerRef.current.request({ file, handle, rev });
       if (!isMountedRef.current || outcome?.status !== 'completed') return;
 
@@ -174,13 +211,13 @@ export default function LocalSyncPage() {
         setTruncated(false);
         setScanError(PROBLEM_MESSAGES[qr.code] || 'Không thể đọc file encounters.db.');
       } else if (qr?.kind === 'none') {
-        if (fromLiveWatch) pendingLiveNotifyRef.current = true;
+        if (fromLiveWatch) setLiveScanSeq((seq) => seq + 1);
         setRawRows([]);
         setSourceTable(qr.table || '');
         setTruncated(false);
         setLastScanAt(Date.now());
       } else if (qr?.kind === 'rows') {
-        if (fromLiveWatch) pendingLiveNotifyRef.current = true;
+        if (fromLiveWatch) setLiveScanSeq((seq) => seq + 1);
         setRawRows(qr.rows);
         setSourceTable(qr.table || '');
         setTruncated(Boolean(qr.truncated));
@@ -244,8 +281,8 @@ export default function LocalSyncPage() {
             if (!isMountedRef.current) return;
             setFileHandle(restored.handle);
             setIsWatching(true);
+            setRevision(null);
             await runScan(snap.file, restored.handle, snap.revision);
-            if (isMountedRef.current) startMonitor(restored.handle, snap.revision);
           } catch {
             setPendingRestore(restored);
           }
@@ -260,38 +297,49 @@ export default function LocalSyncPage() {
       stopMonitor();
       scanRunnerRef.current?.invalidate();
     };
-  }, [managerDiscordId, runScan, startMonitor, stopMonitor]);
+  }, [managerDiscordId, runScan, stopMonitor]);
 
-  // Manage Watch pause / resume
+  // Single source of truth for FileChangeMonitor lifecycle.
+  // Starts only after a valid SQLite baseline revision exists and respects pause state.
   useEffect(() => {
-    if (!fileHandle) return;
-    if (isWatching && !monitorRef.current) {
-      startMonitor(fileHandle, revision);
-    } else if (!isWatching && monitorRef.current) {
+    if (fileHandle && isWatching && revision?.sqlite) {
+      if (!monitorRef.current) {
+        startMonitor(fileHandle, revision);
+      }
+    } else if (monitorRef.current) {
       stopMonitor();
     }
   }, [fileHandle, isWatching, revision, startMonitor, stopMonitor]);
 
+  // Re-scan SQLite if weekly reset boundary rolls over while tab stays open
+  useEffect(() => {
+    if (prevWeekStartMsRef.current !== weekStartMs) {
+      prevWeekStartMsRef.current = weekStartMs;
+      if (fileRef.current) {
+        void runScan(fileRef.current, fileHandleRef.current, null);
+      }
+    }
+  }, [runScan, weekStartMs]);
+
   const handleFileSelected = useCallback(
     async (file, handle = null) => {
+      stopMonitor();
       setPendingRestore(null);
+      setRevision(null);
       setFileHandle(handle);
       setIsWatching(Boolean(handle));
       setUserUncheckedNewKeys(new Set());
-      setUserCheckedConflictKeys(new Set());
+      setUserCheckedOverrideKeys(new Set());
       prevNewCountRef.current = null;
-      pendingLiveNotifyRef.current = false;
-      stopMonitor();
+      lastNotifiedScanSeqRef.current = 0;
+      setLiveScanSeq(0);
       if (handle && managerDiscordId) {
         await saveHandle({ discordId: managerDiscordId, handle, fileName: file.name });
       }
       const rev = await readFileRevision(file).catch(() => null);
       await runScan(file, handle, rev);
-      if (handle && isMountedRef.current) {
-        startMonitor(handle, rev);
-      }
     },
-    [managerDiscordId, runScan, startMonitor, stopMonitor],
+    [managerDiscordId, runScan, stopMonitor],
   );
 
   const handlePickFileFsa = useCallback(async () => {
@@ -358,9 +406,10 @@ export default function LocalSyncPage() {
     setLastScanAt(null);
     setPendingRestore(null);
     setUserUncheckedNewKeys(new Set());
-    setUserCheckedConflictKeys(new Set());
+    setUserCheckedOverrideKeys(new Set());
     prevNewCountRef.current = null;
-    pendingLiveNotifyRef.current = false;
+    lastNotifiedScanSeqRef.current = 0;
+    setLiveScanSeq(0);
     await clearHandle();
   }, [stopMonitor]);
 
@@ -376,44 +425,45 @@ export default function LocalSyncPage() {
     [rawRows, snapshot, weekStartMs],
   );
 
-  // Toast feedback when Live Watch detects newly arrived clears
+  // Toast feedback strictly tied to `liveScanSeq` so unrelated snapshot updates never misfire.
   useEffect(() => {
     if (!selectedFile) return;
     const currentNew = view.summary.newCount;
-    if (pendingLiveNotifyRef.current) {
-      pendingLiveNotifyRef.current = false;
+    if (liveScanSeq > lastNotifiedScanSeqRef.current) {
+      lastNotifiedScanSeqRef.current = liveScanSeq;
       if (prevNewCountRef.current !== null && currentNew > prevNewCountRef.current) {
         const diff = currentNew - prevNewCountRef.current;
         toast.info(`Live Watch: phát hiện +${diff} clear mới từ encounters.db`);
       }
     }
     prevNewCountRef.current = currentNew;
-  }, [selectedFile, view.summary.newCount]);
+  }, [liveScanSeq, selectedFile, view.summary.newCount]);
 
-  // Derive active selection Set cleanly
+  // Derive active selection Set cleanly respecting item.defaultSelected
   const selectedKeys = useMemo(() => {
     const set = new Set();
     for (const [key, item] of view.itemsByKey.entries()) {
-      if (item.status === 'new' && !userUncheckedNewKeys.has(key)) {
-        set.add(key);
-      } else if (item.status === 'conflict' && userCheckedConflictKeys.has(key)) {
+      if (item.status !== 'new' && item.status !== 'conflict') continue;
+      if (item.defaultSelected) {
+        if (!userUncheckedNewKeys.has(key)) set.add(key);
+      } else if (userCheckedOverrideKeys.has(key)) {
         set.add(key);
       }
     }
     return set;
-  }, [userCheckedConflictKeys, userUncheckedNewKeys, view.itemsByKey]);
+  }, [userCheckedOverrideKeys, userUncheckedNewKeys, view.itemsByKey]);
 
   const handleToggleKey = useCallback((item) => {
-    if (!item) return;
-    if (item.status === 'new') {
+    if (!item || (item.status !== 'new' && item.status !== 'conflict')) return;
+    if (item.defaultSelected) {
       setUserUncheckedNewKeys((prev) => {
         const next = new Set(prev);
         if (next.has(item.clientKey)) next.delete(item.clientKey);
         else next.add(item.clientKey);
         return next;
       });
-    } else if (item.status === 'conflict') {
-      setUserCheckedConflictKeys((prev) => {
+    } else {
+      setUserCheckedOverrideKeys((prev) => {
         const next = new Set(prev);
         if (next.has(item.clientKey)) next.delete(item.clientKey);
         else next.add(item.clientKey);
@@ -422,13 +472,26 @@ export default function LocalSyncPage() {
     }
   }, []);
 
-  const handleSelectMemberNew = useCallback((keys) => {
-    setUserUncheckedNewKeys((prev) => {
-      const next = new Set(prev);
-      for (const k of keys) next.delete(k);
-      return next;
-    });
-  }, []);
+  const handleSelectMemberNew = useCallback(
+    (keys) => {
+      setUserUncheckedNewKeys((prev) => {
+        const next = new Set(prev);
+        for (const k of keys) next.delete(k);
+        return next;
+      });
+      setUserCheckedOverrideKeys((prev) => {
+        const next = new Set(prev);
+        for (const k of keys) {
+          const item = view.itemsByKey.get(k);
+          if (item && item.status === 'new' && !item.defaultSelected && !item.duplicateNameWarning && !item.supersededByModeLabel) {
+            next.add(k);
+          }
+        }
+        return next;
+      });
+    },
+    [view.itemsByKey],
+  );
 
   const handleClearMember = useCallback((keys) => {
     setUserUncheckedNewKeys((prev) => {
@@ -436,7 +499,7 @@ export default function LocalSyncPage() {
       for (const k of keys) next.add(k);
       return next;
     });
-    setUserCheckedConflictKeys((prev) => {
+    setUserCheckedOverrideKeys((prev) => {
       const next = new Set(prev);
       for (const k of keys) next.delete(k);
       return next;
@@ -448,12 +511,12 @@ export default function LocalSyncPage() {
   }, []);
 
   const handleClearAllSelection = useCallback(() => {
-    const allNew = [];
+    const allDefaultNew = [];
     for (const [k, item] of view.itemsByKey.entries()) {
-      if (item.status === 'new') allNew.push(k);
+      if (item.defaultSelected) allDefaultNew.push(k);
     }
-    setUserUncheckedNewKeys(new Set(allNew));
-    setUserCheckedConflictKeys(new Set());
+    setUserUncheckedNewKeys(new Set(allDefaultNew));
+    setUserCheckedOverrideKeys(new Set());
   }, [view.itemsByKey]);
 
   // Raid filter options from catalog
@@ -547,6 +610,7 @@ export default function LocalSyncPage() {
         raidKey: item.raidKey,
         modeKey: item.modeKey,
         gate: item.gate,
+        clearedAt: item.clearedAt || 0,
         allowModeOverwrite: item.status === 'conflict',
       });
     }
@@ -562,53 +626,81 @@ export default function LocalSyncPage() {
       if (!ok) return;
     }
 
-    try {
-      const res = await applyMutation.mutateAsync({
-        items: selectionStats.items,
-        expectedResetKey: resetKey,
+    const chunks = [];
+    for (let i = 0; i < selectionStats.items.length; i += APPLY_BATCH_CHUNK_SIZE) {
+      chunks.push(selectionStats.items.slice(i, i + APPLY_BATCH_CHUNK_SIZE));
+    }
+
+    let appliedCount = 0;
+    let overwrittenCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    const touchedMemberIds = new Set();
+    const appliedKeySet = new Set();
+    let chunkError = null;
+
+    for (const chunk of chunks) {
+      try {
+        const res = await applyMutation.mutateAsync({
+          items: chunk,
+          expectedResetKey: resetKey,
+        });
+        const appliedList = res?.data?.applied || [];
+        const s = res?.data?.summary || {};
+        appliedCount += s.appliedCount || appliedList.length;
+        overwrittenCount += s.overwrittenCount || 0;
+        skippedCount += s.skippedCount || 0;
+        failedCount += s.failedCount || 0;
+        for (const a of appliedList) {
+          if (a.discordId) touchedMemberIds.add(a.discordId);
+          for (const k of a.clientKeys || []) appliedKeySet.add(k);
+        }
+      } catch (err) {
+        chunkError = err;
+        break;
+      }
+    }
+
+    if (appliedKeySet.size > 0) {
+      setUserUncheckedNewKeys((prev) => {
+        const next = new Set(prev);
+        for (const k of appliedKeySet) next.delete(k);
+        return next;
       });
-      const s = res?.data?.summary || {};
-      const appliedCount = s.appliedCount || 0;
-      const memberCount = s.memberCount || 0;
-      const overwrittenCount = s.overwrittenCount || 0;
-      const skippedCount = s.skippedCount || 0;
-      const failedCount = s.failedCount || 0;
+      setUserCheckedOverrideKeys((prev) => {
+        const next = new Set(prev);
+        for (const k of appliedKeySet) next.delete(k);
+        return next;
+      });
+    }
 
+    const memberCount = touchedMemberIds.size;
+    if (chunkError) {
       if (appliedCount > 0) {
-        const extra = [
-          overwrittenCount > 0 ? `${overwrittenCount} ghi đè mode` : '',
-          skippedCount > 0 ? `${skippedCount} bỏ qua` : '',
-          failedCount > 0 ? `${failedCount} lỗi` : '',
-        ]
-          .filter(Boolean)
-          .join(', ');
-        toast.success(
-          `Đã ghi ${appliedCount} clear cho ${memberCount} member${extra ? ` (${extra})` : ''}.`,
+        toast.error(
+          `Đã ghi ${appliedCount} clear cho ${memberCount} member trước khi dừng: ${chunkError?.message || 'Lỗi mạng'}`,
         );
-      } else if (failedCount > 0) {
-        toast.error(`Không ghi được mục nào (${failedCount} lỗi).`);
       } else {
-        toast.info(`Không có thay đổi mới (${skippedCount} mục đã đồng bộ hoặc lệch mode).`);
+        toast.error(chunkError?.message || 'Ghi dữ liệu vào MongoDB thất bại.');
       }
+      return;
+    }
 
-      // Clear manual overrides for keys that were processed
-      const appliedKeySet = new Set(
-        (res?.data?.applied || []).flatMap((a) => a.clientKeys || []),
+    if (appliedCount > 0) {
+      const extra = [
+        overwrittenCount > 0 ? `${overwrittenCount} ghi đè mode` : '',
+        skippedCount > 0 ? `${skippedCount} bỏ qua` : '',
+        failedCount > 0 ? `${failedCount} lỗi` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+      toast.success(
+        `Đã ghi ${appliedCount} clear cho ${memberCount} member${extra ? ` (${extra})` : ''}.`,
       );
-      if (appliedKeySet.size > 0) {
-        setUserUncheckedNewKeys((prev) => {
-          const next = new Set(prev);
-          for (const k of appliedKeySet) next.delete(k);
-          return next;
-        });
-        setUserCheckedConflictKeys((prev) => {
-          const next = new Set(prev);
-          for (const k of appliedKeySet) next.delete(k);
-          return next;
-        });
-      }
-    } catch (err) {
-      toast.error(err?.message || 'Ghi dữ liệu vào MongoDB thất bại.');
+    } else if (failedCount > 0) {
+      toast.error(`Không ghi được mục nào (${failedCount} lỗi).`);
+    } else {
+      toast.info(`Không có thay đổi mới (${skippedCount} mục đã đồng bộ hoặc lệch mode).`);
     }
   };
 
@@ -624,6 +716,8 @@ export default function LocalSyncPage() {
       synced: view.summary.syncedCount,
       encounters: view.summary.encounterCount,
       actionableEncounters: view.encounters.filter((e) => e.actionableCount > 0).length,
+      newEncounters: view.encounters.filter((e) => e.newCount > 0).length,
+      conflictEncounters: view.encounters.filter((e) => e.conflictCount > 0).length,
     }),
     [view.encounters, view.itemsByKey.size, view.summary],
   );
@@ -653,6 +747,12 @@ export default function LocalSyncPage() {
     id === 'member' ? filteredMemberGroups.length : filteredEncounters.length;
 
   const getStatusPillCount = (id) => {
+    if (activeTab === 'encounter') {
+      if (id === 'actionable') return totalCounts.actionableEncounters;
+      if (id === 'new') return totalCounts.newEncounters;
+      if (id === 'conflict') return totalCounts.conflictEncounters;
+      return totalCounts.encounters;
+    }
     if (id === 'actionable') return totalCounts.actionable;
     if (id === 'new') return totalCounts.new;
     if (id === 'conflict') return totalCounts.conflict;
@@ -946,7 +1046,7 @@ export default function LocalSyncPage() {
                       onClick={handleSelectAllNew}
                       className="h-8 border-white/10 bg-zinc-900/80 text-xs text-emerald-300 hover:bg-zinc-800"
                     >
-                      Chọn tất cả mới
+                      Chọn tất cả mới ({view.summary.newCount})
                     </Button>
                   )}
                   {selectionStats.total > 0 && (

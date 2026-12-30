@@ -173,7 +173,7 @@ export default function MemberClearList({
       {memberGroups.map((group) => {
         const expanded = isExpanded(group);
         const selectableNewKeys = group.items
-          .filter((item) => item.status === 'new')
+          .filter((item) => item.status === 'new' && item.defaultSelected)
           .map((item) => item.clientKey);
         const selectedInGroup = group.items.filter((item) => selectedKeys.has(item.clientKey)).length;
 
@@ -273,6 +273,8 @@ export default function MemberClearList({
                   const isConflictRow = item.status === 'conflict';
                   const hasNote =
                     item.modeKey === 'solo' ||
+                    item.duplicateNameWarning ||
+                    Boolean(item.supersededByModeLabel) ||
                     (item.willPreserveBaselineMode && item.baselineModeLabel) ||
                     (isConflictRow && checked);
 
@@ -326,6 +328,18 @@ export default function MemberClearList({
 
                           {hasNote && (
                             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-400">
+                              {item.duplicateNameWarning && (
+                                <span className="inline-flex items-center gap-1 font-medium text-amber-300">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  Trùng tên giữa nhiều roster — hãy tự chọn đúng chủ char
+                                </span>
+                              )}
+                              {item.supersededByModeLabel && (
+                                <span className="inline-flex items-center gap-1 text-amber-300">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  Cùng raid có bản {item.supersededByModeLabel} mới hơn (mặc định bỏ tick)
+                                </span>
+                              )}
                               {item.modeKey === 'solo' && (
                                 <span className="text-zinc-500">Solo (không lan party)</span>
                               )}
