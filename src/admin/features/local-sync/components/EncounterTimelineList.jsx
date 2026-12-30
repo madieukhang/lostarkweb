@@ -227,7 +227,7 @@ export default function EncounterTimelineList({
                     variant="outline"
                     size="sm"
                     onClick={() => onSelectEncounterNew(unselectedNewKeys)}
-                    className="h-7 border-white/10 bg-zinc-900/80 px-2.5 text-[11px] text-emerald-300 hover:bg-zinc-800"
+                    className="h-7 rounded-lg border-white/10 bg-zinc-900/80 px-2.5 text-[11px] text-emerald-300 hover:bg-zinc-800"
                   >
                     Chọn mới (+{unselectedNewKeys.length})
                   </Button>
@@ -238,7 +238,7 @@ export default function EncounterTimelineList({
                     variant="outline"
                     size="sm"
                     onClick={() => onClearEncounter(selectableKeys)}
-                    className="h-7 border-white/10 bg-zinc-900/80 px-2.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
+                    className="h-7 rounded-lg border-white/10 bg-zinc-900/80 px-2.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
                   >
                     Bỏ chọn
                   </Button>
@@ -297,7 +297,7 @@ export default function EncounterTimelineList({
                   <label
                     key={`${enc.id}:${p.charName}`}
                     className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 transition ${cardTone} ${
-                      selectable ? 'cursor-pointer hover:border-violet-400/50' : ''
+                      selectable ? 'group cursor-pointer hover:border-violet-400/50' : ''
                     }`}
                   >
                     {selectable && (

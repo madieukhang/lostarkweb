@@ -109,7 +109,7 @@ export default function LocalSyncKpiBar({
                 <span>{sub}</span>
                 <span className="font-mono tabular-nums text-emerald-400">{progress}%</span>
               </div>
-              <div className="absolute inset-x-0 bottom-0 h-[3px] bg-zinc-800/90">
+              <div className="absolute inset-x-0 bottom-0 h-[3px] bg-zinc-800/80">
                 <div
                   className="h-full bg-gradient-to-r from-violet-500 to-emerald-400 transition-all duration-300"
                   style={{ width: `${progress}%` }}

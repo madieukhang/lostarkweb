@@ -28,14 +28,14 @@ function formatEncounterTime(ts) {
 function StatusBadge({ item }) {
   if (item.status === 'new') {
     return (
-      <Badge className="min-w-[58px] justify-center border-emerald-500/35 bg-emerald-500/15 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/15">
+      <Badge className="min-w-[58px] justify-center whitespace-nowrap border-emerald-500/35 bg-emerald-500/15 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/15">
         {item.isPartialUpgrade ? 'Nâng gate' : 'Mới'}
       </Badge>
     );
   }
   if (item.status === 'conflict') {
     return (
-      <Badge className="min-w-[58px] justify-center gap-1 border-amber-500/40 bg-amber-500/15 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/15">
+      <Badge className="min-w-[58px] justify-center gap-1 whitespace-nowrap border-amber-500/40 bg-amber-500/15 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/15">
         <AlertTriangle className="h-3 w-3" />
         Lệch ({item.existingModeLabel || item.existingModeKey})
       </Badge>
@@ -43,13 +43,13 @@ function StatusBadge({ item }) {
   }
   if (item.status === 'ineligible') {
     return (
-      <Badge className="min-w-[58px] justify-center border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-300 hover:bg-red-500/10">
+      <Badge className="min-w-[58px] justify-center whitespace-nowrap border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-300 hover:bg-red-500/10">
         Thiếu iLvl {item.minItemLevel}
       </Badge>
     );
   }
   return (
-    <Badge className="min-w-[58px] justify-center gap-1 border-zinc-700 bg-zinc-800/80 text-[10px] font-medium text-zinc-400 hover:bg-zinc-800/80">
+    <Badge className="min-w-[58px] justify-center gap-1 whitespace-nowrap border-zinc-700 bg-zinc-800/80 text-[10px] font-medium text-zinc-400 hover:bg-zinc-800/80">
       <Check className="h-3 w-3 text-emerald-400" />
       Đã ghi
     </Badge>
@@ -183,9 +183,10 @@ export default function MemberClearList({
         const selectedInGroup = selectableItems.filter((item) =>
           selectedKeys.has(item.clientKey),
         ).length;
-        const allSelectableSelected =
-          selectableItems.length > 0 && selectedInGroup === selectableItems.length;
-        const someSelected = selectedInGroup > 0 && !allSelectableSelected;
+        const allSafeNewSelected =
+          selectableNewKeys.length > 0 && unselectedSafeNewKeys.length === 0;
+        const headerChecked = allSafeNewSelected;
+        const headerIndeterminate = !headerChecked && selectedInGroup > 0;
         const canToggleGroup = selectableNewKeys.length > 0 || selectedInGroup > 0;
 
         const handleGroupCheckboxChange = () => {
@@ -205,6 +206,7 @@ export default function MemberClearList({
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <button
                   type="button"
+                  aria-expanded={expanded}
                   onClick={() => toggleExpand(group.discordId, expanded)}
                   aria-label={expanded ? `Thu gọn ${group.displayName}` : `Mở rộng ${group.displayName}`}
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200"
@@ -219,8 +221,8 @@ export default function MemberClearList({
                 {selectableItems.length > 0 && (
                   <SyncCheckbox
                     standalone
-                    checked={allSelectableSelected}
-                    indeterminate={someSelected}
+                    checked={headerChecked}
+                    indeterminate={headerIndeterminate}
                     disabled={!canToggleGroup}
                     onChange={handleGroupCheckboxChange}
                     ariaLabel={`Chọn các mục an toàn của ${group.displayName}`}
@@ -236,6 +238,7 @@ export default function MemberClearList({
 
                 <button
                   type="button"
+                  aria-expanded={expanded}
                   onClick={() => toggleExpand(group.discordId, expanded)}
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                 >
@@ -324,9 +327,9 @@ export default function MemberClearList({
                         selectable
                           ? checked
                             ? isConflictRow
-                              ? 'cursor-pointer admin-sync-row-conflict'
-                              : 'cursor-pointer admin-sync-row-selected'
-                            : 'cursor-pointer hover:bg-zinc-900/60'
+                              ? 'group cursor-pointer admin-sync-row-conflict'
+                              : 'group cursor-pointer admin-sync-row-selected'
+                            : 'group cursor-pointer hover:bg-zinc-900/60'
                           : 'opacity-65'
                       }`}
                     >
@@ -404,7 +407,9 @@ export default function MemberClearList({
 
                       {/* Right column: Co-raid metadata + time + single status badge */}
                       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pl-7 text-[11px] sm:justify-end sm:pl-0">
-                        <span className="inline-flex items-center gap-1 text-sky-300 sm:min-w-[96px] sm:justify-end">
+                        <span
+                          className={`${item.isCoRaid ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 text-sky-300 sm:min-w-[96px] sm:justify-end`}
+                        >
                           {item.isCoRaid ? (
                             <>
                               <Users className="h-3 w-3" />
@@ -412,7 +417,7 @@ export default function MemberClearList({
                             </>
                           ) : null}
                         </span>
-                        <span className="font-mono tabular-nums text-zinc-400 sm:w-[88px] sm:text-right">
+                        <span className="whitespace-nowrap font-mono tabular-nums text-zinc-400 sm:min-w-[96px] sm:text-right">
                           {formatEncounterTime(item.clearedAt)}
                         </span>
                         <StatusBadge item={item} />

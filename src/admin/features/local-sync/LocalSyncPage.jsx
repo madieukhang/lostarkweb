@@ -872,7 +872,7 @@ export default function LocalSyncPage() {
                   })}
                 </div>
 
-                <div aria-hidden="true" className="hidden h-5 w-px bg-white/10 sm:block" />
+                <div aria-hidden="true" className="hidden h-5 border-l border-white/10 sm:block" />
 
                 {/* Status Filter Pills */}
                 <div

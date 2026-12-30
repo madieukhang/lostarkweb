@@ -493,17 +493,29 @@ body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-cont
     color 120ms ease;
 }
 
-.admin-root .admin-sync-cb-glyph {
-  transform: scale(0.95);
-  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+@keyframes admin-sync-cb-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-.admin-root .admin-sync-cb-wrap:hover .admin-sync-cb[data-disabled="false"][data-state="unchecked"][data-tone="violet"] {
+.admin-root .admin-sync-cb-glyph {
+  animation: admin-sync-cb-pop 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.admin-root .admin-sync-cb-wrap:hover .admin-sync-cb[data-disabled="false"][data-state="unchecked"][data-tone="violet"],
+.admin-root .group:hover .admin-sync-cb[data-disabled="false"][data-state="unchecked"][data-tone="violet"] {
   border-color: rgba(139, 92, 246, 0.78);
   background-color: rgba(124, 58, 237, 0.08);
 }
 
-.admin-root .admin-sync-cb-wrap:hover .admin-sync-cb[data-disabled="false"][data-state="unchecked"][data-tone="amber"] {
+.admin-root .admin-sync-cb-wrap:hover .admin-sync-cb[data-disabled="false"][data-state="unchecked"][data-tone="amber"],
+.admin-root .group:hover .admin-sync-cb[data-disabled="false"][data-state="unchecked"][data-tone="amber"] {
   border-color: rgba(245, 158, 11, 0.78);
   background-color: rgba(245, 158, 11, 0.08);
 }
@@ -647,9 +659,11 @@ body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-cont
   .admin-root .admin-drawer-panel {
     animation-duration: 0.01ms !important;
   }
-  .admin-root .admin-sync-cb,
-  .admin-root .admin-sync-cb-glyph {
+  .admin-root .admin-sync-cb {
     transition-duration: 0.01ms !important;
+  }
+  .admin-root .admin-sync-cb-glyph {
+    animation-duration: 0.01ms !important;
   }
 }
 
