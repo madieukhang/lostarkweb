@@ -621,7 +621,7 @@ export default function AdminLayout() {
         </header>
 
         <main className="mx-auto w-full max-w-[1760px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <Outlet />
+          <Outlet context={{ manager }} />
         </main>
       </div>
 

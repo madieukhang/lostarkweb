@@ -67,9 +67,22 @@ export default function FileWatchHeader({
     }
   };
 
-  const handleDrop = (e) => {
+  const handleDrop = async (e) => {
     e.preventDefault();
     setDragging(false);
+    const item = e.dataTransfer?.items?.[0];
+    if (item && typeof item.getAsFileSystemHandle === 'function') {
+      try {
+        const handle = await item.getAsFileSystemHandle();
+        if (handle && handle.kind === 'file') {
+          const file = await handle.getFile();
+          onFileSelected(file, handle);
+          return;
+        }
+      } catch {
+        // Fall back to static File read below
+      }
+    }
     const dropped = e.dataTransfer?.files?.[0];
     if (dropped) onFileSelected(dropped, null);
   };
@@ -169,6 +182,27 @@ export default function FileWatchHeader({
                   <Copy className="h-3.5 w-3.5 text-zinc-400" />
                 )}
               </button>
+            </div>
+
+            <div className="mt-6 grid w-full max-w-2xl grid-cols-1 gap-2 border-t border-zinc-800/80 pt-5 text-left sm:grid-cols-3">
+              {[
+                { step: '1', title: 'Chọn / kéo thả file', desc: 'Tự nhớ đường dẫn cho lần sau trên Chrome / Edge.' },
+                { step: '2', title: 'Treo Live Watch', desc: 'Tự động quét lại mỗi khi LOA Logs ghi trận mới.' },
+                { step: '3', title: 'Soát & Ghi DB', desc: 'Tự tick clear mới, khóa an toàn các mục lệch độ khó.' },
+              ].map((guide) => (
+                <div
+                  key={guide.step}
+                  className="flex items-start gap-2.5 rounded-xl border border-zinc-800/80 bg-zinc-900/40 px-3 py-2.5"
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-violet-500/20 font-mono text-[10px] font-bold text-violet-300">
+                    {guide.step}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-white">{guide.title}</p>
+                    <p className="mt-0.5 text-[10px] leading-relaxed text-zinc-400">{guide.desc}</p>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

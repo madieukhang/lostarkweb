@@ -97,6 +97,9 @@ export default function LocalSyncPage() {
   const fileRef = useRef(null);
   const isMountedRef = useRef(true);
   const weekStartMsRef = useRef(weekStartMs);
+  const lastLiveRefetchRef = useRef(0);
+  const prevNewCountRef = useRef(null);
+  const pendingLiveNotifyRef = useRef(false);
 
   useEffect(() => {
     weekStartMsRef.current = weekStartMs;
@@ -146,7 +149,7 @@ export default function LocalSyncPage() {
     });
   }
 
-  const runScan = useCallback(async (file, handle, knownRev = null) => {
+  const runScan = useCallback(async (file, handle, knownRev = null, { fromLiveWatch = false } = {}) => {
     if (!file || !isMountedRef.current) return;
     setIsScanning(true);
     setScanError('');
@@ -160,7 +163,7 @@ export default function LocalSyncPage() {
       if (!isMountedRef.current || outcome?.status !== 'completed') return;
 
       if (outcome.result?.stale && outcome.result.latest) {
-        void runScan(outcome.result.latest.file, handle, outcome.result.latest.revision);
+        void runScan(outcome.result.latest.file, handle, outcome.result.latest.revision, { fromLiveWatch });
         return;
       }
 
@@ -171,11 +174,13 @@ export default function LocalSyncPage() {
         setTruncated(false);
         setScanError(PROBLEM_MESSAGES[qr.code] || 'Không thể đọc file encounters.db.');
       } else if (qr?.kind === 'none') {
+        if (fromLiveWatch) pendingLiveNotifyRef.current = true;
         setRawRows([]);
         setSourceTable(qr.table || '');
         setTruncated(false);
         setLastScanAt(Date.now());
       } else if (qr?.kind === 'rows') {
+        if (fromLiveWatch) pendingLiveNotifyRef.current = true;
         setRawRows(qr.rows);
         setSourceTable(qr.table || '');
         setTruncated(Boolean(qr.truncated));
@@ -207,7 +212,12 @@ export default function LocalSyncPage() {
         handle,
         onChange: (snap) => {
           if (!isMountedRef.current) return;
-          void runScan(snap.file, handle, snap.revision);
+          void runScan(snap.file, handle, snap.revision, { fromLiveWatch: true });
+          const now = Date.now();
+          if (now - lastLiveRefetchRef.current >= 3000) {
+            lastLiveRefetchRef.current = now;
+            void refetchSnapshot();
+          }
         },
         onStatus: (info) => {
           if (!isMountedRef.current) return;
@@ -217,7 +227,7 @@ export default function LocalSyncPage() {
       monitor.start({ baselineRevision: baselineRev });
       monitorRef.current = monitor;
     },
-    [runScan, stopMonitor],
+    [refetchSnapshot, runScan, stopMonitor],
   );
 
   // Warm up SQLite WASM & try restoring saved FSA handle
@@ -269,6 +279,8 @@ export default function LocalSyncPage() {
       setIsWatching(Boolean(handle));
       setUserUncheckedNewKeys(new Set());
       setUserCheckedConflictKeys(new Set());
+      prevNewCountRef.current = null;
+      pendingLiveNotifyRef.current = false;
       stopMonitor();
       if (handle && managerDiscordId) {
         await saveHandle({ discordId: managerDiscordId, handle, fileName: file.name });
@@ -347,6 +359,8 @@ export default function LocalSyncPage() {
     setPendingRestore(null);
     setUserUncheckedNewKeys(new Set());
     setUserCheckedConflictKeys(new Set());
+    prevNewCountRef.current = null;
+    pendingLiveNotifyRef.current = false;
     await clearHandle();
   }, [stopMonitor]);
 
@@ -361,6 +375,20 @@ export default function LocalSyncPage() {
       }),
     [rawRows, snapshot, weekStartMs],
   );
+
+  // Toast feedback when Live Watch detects newly arrived clears
+  useEffect(() => {
+    if (!selectedFile) return;
+    const currentNew = view.summary.newCount;
+    if (pendingLiveNotifyRef.current) {
+      pendingLiveNotifyRef.current = false;
+      if (prevNewCountRef.current !== null && currentNew > prevNewCountRef.current) {
+        const diff = currentNew - prevNewCountRef.current;
+        toast.info(`Live Watch: phát hiện +${diff} clear mới từ encounters.db`);
+      }
+    }
+    prevNewCountRef.current = currentNew;
+  }, [selectedFile, view.summary.newCount]);
 
   // Derive active selection Set cleanly
   const selectedKeys = useMemo(() => {
@@ -587,8 +615,54 @@ export default function LocalSyncPage() {
   const selectedRaidLabel =
     raidOptions.find((r) => r.raidKey === raidFilter)?.label || 'Tất cả Raid';
 
+  const totalCounts = useMemo(
+    () => ({
+      all: view.itemsByKey.size,
+      actionable: view.summary.newCount + view.summary.conflictCount,
+      new: view.summary.newCount,
+      conflict: view.summary.conflictCount,
+      synced: view.summary.syncedCount,
+      encounters: view.summary.encounterCount,
+      actionableEncounters: view.encounters.filter((e) => e.actionableCount > 0).length,
+    }),
+    [view.encounters, view.itemsByKey.size, view.summary],
+  );
+
+  const hasExtraFilters = Boolean(raidFilter || coRaidOnly || searchQuery.trim());
+
+  const handleResetFilters = useCallback(() => {
+    setStatusFilter('all');
+    setRaidFilter('');
+    setCoRaidOnly(false);
+    setSearchQuery('');
+  }, []);
+
+  const handleStatusPillKeyDown = (e, currentId) => {
+    const idx = STATUS_PILLS.findIndex((p) => p.id === currentId);
+    if (idx < 0) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      setStatusFilter(STATUS_PILLS[(idx + 1) % STATUS_PILLS.length].id);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setStatusFilter(STATUS_PILLS[(idx - 1 + STATUS_PILLS.length) % STATUS_PILLS.length].id);
+    }
+  };
+
+  const getTabCount = (id) =>
+    id === 'member' ? filteredMemberGroups.length : filteredEncounters.length;
+
+  const getStatusPillCount = (id) => {
+    if (id === 'actionable') return totalCounts.actionable;
+    if (id === 'new') return totalCounts.new;
+    if (id === 'conflict') return totalCounts.conflict;
+    return totalCounts.all;
+  };
+
+  const showStickyBar = selectionStats.total > 0 || view.summary.newCount > 0;
+
   return (
-    <div className="space-y-4 pb-24">
+    <div className="space-y-4 pb-6">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-white">Local Log Sync</h1>
         <p className="mt-0.5 text-xs text-zinc-400">
@@ -637,20 +711,34 @@ export default function LocalSyncPage() {
 
       {selectedFile && (
         <>
-          <LocalSyncKpiBar summary={view.summary} />
+          <LocalSyncKpiBar
+            summary={view.summary}
+            activeTab={activeTab}
+            statusFilter={statusFilter}
+            onSelectKpi={({ tab, status }) => {
+              if (tab) setActiveTab(tab);
+              if (status) setStatusFilter(status);
+            }}
+          />
 
           {/* Sticky Filter & Tab Bar */}
           <div className="sticky top-14 z-20 rounded-xl border border-white/10 admin-glass p-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 {/* 2 View Tabs */}
-                <div className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5">
+                <div
+                  role="tablist"
+                  aria-label="Chế độ xem Local Sync"
+                  className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
+                >
                   {VIEW_TABS.map(({ id, label, Icon }) => {
                     const active = activeTab === id;
                     return (
                       <button
                         key={id}
                         type="button"
+                        role="tab"
+                        aria-selected={active}
                         onClick={() => setActiveTab(id)}
                         className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
                           active
@@ -660,27 +748,41 @@ export default function LocalSyncPage() {
                       >
                         <Icon className="h-3.5 w-3.5" />
                         <span>{label}</span>
+                        <span className="font-mono text-[10px] tabular-nums opacity-70">
+                          {getTabCount(id)}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
 
                 {/* Status Filter Pills */}
-                <div className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5">
+                <div
+                  role="radiogroup"
+                  aria-label="Lọc theo trạng thái"
+                  className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
+                >
                   {STATUS_PILLS.map((pill) => {
                     const active = statusFilter === pill.id;
                     return (
                       <button
                         key={pill.id}
                         type="button"
+                        role="radio"
+                        aria-checked={active}
+                        tabIndex={active ? 0 : -1}
                         onClick={() => setStatusFilter(pill.id)}
-                        className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                        onKeyDown={(e) => handleStatusPillKeyDown(e, pill.id)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
                           active
                             ? 'bg-violet-600/30 text-violet-100 ring-1 ring-violet-500/40'
                             : 'text-zinc-400 hover:text-zinc-200'
                         }`}
                       >
-                        {pill.label}
+                        <span>{pill.label}</span>
+                        <span className="font-mono text-[10px] tabular-nums opacity-75">
+                          {getStatusPillCount(pill.id)}
+                        </span>
                       </button>
                     );
                   })}
@@ -744,6 +846,7 @@ export default function LocalSyncPage() {
 
                 <button
                   type="button"
+                  aria-pressed={coRaidOnly}
                   onClick={() => setCoRaidOnly((prev) => !prev)}
                   className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
                     coRaidOnly
@@ -785,6 +888,11 @@ export default function LocalSyncPage() {
               onToggleKey={handleToggleKey}
               onSelectMemberNew={handleSelectMemberNew}
               onClearMember={handleClearMember}
+              totalCounts={totalCounts}
+              statusFilter={statusFilter}
+              hasExtraFilters={hasExtraFilters}
+              onShowAll={() => setStatusFilter('all')}
+              onResetFilters={handleResetFilters}
             />
           ) : (
             <EncounterTimelineList
@@ -792,75 +900,84 @@ export default function LocalSyncPage() {
               itemsByKey={view.itemsByKey}
               selectedKeys={selectedKeys}
               onToggleKey={handleToggleKey}
+              onSelectEncounterNew={handleSelectMemberNew}
+              onClearEncounter={handleClearMember}
+              totalCounts={totalCounts}
+              statusFilter={statusFilter}
+              hasExtraFilters={hasExtraFilters}
+              onShowAll={() => setStatusFilter('all')}
+              onResetFilters={handleResetFilters}
             />
           )}
 
-          {/* Sticky Floating Apply Footer */}
-          <div className="fixed bottom-4 left-4 right-4 z-30 mx-auto max-w-4xl">
-            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/10 admin-glass px-4 py-2.5">
-              <div className="min-w-0 text-xs text-zinc-200">
-                {selectionStats.total > 0 ? (
-                  <p>
-                    Đã chọn <strong className="text-white">{selectionStats.total}</strong> clear (
-                    <span className="text-emerald-400">{selectionStats.newCount} mới</span>
-                    {selectionStats.overwriteCount > 0 && (
-                      <>
-                        {' · '}
-                        <span className="text-amber-400">
-                          {selectionStats.overwriteCount} ghi đè mode
-                        </span>
-                      </>
-                    )}
-                    {' · '}
-                    <span className="text-violet-300">{selectionStats.memberCount} member</span>)
-                  </p>
-                ) : (
-                  <p className="text-zinc-400">
-                    Chưa chọn clear nào để ghi vào DB.
-                  </p>
-                )}
-              </div>
+          {/* Sticky Floating Apply Footer (centered inside main, shown only when actionable/selected) */}
+          {showStickyBar && (
+            <div className="sticky bottom-4 z-30 mx-auto max-w-4xl">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/10 admin-glass px-4 py-2.5">
+                <div className="min-w-0 text-xs tabular-nums text-zinc-200">
+                  {selectionStats.total > 0 ? (
+                    <p>
+                      Đã chọn <strong className="text-white">{selectionStats.total}</strong> clear (
+                      <span className="text-emerald-400">{selectionStats.newCount} mới</span>
+                      {selectionStats.overwriteCount > 0 && (
+                        <>
+                          {' · '}
+                          <span className="text-amber-400">
+                            {selectionStats.overwriteCount} ghi đè mode
+                          </span>
+                        </>
+                      )}
+                      {' · '}
+                      <span className="text-violet-300">{selectionStats.memberCount} member</span>)
+                    </p>
+                  ) : (
+                    <p className="text-zinc-400">
+                      Còn <strong className="text-emerald-400">{view.summary.newCount}</strong> clear mới chưa chọn ghi.
+                    </p>
+                  )}
+                </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                {view.summary.newCount > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {view.summary.newCount > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSelectAllNew}
+                      className="h-8 border-white/10 bg-zinc-900/80 text-xs text-emerald-300 hover:bg-zinc-800"
+                    >
+                      Chọn tất cả mới
+                    </Button>
+                  )}
+                  {selectionStats.total > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleClearAllSelection}
+                      className="h-8 border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800"
+                    >
+                      Bỏ chọn
+                    </Button>
+                  )}
                   <Button
                     type="button"
-                    variant="outline"
                     size="sm"
-                    onClick={handleSelectAllNew}
-                    className="h-8 border-white/10 bg-zinc-900/80 text-xs text-emerald-300 hover:bg-zinc-800"
+                    disabled={selectionStats.total === 0 || applyMutation.isPending}
+                    onClick={handleApplySelected}
+                    className={`h-8 gap-1.5 px-3.5 text-xs font-semibold text-white ${
+                      selectionStats.overwriteCount > 0
+                        ? 'bg-amber-600 hover:bg-amber-500'
+                        : 'bg-violet-600 hover:bg-violet-500'
+                    }`}
                   >
-                    Chọn tất cả mới
+                    {applyMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Ghi vào DB ({selectionStats.total})
                   </Button>
-                )}
-                {selectionStats.total > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleClearAllSelection}
-                    className="h-8 border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800"
-                  >
-                    Bỏ chọn
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={selectionStats.total === 0 || applyMutation.isPending}
-                  onClick={handleApplySelected}
-                  className={`h-8 gap-1.5 px-3.5 text-xs font-semibold text-white ${
-                    selectionStats.overwriteCount > 0
-                      ? 'bg-amber-600 hover:bg-amber-500'
-                      : 'bg-violet-600 hover:bg-violet-500'
-                  }`}
-                >
-                  {applyMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Ghi vào DB ({selectionStats.total})
-                </Button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </>
       )}
     </div>

@@ -1,10 +1,12 @@
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Crown,
   RotateCcw,
+  SearchX,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -34,7 +36,7 @@ function StatusBadge({ item }) {
     return (
       <Badge className="gap-1 border-amber-500/40 bg-amber-500/15 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/15">
         <AlertTriangle className="h-3 w-3" />
-        Lệch mode (DB: {item.existingModeLabel || item.existingModeKey})
+        Lệch ({item.existingModeLabel || item.existingModeKey})
       </Badge>
     );
   }
@@ -59,6 +61,11 @@ export default function MemberClearList({
   onToggleKey,
   onSelectMemberNew,
   onClearMember,
+  totalCounts,
+  statusFilter = 'actionable',
+  hasExtraFilters = false,
+  onShowAll,
+  onResetFilters,
 }) {
   const [collapsedMap, setCollapsedMap] = useState(() => new Map());
 
@@ -76,13 +83,88 @@ export default function MemberClearList({
   };
 
   if (memberGroups.length === 0) {
+    const safeCounts = totalCounts || { all: 0, actionable: 0, synced: 0 };
+    const isAllSynced =
+      statusFilter === 'actionable' &&
+      !hasExtraFilters &&
+      safeCounts.synced > 0 &&
+      safeCounts.actionable === 0;
+
+    if (isAllSynced) {
+      return (
+        <section
+          role="status"
+          className="flex flex-col items-center justify-center rounded-2xl border border-emerald-500/25 bg-[#111114] px-6 py-12 text-center"
+        >
+          <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+            <CheckCircle2 className="h-5 w-5" />
+          </span>
+          <p className="text-sm font-semibold text-white">
+            Tất cả {safeCounts.synced} clear tuần này đã được đồng bộ!
+          </p>
+          <p className="mt-1 text-xs text-zinc-400">
+            Live Watch vẫn đang theo dõi — trận clear mới sẽ tự động hiện ngay tại đây.
+          </p>
+          {typeof onShowAll === 'function' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onShowAll}
+              className="mt-4 h-8 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800"
+            >
+              Xem tất cả ({safeCounts.all})
+            </Button>
+          )}
+        </section>
+      );
+    }
+
+    if (safeCounts.all === 0) {
+      return (
+        <section
+          role="status"
+          className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-[#111114] px-6 py-12 text-center"
+        >
+          <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/60 text-zinc-400">
+            <SearchX className="h-5 w-5" />
+          </span>
+          <p className="text-sm font-semibold text-zinc-200">
+            Chưa có trận raid hợp lệ nào trong tuần này từ encounters.db
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Hoàn thành một gate raid (Act 4, Kazeros, Serca, Horizon, Belgardin) rồi quay lại — Live Watch sẽ tự cập nhật.
+          </p>
+        </section>
+      );
+    }
+
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-[#111114] px-6 py-12 text-center">
-        <p className="text-sm font-medium text-zinc-300">Không có mục nào khớp bộ lọc hiện tại.</p>
-        <p className="mt-1 text-xs text-zinc-500">
-          Thử chuyển sang &ldquo;Tất cả&rdquo; hoặc xóa từ khóa tìm kiếm.
+      <section
+        role="status"
+        className="flex flex-col items-center justify-center rounded-2xl border border-zinc-800 bg-[#111114] px-6 py-12 text-center"
+      >
+        <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900/60 text-zinc-400">
+          <SearchX className="h-5 w-5" />
+        </span>
+        <p className="text-sm font-semibold text-zinc-200">
+          Không có mục nào khớp bộ lọc hiện tại
         </p>
-      </div>
+        <p className="mt-1 text-xs text-zinc-500">
+          Thử chuyển trạng thái sang &ldquo;Tất cả&rdquo; hoặc xóa từ khóa tìm kiếm.
+        </p>
+        {typeof onResetFilters === 'function' && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onResetFilters}
+            className="mt-4 h-8 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800"
+          >
+            Đặt lại bộ lọc
+          </Button>
+        )}
+      </section>
     );
   }
 
@@ -98,9 +180,9 @@ export default function MemberClearList({
         return (
           <div
             key={group.discordId}
-            className="overflow-hidden rounded-xl border border-zinc-800 bg-[#111114]"
+            className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#111114]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 transition hover:bg-zinc-900/60">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 transition hover:bg-zinc-900/60">
               <button
                 type="button"
                 onClick={() => toggleExpand(group.discordId, expanded)}
@@ -136,7 +218,7 @@ export default function MemberClearList({
                       </span>
                     )}
                   </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] tabular-nums text-zinc-400">
                     {group.newCount > 0 && (
                       <span className="font-medium text-emerald-400">{group.newCount} mới</span>
                     )}
@@ -189,14 +271,19 @@ export default function MemberClearList({
                   const selectable = item.status === 'new' || item.status === 'conflict';
                   const checked = selectedKeys.has(item.clientKey);
                   const isConflictRow = item.status === 'conflict';
+                  const hasNote =
+                    item.modeKey === 'solo' ||
+                    (item.willPreserveBaselineMode && item.baselineModeLabel) ||
+                    (isConflictRow && checked);
 
                   return (
                     <label
                       key={item.clientKey}
-                      className={`flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 transition ${
+                      className={`flex flex-col gap-2 px-4 py-2.5 transition sm:flex-row sm:items-center sm:justify-between ${
                         selectable ? 'cursor-pointer hover:bg-zinc-900/60' : 'opacity-65'
                       } ${isConflictRow && checked ? 'bg-amber-500/10' : ''}`}
                     >
+                      {/* Left column: Identity + Raid */}
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <input
                           type="checkbox"
@@ -224,7 +311,7 @@ export default function MemberClearList({
                             <span className="truncate text-xs font-semibold text-white">
                               {item.characterName}
                             </span>
-                            <span className="font-mono text-[11px] text-zinc-400">
+                            <span className="font-mono text-[11px] tabular-nums text-zinc-400">
                               {item.itemLevel.toFixed(0)}
                             </span>
                             {item.hasMultipleAccounts && (
@@ -235,33 +322,41 @@ export default function MemberClearList({
                             <span className="rounded border border-violet-500/30 bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-200">
                               {item.raidLabel} {item.modeLabel} · {item.gates.join('-')}
                             </span>
-                            <StatusBadge item={item} />
                           </div>
 
-                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-400">
-                            <span className="font-mono">{formatEncounterTime(item.clearedAt)}</span>
-                            {item.isCoRaid && (
-                              <span className="inline-flex items-center gap-1 text-sky-300">
-                                <Users className="h-3 w-3" />
-                                Đi cùng: <strong className="font-medium">{item.sourceCharName}</strong>
-                              </span>
-                            )}
-                            {item.modeKey === 'solo' && (
-                              <span className="text-zinc-500">Solo (không lan party)</span>
-                            )}
-                            {item.willPreserveBaselineMode && item.baselineModeLabel && (
-                              <span className="inline-flex items-center gap-1 text-amber-300">
-                                <RotateCcw className="h-3 w-3" />
-                                Tuần sau tự hoàn về {item.baselineModeLabel}
-                              </span>
-                            )}
-                            {isConflictRow && checked && (
-                              <span className="font-medium text-amber-300">
-                                Sẽ ghi đè {item.existingModeLabel} ({item.existingClearedGates.join('-')}) → {item.modeLabel}
-                              </span>
-                            )}
-                          </div>
+                          {hasNote && (
+                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-400">
+                              {item.modeKey === 'solo' && (
+                                <span className="text-zinc-500">Solo (không lan party)</span>
+                              )}
+                              {item.willPreserveBaselineMode && item.baselineModeLabel && (
+                                <span className="inline-flex items-center gap-1 text-amber-300">
+                                  <RotateCcw className="h-3 w-3" />
+                                  Tuần sau tự hoàn về {item.baselineModeLabel}
+                                </span>
+                              )}
+                              {isConflictRow && checked && (
+                                <span className="font-medium text-amber-300">
+                                  Sẽ ghi đè {item.existingModeLabel} ({item.existingClearedGates.join('-')}) → {item.modeLabel}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
+                      </div>
+
+                      {/* Right column: Co-raid metadata + time + single status badge */}
+                      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pl-7 text-[11px] sm:justify-end sm:pl-0">
+                        {item.isCoRaid && (
+                          <span className="inline-flex items-center gap-1 text-sky-300">
+                            <Users className="h-3 w-3" />
+                            <span>{item.sourceCharName}</span>
+                          </span>
+                        )}
+                        <span className="font-mono tabular-nums text-zinc-400">
+                          {formatEncounterTime(item.clearedAt)}
+                        </span>
+                        <StatusBadge item={item} />
                       </div>
                     </label>
                   );
