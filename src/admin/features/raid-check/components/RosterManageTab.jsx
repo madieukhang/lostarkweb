@@ -137,14 +137,24 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
   };
 
   const handleToggleGoldEarner = async (account, character) => {
-    const currentEarnerIds = (account.characters || [])
-      .filter((c) => c.isGoldEarner)
-      .map((c) => c.id);
+    const chars = account.characters || [];
+    const currentEarners = chars.filter((c) => c.isGoldEarner);
+    const currentEarnerIds = currentEarners.map((c) => c.id);
 
     const isCurrentlyEarner = character.isGoldEarner;
     let nextIds;
+    let trimmedToTopSix = false;
     if (isCurrentlyEarner) {
-      nextIds = currentEarnerIds.filter((id) => id !== character.id);
+      const remaining = currentEarners.filter((c) => c.id !== character.id);
+      if (remaining.length > GOLD_EARNER_CAP) {
+        nextIds = [...remaining]
+          .sort((a, b) => (Number(b.itemLevel) || 0) - (Number(a.itemLevel) || 0))
+          .slice(0, GOLD_EARNER_CAP)
+          .map((c) => c.id);
+        trimmedToTopSix = true;
+      } else {
+        nextIds = remaining.map((c) => c.id);
+      }
     } else {
       if (currentEarnerIds.length >= GOLD_EARNER_CAP) {
         toast.error(`Mỗi roster chỉ được chọn tối đa ${GOLD_EARNER_CAP} Gold Earner.`);
@@ -161,12 +171,36 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
         characterIds: nextIds,
       });
       toast.success(
-        isCurrentlyEarner
-          ? `Đã bỏ Gold Earner cho ${character.name}`
-          : `Đã bật Gold Earner cho ${character.name}`,
+        trimmedToTopSix
+          ? `Đã bỏ ${character.name} và tự chốt lại 6 Gold Earner cao nhất`
+          : isCurrentlyEarner
+            ? `Đã bỏ Gold Earner cho ${character.name}`
+            : `Đã bật Gold Earner cho ${character.name}`,
       );
     } catch (err) {
       toast.error(err?.message || 'Cập nhật Gold Earner thất bại.');
+    }
+  };
+
+  const handleClampTopSixGoldEarners = async (account) => {
+    const chars = account.characters || [];
+    const existingEarners = chars.filter((c) => c.isGoldEarner);
+    const pool = existingEarners.length > 0 ? existingEarners : chars;
+    const nextIds = [...pool]
+      .sort((a, b) => (Number(b.itemLevel) || 0) - (Number(a.itemLevel) || 0))
+      .slice(0, GOLD_EARNER_CAP)
+      .map((c) => c.id);
+
+    try {
+      await goldEarnersMutation.mutateAsync({
+        discordId,
+        accountKey: account.accountKey,
+        accountName: account.accountName,
+        characterIds: nextIds,
+      });
+      toast.success(`Đã chốt Top ${nextIds.length} Gold Earner theo iLvl cho ${account.accountName}`);
+    } catch (err) {
+      toast.error(err?.message || 'Chốt Top 6 Gold Earner thất bại.');
     }
   };
 
@@ -310,14 +344,29 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
                 </h3>
                 <Badge
                   className={`font-mono text-[10px] tabular-nums ${
-                    account.goldEarnerCount >= GOLD_EARNER_CAP
-                      ? 'border-amber-400/35 bg-amber-400/15 text-amber-200'
-                      : 'border-zinc-700 bg-zinc-800 text-zinc-300'
+                    account.goldEarnerCount > GOLD_EARNER_CAP
+                      ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                      : account.goldEarnerCount === GOLD_EARNER_CAP
+                        ? 'border-amber-400/35 bg-amber-400/15 text-amber-200'
+                        : 'border-zinc-700 bg-zinc-800 text-zinc-300'
                   }`}
                 >
                   <Coins className="mr-1 h-2.5 w-2.5" />
-                  {account.goldEarnerCount}/{GOLD_EARNER_CAP} Gold
+                  {account.goldEarnerCount > GOLD_EARNER_CAP
+                    ? `${account.goldEarnerCount}/${GOLD_EARNER_CAP} Gold · Vượt cap`
+                    : `${account.goldEarnerCount}/${GOLD_EARNER_CAP} Gold`}
                 </Badge>
+                {account.goldEarnerCount > GOLD_EARNER_CAP && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isMutatingGold}
+                    onClick={() => handleClampTopSixGoldEarners(account)}
+                    className="h-6 bg-amber-500/20 px-2 text-[10px] font-medium text-amber-200 hover:bg-amber-500/30"
+                  >
+                    Chốt Top 6 iLvl
+                  </Button>
+                )}
               </div>
 
               <div className="flex items-center gap-2">

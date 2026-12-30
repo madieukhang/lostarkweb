@@ -17,6 +17,7 @@ export default function GoldKpiBar({ summary, activeFilter, onFilterAnomalies })
 
   const anomalyMembers = Number(summary?.anomalyMemberCount) || 0;
   const underCap = Number(summary?.underEarnerCapAccounts) || 0;
+  const overCap = Number(summary?.overEarnerCapAccounts) || 0;
   const manualOverrides = Number(summary?.manualOverrideChars) || 0;
   const underThreeRaids = Number(summary?.underThreeGoldRaidChars) || 0;
   const anomalyActive = activeFilter === 'anomalies';
@@ -157,6 +158,11 @@ export default function GoldKpiBar({ summary, activeFilter, onFilterAnomalies })
             <span className="text-xs font-normal text-zinc-500">member</span>
           </p>
           <div className="mt-1.5 flex flex-wrap gap-1 text-[10px]">
+            {overCap > 0 && (
+              <span className="rounded bg-amber-400/20 px-1.5 py-0.5 font-medium text-amber-200">
+                {overCap} roster &gt;6
+              </span>
+            )}
             {underCap > 0 && (
               <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-amber-200">
                 {underCap} roster &lt;6

@@ -1,5 +1,6 @@
 import {
   RAID_CHECK_MIN_ITEM_LEVEL,
+  getCountedGoldEarners,
   getStatusRaidsForCharacter,
   parseCombatScore,
   resolveClassInfo,
@@ -97,6 +98,7 @@ export function buildMemberRosterDetail(
     const accountKey = seenCount === 0 ? baseKey : `${baseKey}#${seenCount}`;
 
     const rawChars = Array.isArray(account?.characters) ? account.characters : [];
+    const countedEarners = getCountedGoldEarners(rawChars);
     const characters = [];
     let goldEarnerCount = 0;
     let accEarnedGold = 0;
@@ -109,6 +111,7 @@ export function buildMemberRosterDetail(
       if (!charName) continue;
       const itemLevel = Number(char?.itemLevel) || 0;
       const isGoldEarner = char?.isGoldEarner !== false;
+      const earnsGold = countedEarners.has(char);
       if (isGoldEarner) goldEarnerCount += 1;
 
       const { classId, className, role } = resolveClassInfo(char?.class || char?.className);
@@ -127,7 +130,7 @@ export function buildMemberRosterDetail(
           ? getRaidModeDisplayLabel(raid.raidKey, pendingModeKey)
           : null;
 
-        if (isGoldEarner) {
+        if (earnsGold) {
           charEarnedGold += Number(raid.earnedGold) || 0;
           charTotalGold += Number(raid.totalGold) || 0;
           charEarnedBoundGold += Number(raid.earnedBoundGold) || 0;
@@ -178,6 +181,7 @@ export function buildMemberRosterDetail(
         combatPower,
         raidCheckEligible: itemLevel >= RAID_CHECK_MIN_ITEM_LEVEL,
         isGoldEarner,
+        earnsGold,
         publicLogDisabled: char?.publicLogDisabled === true,
         gold: {
           earned: charEarnedGold,

@@ -1308,7 +1308,12 @@ function applyFetchedDisplayFields(character, match) {
   }
   const nextCombatScore = cleanStr(match?.combatScore);
   if (nextCombatScore) {
-    character.combatScore = nextCombatScore;
+    const nextCp = parseCombatScore(nextCombatScore);
+    const prevCp = parseCombatScore(character?.combatScore);
+    // Never overwrite a valid stored CP with "?" or missing estimate from Bible
+    if (nextCp > 0 || prevCp === 0) {
+      character.combatScore = nextCombatScore;
+    }
   }
   const nextClassName = cleanStr(match?.className);
   if (nextClassName) {

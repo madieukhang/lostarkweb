@@ -72,8 +72,13 @@ export async function onRequestGet({ env, waitUntil }) {
               .toArray()
               .catch(() => []),
             db
-              .command({ count: 'publicsupportseenencounters' })
-              .catch(() => ({ n: 0 })),
+              .collection('publicsupportseenencounters')
+              .aggregate([{ $count: 'n' }])
+              .toArray()
+              .catch((err) => {
+                console.warn('[admin/sync-health/overview] seenEncounters count failed:', err?.message || err);
+                return [];
+              }),
           ]);
 
         return {
@@ -82,7 +87,7 @@ export async function onRequestGet({ env, waitUntil }) {
           dailyBudgetDoc,
           monthlyBudgetDoc,
           lookbackCursors,
-          seenEncounterCount: Number(seenCountRes?.n) || 0,
+          seenEncounterCount: Number(seenCountRes?.[0]?.n) || 0,
         };
       }),
       fetchGuildMembersCached(env, waitUntil),

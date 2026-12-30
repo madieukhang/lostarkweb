@@ -40,6 +40,15 @@ export default function SyncHealthPage() {
   const [refreshingRosterKey, setRefreshingRosterKey] = useState(null);
   const [batchProgress, setBatchProgress] = useState(null);
   const batchCancelRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      batchCancelRef.current = true;
+    };
+  }, []);
 
   const quickRefreshMutation = useQuickRosterRefreshMutation();
 
@@ -187,7 +196,9 @@ export default function SyncHealthPage() {
         failCount += 1;
         if (err?.status === 429) {
           rateLimited = true;
-          toast.warning('lostark.bible giới hạn tốc độ (429) — đã dừng batch refresh.');
+          if (isMountedRef.current) {
+            toast.warning('lostark.bible giới hạn tốc độ (429) — đã dừng batch refresh.');
+          }
           break;
         }
       }
@@ -196,11 +207,13 @@ export default function SyncHealthPage() {
       }
     }
 
-    setRefreshingRosterKey(null);
-    setBatchProgress(null);
     queryClient.invalidateQueries({ queryKey: SYNC_HEALTH_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: RAID_CHECK_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: GOLD_OVERVIEW_QUERY_KEY });
+
+    if (!isMountedRef.current) return;
+    setRefreshingRosterKey(null);
+    setBatchProgress(null);
 
     if (!rateLimited) {
       const stopped = batchCancelRef.current ? ' (đã dừng sớm)' : '';

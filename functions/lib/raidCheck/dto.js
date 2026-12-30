@@ -6,7 +6,13 @@ import {
   parseCombatScore,
   resolveClassInfo,
 } from './characterViewModel.js';
-import { compareRaidModeOrderDesc, getRaidLabel, isSelectableMode } from './raidCatalog.js';
+import {
+  compareRaidModeOrderDesc,
+  getRaidLabel,
+  getRaidModeDisplayLabel,
+  isSelectableMode,
+  normalizeModeKey,
+} from './raidCatalog.js';
 import { ensureFreshWeekInMemory, getTargetResetKey, nextWeeklyResetAtMs } from './weeklyReset.js';
 
 export const RAID_CHECK_USER_PROJECTION = {
@@ -91,6 +97,7 @@ function toCharacterDTO(character, nowMs) {
   const showRenameNote =
     Boolean(renamedFromRaw && renamedAt > 0 && nowMs - renamedAt <= ROSTER_NOTE_WINDOW_MS);
 
+  const rawAssigned = character?.assignedRaids || {};
   return {
     id: cleanStr(character?.id) || charName.toLowerCase(),
     name: charName,
@@ -103,17 +110,29 @@ function toCharacterDTO(character, nowMs) {
     combatPower,
     publicLogDisabled: character?.publicLogDisabled === true,
     raids: visibleRaids
-      .map((raid) => ({
-        raidKey: raid.raidKey,
-        modeKey: raid.modeKey,
-        raidId: `${raid.raidKey}:${raid.modeKey}`,
-        label: `${getRaidLabel(raid.raidKey)} ${raid.modeLabel}`.trim(),
-        raidLabel: getRaidLabel(raid.raidKey),
-        modeLabel: raid.modeLabel,
-        retired: !isSelectableMode(raid.raidKey, raid.modeKey),
-        status: buildRaidStatus(raid),
-        gates: raid.gates,
-      }))
+      .map((raid) => {
+        const pendingModeKey = normalizeModeKey(rawAssigned[raid.raidKey]?.pendingModeKey) || null;
+        const pendingModeAuto = pendingModeKey
+          ? rawAssigned[raid.raidKey]?.pendingModeAuto === true
+          : false;
+        const pendingModeLabel = pendingModeKey
+          ? getRaidModeDisplayLabel(raid.raidKey, pendingModeKey)
+          : null;
+        return {
+          raidKey: raid.raidKey,
+          modeKey: raid.modeKey,
+          raidId: `${raid.raidKey}:${raid.modeKey}`,
+          label: `${getRaidLabel(raid.raidKey)} ${raid.modeLabel}`.trim(),
+          raidLabel: getRaidLabel(raid.raidKey),
+          modeLabel: raid.modeLabel,
+          retired: !isSelectableMode(raid.raidKey, raid.modeKey),
+          status: buildRaidStatus(raid),
+          gates: raid.gates,
+          pendingModeKey,
+          pendingModeAuto,
+          pendingModeLabel,
+        };
+      })
       .sort(compareRaidModeOrderDesc),
   };
 }

@@ -200,12 +200,15 @@ export default function GoldMemberCard({
                     </span>
                     <Badge
                       className={`font-mono text-[10px] ${
-                        acc.goldEarnerCount < 6 && acc.eligibleNonEarnerCount > 0
+                        acc.flaggedGoldEarnerCount > 6 ||
+                        (acc.flaggedGoldEarnerCount < 6 && acc.eligibleNonEarnerCount > 0)
                           ? 'border-amber-400/35 bg-amber-400/12 text-amber-200'
                           : 'border-zinc-700 bg-zinc-800/70 text-zinc-300'
                       }`}
                     >
-                      {acc.goldEarnerCount}/6 Earner
+                      {acc.flaggedGoldEarnerCount > 6
+                        ? `${acc.flaggedGoldEarnerCount}/6 · Vượt cap`
+                        : `${acc.goldEarnerCount}/6 Earner`}
                     </Badge>
                   </div>
                   <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
@@ -232,7 +235,7 @@ export default function GoldMemberCard({
                       <div
                         key={char.id}
                         className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs ${
-                          char.isGoldEarner ? '' : 'opacity-60'
+                          char.earnsGold ? '' : 'opacity-60'
                         }`}
                       >
                         <div className="flex min-w-[200px] items-center gap-2">
@@ -249,6 +252,11 @@ export default function GoldMemberCard({
                           {!char.isGoldEarner && (
                             <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[9px] font-medium text-zinc-400">
                               No Gold
+                            </span>
+                          )}
+                          {char.isGoldEarner && !char.earnsGold && (
+                            <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-medium text-amber-200">
+                              Ngoài top 6
                             </span>
                           )}
                           {char.anomalies?.includes('under_three_gold_raids') && (
@@ -282,7 +290,7 @@ export default function GoldMemberCard({
                         </div>
 
                         <div className="flex min-w-[130px] items-center justify-end gap-1.5 font-mono text-[11px] tabular-nums">
-                          {char.isGoldEarner ? (
+                          {char.earnsGold ? (
                             <>
                               <Coins className="h-3 w-3 text-amber-400/80" />
                               <span className="text-zinc-200">{formatGold(cg.earnedTotal)}</span>

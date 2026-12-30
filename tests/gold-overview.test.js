@@ -152,3 +152,57 @@ test('buildGoldOverview splits unbound/bound without double counting and preserv
   assert.equal(formatGoldCompact(450_000), '450k');
   assert.equal(formatGoldCompact(5000), '5,000');
 });
+
+test('buildGoldOverview caps counted gold earners at top 6 by itemLevel and flags over_earner_cap', () => {
+  // 8 characters all flagged isGoldEarner=true (legacy roster default)
+  const chars = [1760, 1755, 1750, 1745, 1740, 1735, 1720, 1710].map((ilvl, idx) => ({
+    id: `c${idx}`,
+    name: `Char${idx}`,
+    class: 'Bard',
+    itemLevel: ilvl,
+    isGoldEarner: true,
+    assignedRaids: {
+      armoche: {
+        modeKey: 'normal',
+        goldOverride: 'include',
+        G1: { difficulty: 'Normal', completedDate: null },
+        G2: { difficulty: 'Normal', completedDate: null },
+      },
+      kazeros: { modeKey: 'hard', goldOverride: 'exclude' },
+      serca: { modeKey: 'nightmare', goldOverride: 'exclude' },
+      belgardin: { modeKey: 'normal', goldOverride: 'exclude' },
+    },
+  }));
+
+  const { data } = buildGoldOverview(
+    [
+      {
+        discordId: '500',
+        discordDisplayName: 'EightEarners',
+        weeklyResetKey: RESET_KEY,
+        accounts: [{ accountName: 'LegacyMain', characters: chars }],
+      },
+    ],
+    { now: NOW },
+  );
+
+  const member = data.members[0];
+  const acc = member.accounts[0];
+  // 6 counted earners * 27,000 = 162,000 (NOT 8 * 27,000 = 216,000)
+  assert.equal(acc.goldEarnerCount, 6);
+  assert.equal(acc.flaggedGoldEarnerCount, 8);
+  assert.equal(acc.gold.potentialTotal, 6 * 27_000);
+  assert.equal(data.summary.overEarnerCapAccounts, 1);
+  assert.equal(member.anomalies.some((a) => a.code === 'over_earner_cap'), true);
+
+  // Lowest 2 iLvl chars must have earnsGold=false
+  const char1720 = acc.characters.find((c) => c.name === 'Char6');
+  const char1710 = acc.characters.find((c) => c.name === 'Char7');
+  const char1760 = acc.characters.find((c) => c.name === 'Char0');
+  assert.equal(char1760.earnsGold, true);
+  assert.equal(char1720.earnsGold, false);
+  assert.equal(char1710.earnsGold, false);
+
+  const summary = computeGoldSummary(data.members);
+  assert.equal(summary.overEarnerCapAccounts, 1);
+});

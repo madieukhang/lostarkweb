@@ -58,15 +58,22 @@ function buildSearchState(account) {
   };
 
   addSeed(account?.accountName);
-  for (const ch of Array.isArray(account?.characters) ? account.characters : []) {
+  const chars = Array.isArray(account?.characters) ? account.characters : [];
+  for (const ch of chars) {
     const name = cleanStr(ch?.name || ch?.charName);
     if (name) {
       savedNames.add(normalizeName(name));
       savedFolded.add(foldCharacterName(name));
-      addSeed(name);
     }
     const cid = Number(ch?.bibleCid);
     if (Number.isInteger(cid) && cid > 0) savedCids.add(cid);
+  }
+  // Prefer highest item-level characters when filling the 4-seed cap
+  const sortedByIlvl = [...chars].sort(
+    (a, b) => (Number(b?.itemLevel) || 0) - (Number(a?.itemLevel) || 0),
+  );
+  for (const ch of sortedByIlvl) {
+    addSeed(ch?.name || ch?.charName);
   }
 
   return { seeds, savedNames, savedFolded, savedCids };
@@ -108,6 +115,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
             'accounts.accountName': 1,
             'accounts.characters.name': 1,
             'accounts.characters.charName': 1,
+            'accounts.characters.itemLevel': 1,
             'accounts.characters.bibleCid': 1,
           },
         },
@@ -188,6 +196,29 @@ export async function onRequestPost({ request, env, waitUntil }) {
       break;
     }
 
+    if (abortError) {
+      try {
+        await withRaidDatabase(env, waitUntil, (db) =>
+          mutateUserWithOptimisticLock({
+            collection: db.collection(collectionName),
+            discordId,
+            mutateFn: (workingDoc) =>
+              applyAdminQuickRosterRefresh(workingDoc, {
+                accountKey,
+                accountName,
+                fetchedChars: null,
+                resolvedSeed: null,
+                attempted,
+                now: new Date(),
+              }),
+          }),
+        );
+      } catch (stampErr) {
+        console.warn('[admin/roster/refresh] failed to stamp attempt after abort:', stampErr?.message || stampErr);
+      }
+      return adminError(abortError.code, abortError.message, abortError.status);
+    }
+
     const commitOutcome = await withRaidDatabase(env, waitUntil, (db) =>
       mutateUserWithOptimisticLock({
         collection: db.collection(collectionName),
@@ -203,10 +234,6 @@ export async function onRequestPost({ request, env, waitUntil }) {
           }),
       }),
     );
-
-    if (abortError) {
-      return adminError(abortError.code, abortError.message, abortError.status);
-    }
 
     if (!commitOutcome.ok) {
       return adminError(commitOutcome.code, commitOutcome.message, commitOutcome.status || 500);

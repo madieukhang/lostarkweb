@@ -1,5 +1,7 @@
 import {
+  GOLD_EARNER_CAP_PER_ACCOUNT,
   GOLD_RAID_CAP_PER_CHARACTER,
+  getCountedGoldEarners,
   getStatusRaidsForCharacter,
   parseCombatScore,
   resolveClassInfo,
@@ -15,7 +17,7 @@ import {
   nextWeeklyResetAtMs,
 } from './weeklyReset.js';
 
-export const GOLD_EARNER_CAP_PER_ACCOUNT = 6;
+export { GOLD_EARNER_CAP_PER_ACCOUNT };
 export const MIN_GOLD_RAID_ITEM_LEVEL = 1700;
 
 /**
@@ -106,6 +108,7 @@ export function buildGoldOverview(
   let totalGoldEarners = 0;
   let anomalyMemberCount = 0;
   let underEarnerCapAccounts = 0;
+  let overEarnerCapAccounts = 0;
   let manualOverrideChars = 0;
   let underThreeGoldRaidChars = 0;
 
@@ -162,20 +165,23 @@ export function buildGoldOverview(
       const accountGold = makeEmptyGoldTotals();
       const accountAnomalies = [];
       const characters = [];
-      let goldEarnerCount = 0;
+      const rawChars = Array.isArray(account?.characters) ? account.characters : [];
+      const countedEarners = getCountedGoldEarners(rawChars);
+      let flaggedGoldEarnerCount = 0;
       let eligibleNonEarnerCount = 0;
 
-      for (const char of Array.isArray(account?.characters) ? account.characters : []) {
+      for (const char of rawChars) {
         const charName = cleanStr(char?.name || char?.charName);
         if (!charName) continue;
         const itemLevel = Number(char?.itemLevel) || 0;
         const isGoldEarner = char?.isGoldEarner !== false;
+        const earnsGold = countedEarners.has(char);
         const { classId, className, role } = resolveClassInfo(char?.class || char?.className);
         const combatScore = cleanStr(char?.combatScore);
         const combatPower = parseCombatScore(combatScore);
 
         if (isGoldEarner) {
-          goldEarnerCount += 1;
+          flaggedGoldEarnerCount += 1;
         } else if (itemLevel >= MIN_GOLD_RAID_ITEM_LEVEL) {
           eligibleNonEarnerCount += 1;
         }
@@ -224,7 +230,7 @@ export function buildGoldOverview(
               potentialBound: totalBound,
             });
 
-            if (isGoldEarner) {
+            if (earnsGold) {
               charGold.earnedTotal += earnedGold;
               charGold.potentialTotal += totalGold;
               charGold.earnedUnbound += earnedUnbound;
@@ -240,7 +246,7 @@ export function buildGoldOverview(
         charGold.remainingBound = Math.max(0, charGold.potentialBound - charGold.earnedBound);
 
         const charAnomalies = [];
-        if (isGoldEarner) {
+        if (earnsGold) {
           if (hasManualOverride) {
             charAnomalies.push('manual_gold_override');
             manualOverrideChars += 1;
@@ -279,6 +285,7 @@ export function buildGoldOverview(
           combatScore,
           combatPower,
           isGoldEarner,
+          earnsGold,
           eligibleRaidCount: statusRaids.length,
           goldReceivingCount,
           hasManualOverride,
@@ -290,12 +297,30 @@ export function buildGoldOverview(
 
       characters.sort(compareGoldCharacters);
 
-      if (goldEarnerCount < GOLD_EARNER_CAP_PER_ACCOUNT && eligibleNonEarnerCount > 0) {
+      const goldEarnerCount = countedEarners.size;
+      if (flaggedGoldEarnerCount > GOLD_EARNER_CAP_PER_ACCOUNT) {
+        accountAnomalies.push(
+          buildAnomaly(
+            'over_earner_cap',
+            'warning',
+            `Vượt giới hạn 6 Gold Earner (${flaggedGoldEarnerCount}/6)`,
+            1,
+            'Bot chỉ tính 6 char iLvl cao nhất; hãy mở Quản lý Roster để chốt lại 6 earner.',
+          ),
+        );
+        overEarnerCapAccounts += 1;
+        pushMemberAnomaly(
+          'over_earner_cap',
+          'warning',
+          'Vượt giới hạn 6 Gold Earner',
+          'Bot chỉ tính 6 char iLvl cao nhất; hãy mở Quản lý Roster để chốt lại 6 earner.',
+        );
+      } else if (flaggedGoldEarnerCount < GOLD_EARNER_CAP_PER_ACCOUNT && eligibleNonEarnerCount > 0) {
         accountAnomalies.push(
           buildAnomaly(
             'under_earner_cap',
             'warning',
-            `Chưa đủ ${GOLD_EARNER_CAP_PER_ACCOUNT} Gold Earner (${goldEarnerCount}/6)`,
+            `Chưa đủ ${GOLD_EARNER_CAP_PER_ACCOUNT} Gold Earner (${flaggedGoldEarnerCount}/6)`,
             1,
             `Còn ${eligibleNonEarnerCount} char ≥ ${MIN_GOLD_RAID_ITEM_LEVEL} chưa bật nhận gold`,
           ),
@@ -318,6 +343,7 @@ export function buildGoldOverview(
         accountKey,
         accountName: cleanStr(account?.accountName) || 'Main Roster',
         goldEarnerCount,
+        flaggedGoldEarnerCount,
         eligibleNonEarnerCount,
         anomalies: accountAnomalies,
         gold: accountGold,
@@ -368,6 +394,7 @@ export function buildGoldOverview(
         goldEarnerCount: totalGoldEarners,
         anomalyMemberCount,
         underEarnerCapAccounts,
+        overEarnerCapAccounts,
         manualOverrideChars,
         underThreeGoldRaidChars,
       },

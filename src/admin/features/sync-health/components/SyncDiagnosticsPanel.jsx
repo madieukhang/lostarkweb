@@ -3,7 +3,7 @@ import {
   Database,
   ShieldCheck,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { formatRelativeTimeVi } from '../../raid-check/selectors';
 import { formatVnDateTime } from '../selectors';
@@ -40,6 +40,15 @@ export default function SyncDiagnosticsPanel({ diagnostics, nowMs }) {
 
   const hasUrgentJobs = localSync.failedCount > 0 || localSync.pendingCount > 0;
   const [expanded, setExpanded] = useState(hasUrgentJobs);
+  const userToggledRef = useRef(false);
+  const prevHasUrgentRef = useRef(hasUrgentJobs);
+
+  useEffect(() => {
+    if (!prevHasUrgentRef.current && hasUrgentJobs && !userToggledRef.current) {
+      setExpanded(true);
+    }
+    prevHasUrgentRef.current = hasUrgentJobs;
+  }, [hasUrgentJobs]);
 
   const dailyPct =
     bridge.dailyCap > 0
@@ -55,7 +64,10 @@ export default function SyncDiagnosticsPanel({ diagnostics, nowMs }) {
       <button
         type="button"
         aria-expanded={expanded}
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => {
+          userToggledRef.current = true;
+          setExpanded((v) => !v);
+        }}
         className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left transition hover:bg-zinc-900/50"
       >
         <div className="flex flex-wrap items-center gap-2">

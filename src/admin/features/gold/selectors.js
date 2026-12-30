@@ -59,6 +59,7 @@ export function computeGoldSummary(members) {
   let goldEarnerCount = 0;
   let anomalyMemberCount = 0;
   let underEarnerCapAccounts = 0;
+  let overEarnerCapAccounts = 0;
   let manualOverrideChars = 0;
   let underThreeGoldRaidChars = 0;
 
@@ -81,6 +82,8 @@ export function computeGoldSummary(members) {
     for (const anomaly of memberAnomalies) {
       if (anomaly.code === 'under_earner_cap') {
         underEarnerCapAccounts += Number(anomaly.count) || 1;
+      } else if (anomaly.code === 'over_earner_cap') {
+        overEarnerCapAccounts += Number(anomaly.count) || 1;
       } else if (anomaly.code === 'manual_gold_override') {
         manualOverrideChars += Number(anomaly.count) || 1;
       } else if (anomaly.code === 'under_three_gold_raids') {
@@ -106,6 +109,7 @@ export function computeGoldSummary(members) {
     remainingBound,
     anomalyMemberCount,
     underEarnerCapAccounts,
+    overEarnerCapAccounts,
     manualOverrideChars,
     underThreeGoldRaidChars,
   };

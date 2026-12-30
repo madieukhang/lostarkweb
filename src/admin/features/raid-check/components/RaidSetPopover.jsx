@@ -38,6 +38,11 @@ export default function RaidSetPopover({
             {characterName} ·{' '}
             {gates.map((g) => `${g.key} ${g.done ? '✓' : '○'}`).join(' · ')}
           </p>
+          {raid.pendingModeAuto && raid.pendingModeLabel && (
+            <p className="rounded border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[10px] text-amber-200">
+              Reset hết gate sẽ tự hoàn về {raid.pendingModeLabel}.
+            </p>
+          )}
         </div>
 
         {/* Complete / Reset quick buttons */}

@@ -611,3 +611,25 @@ test('applyAdminQuickRosterRefresh updates stats, follows cid rename, tracks new
   assert.equal(doc.accounts[0].newRosterChars[0].name, 'BrandNewAlt');
   assert.equal(doc.accounts[0].lastRefreshedAt, NOW_MS);
 });
+
+test('applyAdminQuickRosterRefresh preserves valid combatScore when Bible returns "?"', () => {
+  const doc = makeSampleUserDoc();
+  doc.accounts[0].characters[0].combatScore = '≈4375.47';
+  doc.accounts[0].characters[1].combatScore = '?';
+
+  const res = applyAdminQuickRosterRefresh(doc, {
+    accountName: 'MainChar',
+    fetchedChars: [
+      { charName: 'MainChar', className: 'Bard', itemLevel: 1755, combatScore: '?', cid: 101 },
+      { charName: 'AltOne', className: 'Berserker', itemLevel: 1705, combatScore: '1500.5', cid: 102 },
+    ],
+    attempted: true,
+    now: NOW,
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.refreshed, true);
+  assert.equal(doc.accounts[0].characters[0].itemLevel, 1755);
+  assert.equal(doc.accounts[0].characters[0].combatScore, '≈4375.47');
+  assert.equal(doc.accounts[0].characters[1].combatScore, '1500.5');
+});

@@ -14,7 +14,30 @@ import {
 
 export const RAID_CHECK_MIN_ITEM_LEVEL = 1720;
 export const GOLD_RAID_CAP_PER_CHARACTER = 3;
+export const GOLD_EARNER_CAP_PER_ACCOUNT = 6;
 export const ROSTER_NOTE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Resolve the characters in an account that actually count toward the weekly
+ * 6-gold-earner cap (matching `lostark-manage-raid-bot` `countedGoldEarners`).
+ * Older rosters default `isGoldEarner: true` on all chars, so sorting by iLvl desc
+ * and slicing to 6 prevents over-counting gold on overview surfaces.
+ */
+export function getCountedGoldEarners(characters) {
+  const list = Array.isArray(characters) ? characters : [];
+  return new Set(
+    list
+      .map((character, index) => ({
+        character,
+        index,
+        itemLevel: Number(character?.itemLevel) || 0,
+      }))
+      .filter((entry) => entry.character && entry.character.isGoldEarner !== false)
+      .sort((a, b) => b.itemLevel - a.itemLevel || a.index - b.index)
+      .slice(0, GOLD_EARNER_CAP_PER_ACCOUNT)
+      .map((entry) => entry.character),
+  );
+}
 
 const CLASS_NAMES = {
   berserker: 'Berserker',

@@ -32,7 +32,7 @@ export default function GoldFilters({
     GOLD_SORT_OPTIONS.find((opt) => opt.id === sortBy)?.label || GOLD_SORT_OPTIONS[0].label;
 
   return (
-    <div className="sticky top-14 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-800/90 bg-[#0d0d10]/95 p-2.5 backdrop-blur-md">
+    <div className="admin-glass sticky top-14 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-800/90 bg-[#0b0b0f]/95 p-2.5">
       {/* Search */}
       <div className="relative min-w-[190px] flex-1 sm:max-w-[260px]">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />

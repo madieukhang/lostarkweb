@@ -169,6 +169,13 @@ export default function ChannelPickerPopover({
             </div>
           </div>
         )}
+
+        <p className="border-t border-zinc-800 pt-1.5 text-[10px] leading-relaxed text-zinc-500">
+          Hãy chắc chắn Artist Bot có quyền <span className="text-zinc-300">View Channel</span>,{' '}
+          <span className="text-zinc-300">Send Messages</span>,{' '}
+          <span className="text-zinc-300">Embed Links</span> (và{' '}
+          <span className="text-zinc-300">Manage Messages</span> cho kênh Monitor).
+        </p>
       </PopoverContent>
     </Popover>
   );
