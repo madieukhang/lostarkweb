@@ -191,6 +191,8 @@ function evaluateCharacterRaidState({
   const storedModeKey = assignedRaid?.modeKey || null;
   const storedModeLabel = storedModeKey ? raidMeta?.modes?.[storedModeKey]?.label || storedModeKey : null;
   const storedMinIlvl = storedModeKey ? Number(raidMeta?.modes?.[storedModeKey]?.minItemLevel) || 0 : 0;
+  const totalGates = gates.length;
+  const isFullClear = targetGateIndex >= totalGates - 1;
 
   if (itemLevel < minItemLevel) {
     return {
@@ -198,6 +200,8 @@ function evaluateCharacterRaidState({
       defaultSelected: false,
       requiresOverwrite: false,
       isPartialUpgrade: false,
+      isFullClear,
+      totalGates,
       existingModeKey: existingClearedModeKey,
       existingModeLabel: existingClearedModeKey
         ? raidMeta?.modes?.[existingClearedModeKey]?.label || existingClearedModeKey
@@ -221,6 +225,8 @@ function evaluateCharacterRaidState({
       defaultSelected: false,
       requiresOverwrite: true,
       isPartialUpgrade: false,
+      isFullClear,
+      totalGates,
       existingModeKey: existingClearedModeKey,
       existingModeLabel: raidMeta?.modes?.[existingClearedModeKey]?.label || existingClearedModeKey,
       existingClearedGates,
@@ -247,6 +253,8 @@ function evaluateCharacterRaidState({
       defaultSelected: false,
       requiresOverwrite: false,
       isPartialUpgrade: false,
+      isFullClear,
+      totalGates,
       existingModeKey: existingClearedModeKey || modeKey,
       existingModeLabel: modeLabel,
       existingClearedGates,
@@ -269,9 +277,11 @@ function evaluateCharacterRaidState({
 
   return {
     status: 'new',
-    defaultSelected: true,
+    defaultSelected: isFullClear,
     requiresOverwrite: false,
     isPartialUpgrade,
+    isFullClear,
+    totalGates,
     existingModeKey: existingClearedModeKey,
     existingModeLabel: existingClearedModeKey
       ? raidMeta?.modes?.[existingClearedModeKey]?.label || existingClearedModeKey
@@ -477,6 +487,8 @@ export function computeAdminLocalSyncView({
           willPreserveBaselineMode: evalState.willPreserveBaselineMode,
           baselineModeLabel: evalState.baselineModeLabel,
           isPartialUpgrade: evalState.isPartialUpgrade,
+          isFullClear: evalState.isFullClear,
+          totalGates: evalState.totalGates,
         });
       }
     }

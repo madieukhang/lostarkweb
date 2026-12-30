@@ -318,7 +318,7 @@ export default function FileWatchHeader({
                 variant="outline"
                 size="sm"
                 onClick={onToggleAutoApply}
-                title="Tự động ghi các clear mới an toàn sau 2 giây (không tự ghi đè lệch mode hoặc char trùng tên)"
+                title="Tự động ghi các clear mới đã đủ gate sau 2 giây (chưa đủ gate, lệch mode hoặc char trùng tên sẽ giữ lại để chọn tay)"
                 className={`h-8 gap-1 rounded-lg px-2.5 text-xs transition ${
                   autoApplyEnabled
                     ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'

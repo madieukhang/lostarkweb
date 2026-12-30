@@ -595,3 +595,73 @@ test('diffEngine handles split-gate dual modes and duplicate character names acr
   assert.equal(lose.defaultSelected, false);
   assert.equal(lose.supersededByModeLabel, 'Normal');
 });
+
+test('diffEngine holds defaultSelected until final gate is cleared for auto-check and Auto-Sync', () => {
+  const catalog = buildLocalSyncCatalog();
+  const clearG1 = WEEK_START_MS + 10_000;
+  const clearG2 = WEEK_START_MS + 20_000;
+
+  const snapshot = {
+    catalog,
+    members: [
+      {
+        discordId: 'm-gate',
+        displayName: 'GateTester',
+        username: 'gatetester',
+        isManager: false,
+        accounts: [
+          {
+            accountKey: 'm-gate:0',
+            accountName: 'Main',
+            characters: [
+              {
+                id: 'c-1',
+                name: 'OnlyG1',
+                classId: 'bard',
+                className: 'Bard',
+                itemLevel: 1790,
+                assignedRaids: {
+                  belgardin: { modeKey: 'nightmare', gates: {} },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  // G1 only on a 2-gate raid -> status=new, isFullClear=false, defaultSelected=false
+  const g1View = computeAdminLocalSyncView({
+    rawRows: [
+      ['Belgardin, Arbiter of Death', 'Nightmare', 1, 'OnlyG1', clearG1, '204:OnlyG1'],
+    ],
+    snapshot,
+    catalog,
+    weekStartMs: WEEK_START_MS,
+  });
+  const g1Item = g1View.memberGroups[0].items[0];
+  assert.equal(g1Item.status, 'new');
+  assert.equal(g1Item.isFullClear, false);
+  assert.equal(g1Item.totalGates, 2);
+  assert.equal(g1Item.defaultSelected, false);
+  assert.deepEqual(g1Item.gates, ['G1']);
+  assert.equal(g1View.encounters[0].participants[0].isFullClear, false);
+
+  // Once G2 is cleared too -> aggregates to full clear and enables defaultSelected=true
+  const fullView = computeAdminLocalSyncView({
+    rawRows: [
+      ['Belgardin, Arbiter of Death', 'Nightmare', 1, 'OnlyG1', clearG1, '204:OnlyG1'],
+      ['Phaetus An Kragma', 'Nightmare', 1, 'OnlyG1', clearG2, '204:OnlyG1'],
+    ],
+    snapshot,
+    catalog,
+    weekStartMs: WEEK_START_MS,
+  });
+  const fullItem = fullView.memberGroups[0].items[0];
+  assert.equal(fullItem.status, 'new');
+  assert.equal(fullItem.isFullClear, true);
+  assert.equal(fullItem.totalGates, 2);
+  assert.equal(fullItem.defaultSelected, true);
+  assert.deepEqual(fullItem.gates, ['G1', 'G2']);
+});

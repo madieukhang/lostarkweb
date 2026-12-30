@@ -513,7 +513,7 @@ export default function LocalSyncPage() {
         const next = new Set(prev);
         for (const k of keys) {
           const item = view.itemsByKey.get(k);
-          if (item && item.status === 'new' && !item.defaultSelected && !item.duplicateNameWarning && !item.supersededByModeLabel) {
+          if (item && item.status === 'new' && item.isFullClear !== false && !item.defaultSelected && !item.duplicateNameWarning && !item.supersededByModeLabel) {
             next.add(k);
           }
         }
@@ -669,6 +669,7 @@ export default function LocalSyncPage() {
       if (!sourceItem) continue;
       if (sourceItem.status !== 'new') continue;
       if (!sourceItem.defaultSelected) continue;
+      if (sourceItem.isFullClear === false) continue;
       if (sourceItem.duplicateNameWarning) continue;
       if (sourceItem.supersededByModeLabel) continue;
       if (autoSuppressedKeys.has(makeAutoSuppressionKey(item.clientKey, item.gate))) continue;
@@ -682,7 +683,7 @@ export default function LocalSyncPage() {
     setAutoApplyEnabled(next);
     if (next) {
       setAutoSuppressedKeys(new Set());
-      toast.info('Đã bật Tự động ghi (chỉ áp dụng clear mới an toàn sau 2 giây).');
+      toast.info('Đã bật Tự động ghi (chỉ áp dụng clear mới đã đủ gate sau 2 giây).');
     } else {
       setAutoScheduled(false);
     }

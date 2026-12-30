@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clock,
   Crown,
   RotateCcw,
   SearchX,
@@ -315,6 +316,7 @@ export default function MemberClearList({
                     item.accountName.toLowerCase() !== String(item.characterName || '').toLowerCase();
                   const hasNote =
                     item.modeKey === 'solo' ||
+                    (item.status === 'new' && item.isFullClear === false) ||
                     item.duplicateNameWarning ||
                     Boolean(item.supersededByModeLabel) ||
                     (item.willPreserveBaselineMode && item.baselineModeLabel) ||
@@ -374,6 +376,12 @@ export default function MemberClearList({
 
                           {hasNote && (
                             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-400">
+                              {item.status === 'new' && item.isFullClear === false && (
+                                <span className="inline-flex items-center gap-1 text-zinc-400">
+                                  <Clock className="h-3 w-3" />
+                                  Chưa đủ gate ({item.gates.length}/{item.totalGates}) — chờ đủ gate mới tự tick &amp; tự ghi
+                                </span>
+                              )}
                               {item.duplicateNameWarning && (
                                 <span className="inline-flex items-center gap-1 font-medium text-amber-300">
                                   <AlertTriangle className="h-3 w-3" />

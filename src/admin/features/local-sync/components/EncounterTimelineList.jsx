@@ -334,6 +334,11 @@ export default function EncounterTimelineList({
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         {participantStatusChip(p)}
+                        {p.status === 'new' && p.isFullClear === false && (
+                          <span className="rounded bg-zinc-800/90 px-1 py-0.5 text-[10px] text-zinc-400">
+                            Chưa đủ gate
+                          </span>
+                        )}
                         {p.duplicateNameWarning && (
                           <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[10px] font-medium text-amber-300">
                             Trùng tên
