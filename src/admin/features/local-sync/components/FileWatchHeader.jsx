@@ -3,15 +3,18 @@ import {
   Check,
   Copy,
   FolderOpen,
+  History,
   Pause,
   Play,
   RefreshCw,
+  Trash2,
   Unplug,
   Upload,
   Zap,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 const LOA_LOGS_PATH = '%localappdata%\\LOA Logs\\encounters.db';
 
@@ -41,6 +44,7 @@ export default function FileWatchHeader({
   isScanning,
   autoApplyEnabled = false,
   isAutoApplying = false,
+  sessionHistory = [],
   observerActive,
   lastScanAt,
   pendingRestore,
@@ -52,6 +56,7 @@ export default function FileWatchHeader({
   onReconnectSaved,
   onToggleWatch,
   onToggleAutoApply,
+  onClearHistory,
   onRescan,
   onDisconnect,
 }) {
@@ -250,9 +255,19 @@ export default function FileWatchHeader({
                   </span>
                 )}
                 {autoApplyEnabled && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                      fileHandle && !isWatching
+                        ? 'border-zinc-700 bg-zinc-800/80 text-zinc-400'
+                        : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
+                    }`}
+                  >
                     <Zap className="h-2.5 w-2.5" />
-                    {isAutoApplying ? 'Đang tự ghi...' : 'Tự động ghi'}
+                    {fileHandle && !isWatching
+                      ? 'Tự động ghi (tạm dừng)'
+                      : isAutoApplying
+                        ? 'Đang tự ghi...'
+                        : 'Tự động ghi'}
                   </span>
                 )}
               </div>
@@ -278,7 +293,8 @@ export default function FileWatchHeader({
                 variant="outline"
                 size="sm"
                 onClick={onToggleWatch}
-                className="h-8 gap-1 border-white/10 bg-zinc-900/80 px-2.5 text-xs text-zinc-200 hover:bg-zinc-800"
+                aria-label={isWatching ? 'Tạm dừng Live Watch' : 'Tiếp tục Live Watch'}
+                className="h-8 gap-1 rounded-lg border-white/10 bg-zinc-900/80 px-2.5 text-xs text-zinc-200 hover:bg-zinc-800"
               >
                 {isWatching ? (
                   <>
@@ -298,11 +314,12 @@ export default function FileWatchHeader({
                 type="button"
                 role="switch"
                 aria-checked={autoApplyEnabled}
+                aria-label={autoApplyEnabled ? 'Tắt tự động ghi clear mới' : 'Bật tự động ghi clear mới'}
                 variant="outline"
                 size="sm"
                 onClick={onToggleAutoApply}
                 title="Tự động ghi các clear mới an toàn sau 2 giây (không tự ghi đè lệch mode hoặc char trùng tên)"
-                className={`h-8 gap-1 px-2.5 text-xs transition ${
+                className={`h-8 gap-1 rounded-lg px-2.5 text-xs transition ${
                   autoApplyEnabled
                     ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
                     : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
@@ -314,13 +331,106 @@ export default function FileWatchHeader({
                 </span>
               </Button>
             )}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Xem lịch sử đồng bộ phiên này (${sessionHistory.length})`}
+                  title="Xem lịch sử đồng bộ trong phiên này"
+                  className="h-8 gap-1.5 rounded-lg border-white/10 bg-zinc-900/80 px-2.5 text-xs text-zinc-200 hover:bg-zinc-800"
+                >
+                  <History className="h-3.5 w-3.5 text-zinc-400" />
+                  <span className="hidden sm:inline">Lịch sử</span>
+                  {sessionHistory.length > 0 && (
+                    <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-violet-300">
+                      {sessionHistory.length}
+                    </span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                sideOffset={8}
+                className="w-80 border-zinc-800 bg-[#111114] p-0 text-zinc-100 sm:w-96"
+              >
+                <div className="flex items-center justify-between border-b border-zinc-800 px-3.5 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-white">Lịch sử đồng bộ phiên này</span>
+                    <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-zinc-400">
+                      {sessionHistory.length}
+                    </span>
+                  </div>
+                  {sessionHistory.length > 0 && typeof onClearHistory === 'function' && (
+                    <button
+                      type="button"
+                      onClick={onClearHistory}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>Xóa</span>
+                    </button>
+                  )}
+                </div>
+
+                {sessionHistory.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-zinc-400">
+                    Chưa có lượt ghi DB nào trong phiên này.
+                  </div>
+                ) : (
+                  <ul className="max-h-72 divide-y divide-zinc-800/70 overflow-y-auto">
+                    {sessionHistory.map((entry) => (
+                      <li key={entry.id} className="space-y-1 px-3.5 py-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 truncate">
+                            <span className="font-semibold text-white">{entry.characterName}</span>
+                            {entry.memberName && (
+                              <span className="ml-1.5 text-[11px] text-zinc-400">
+                                ({entry.memberName})
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-500">
+                            {formatScanTime(entry.appliedAt)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="truncate text-[11px] text-zinc-300">
+                            {entry.raidLabel} {entry.modeLabel} · {entry.gate}
+                          </span>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {entry.overwroteMode && (
+                              <span className="rounded border border-amber-400/25 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                                Ghi đè
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                entry.source === 'auto'
+                                  ? 'bg-emerald-500/10 text-emerald-300'
+                                  : 'bg-violet-500/15 text-violet-300'
+                              }`}
+                            >
+                              {entry.source === 'auto' && <Zap className="h-2.5 w-2.5" />}
+                              {entry.source === 'auto' ? 'Auto' : 'Thủ công'}
+                            </span>
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </PopoverContent>
+            </Popover>
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onRescan}
               disabled={isScanning}
-              className="h-8 gap-1 border-white/10 bg-zinc-900/80 px-2.5 text-xs text-zinc-200 hover:bg-zinc-800"
+              aria-label="Đọc lại file encounters.db"
+              className="h-8 gap-1 rounded-lg border-white/10 bg-zinc-900/80 px-2.5 text-xs text-zinc-200 hover:bg-zinc-800"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isScanning ? 'animate-spin text-violet-400' : ''}`} />
               <span className="hidden sm:inline">Đọc lại</span>
@@ -330,7 +440,8 @@ export default function FileWatchHeader({
               variant="outline"
               size="sm"
               onClick={handleChooseClick}
-              className="h-8 gap-1 border-white/10 bg-zinc-900/80 px-2.5 text-xs text-zinc-200 hover:bg-zinc-800"
+              aria-label="Đổi file encounters.db"
+              className="h-8 gap-1 rounded-lg border-white/10 bg-zinc-900/80 px-2.5 text-xs text-zinc-200 hover:bg-zinc-800"
             >
               <FolderOpen className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Đổi file</span>
