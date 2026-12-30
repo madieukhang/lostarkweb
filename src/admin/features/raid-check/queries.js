@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { GOLD_OVERVIEW_QUERY_KEY } from '../gold/queries';
+import { LOCAL_SYNC_SNAPSHOT_QUERY_KEY } from '../local-sync/queries';
 import { SYNC_HEALTH_QUERY_KEY } from '../sync-health/queries';
 import {
   deleteRosterAccount,
@@ -61,6 +62,7 @@ function invalidateAdminRaidQueries(queryClient, discordId) {
   queryClient.invalidateQueries({ queryKey: RAID_CHECK_QUERY_KEY });
   queryClient.invalidateQueries({ queryKey: SYNC_HEALTH_QUERY_KEY });
   queryClient.invalidateQueries({ queryKey: GOLD_OVERVIEW_QUERY_KEY });
+  queryClient.invalidateQueries({ queryKey: LOCAL_SYNC_SNAPSHOT_QUERY_KEY });
   if (discordId) {
     queryClient.invalidateQueries({ queryKey: memberRosterDetailQueryKey(discordId) });
   }

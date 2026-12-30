@@ -7,6 +7,7 @@ import {
   Crown,
   EyeOff,
   Folder,
+  HardDrive,
   LayoutList,
   RefreshCw,
   RotateCcw,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -650,6 +652,18 @@ export default function RaidCheckFilters({
               )}
             </Button>
           )}
+
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-9 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white"
+          >
+            <Link to="/admin/local-sync" title="Đọc LOA Logs (encounters.db)">
+              <HardDrive className="h-3.5 w-3.5 text-violet-400" />
+              <span className="hidden lg:inline">LOA Logs</span>
+            </Link>
+          </Button>
 
           <Button
             type="button"

@@ -5,6 +5,7 @@ import {
   Coins,
   Compass,
   ExternalLink,
+  HardDrive,
   RefreshCw,
   RotateCcw,
   Search,
@@ -142,6 +143,15 @@ export default function AdminCommandPalette({ open, onClose }) {
           queryClient.invalidateQueries({ queryKey: GOLD_OVERVIEW_QUERY_KEY });
           toast.success('Đang làm mới dữ liệu Gold Overview...');
         },
+      },
+      {
+        id: 'action-local-sync',
+        group: 'Hành động nhanh',
+        label: 'Đọc LOA Logs (Local Sync)',
+        hint: '/admin/local-sync',
+        keywords: 'loa logs encounters.db local sync party clear watch',
+        Icon: HardDrive,
+        run: () => navigate('/admin/local-sync'),
       },
       {
         id: 'action-bot-settings',
