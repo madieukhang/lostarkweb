@@ -1,4 +1,5 @@
 import { AlertCircle, ArrowLeft, LogIn, ShieldAlert } from 'lucide-react';
+import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import BrandLogo from '@/components/BrandLogo';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,18 @@ export default function AdminLogin() {
   const nextParam = searchParams.get('next') || '/admin/raid-check';
 
   const loginHref = `/api/auth/discord/login?next=${encodeURIComponent(nextParam)}`;
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const prevTitle = document.title;
+    const loginTitle = 'Đăng nhập · LA Admin';
+    document.title = loginTitle;
+    return () => {
+      if (document.title === loginTitle) {
+        document.title = prevTitle;
+      }
+    };
+  }, []);
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#09090b] px-4 py-12">

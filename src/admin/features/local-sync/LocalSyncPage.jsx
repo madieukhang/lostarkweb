@@ -66,7 +66,8 @@ const PROBLEM_MESSAGES = {
 
 export default function LocalSyncPage() {
   const outletContext = useOutletContext();
-  const managerDiscordId = outletContext?.manager?.discordId || '';
+  const managerDiscordId =
+    outletContext?.manager?.sub || outletContext?.manager?.discordId || '';
 
   const {
     data: snapshotRes,
@@ -346,6 +347,7 @@ export default function LocalSyncPage() {
   const handlePickFileFsa = useCallback(async () => {
     try {
       const [handle] = await window.showOpenFilePicker({
+        id: 'loa-logs-encounters',
         multiple: false,
         types: [
           {
@@ -439,6 +441,15 @@ export default function LocalSyncPage() {
     }
     prevNewCountRef.current = currentNew;
   }, [liveScanSeq, selectedFile, view.summary.newCount]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const pendingNew = selectedFile ? view.summary.newCount : 0;
+    document.title =
+      pendingNew > 0
+        ? `(${pendingNew}) Local Log Sync · LA Admin`
+        : 'Local Log Sync · LA Admin';
+  }, [selectedFile, view.summary.newCount]);
 
   // Derive active selection Set cleanly respecting item.defaultSelected
   const selectedKeys = useMemo(() => {

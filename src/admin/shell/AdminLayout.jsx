@@ -11,7 +11,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Link,
   NavLink,
@@ -234,6 +234,26 @@ export default function AdminLayout() {
     ADMIN_ROUTES.find((route) => location.pathname.startsWith(`/admin/${route.path}`)) ||
     ADMIN_ROUTES[0];
   const ActiveRouteIcon = activeRoute?.Icon;
+
+  const initialTitleRef = useRef(
+    typeof document !== 'undefined'
+      ? document.title
+      : 'LA General — Tra cứu & Check Lobby Lost Ark',
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = activeRoute?.label ? `${activeRoute.label} · LA Admin` : 'LA Admin';
+  }, [activeRoute?.label]);
+
+  useEffect(
+    () => () => {
+      if (typeof document !== 'undefined') {
+        document.title = initialTitleRef.current;
+      }
+    },
+    [],
+  );
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
