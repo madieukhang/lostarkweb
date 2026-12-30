@@ -2,9 +2,9 @@
 // Adapted from lostark-manage-raid-bot/web/js/sync/file/file-change-monitor.js.
 
 export const DEFAULT_VISIBLE_POLL_MS = 500;
-export const DEFAULT_OBSERVER_VISIBLE_POLL_MS = 2_500;
-const DEFAULT_HIDDEN_POLL_MS = 2_500;
-export const DEFAULT_SETTLE_MS = 180;
+export const DEFAULT_OBSERVER_VISIBLE_POLL_MS = 12_000;
+const DEFAULT_HIDDEN_POLL_MS = 15_000;
+export const DEFAULT_SETTLE_MS = 1_500;
 const DEFAULT_RETRY_MS = 900;
 
 const SQLITE_HEADER_BYTES = 100;
