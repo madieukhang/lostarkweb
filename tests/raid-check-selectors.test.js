@@ -370,3 +370,116 @@ test('sortMatrixRows, buildTeamBuilderPool, and buildTeamDraftDiscordText work w
   assert.match(text, /SupHigh \(Artist · CP 3,600\) — @lan/);
   assert.match(text, /DpsHigh \(Sharpshooter · CP ≈4,400\) — @minh/);
 });
+
+test('leader-first sorting pins leaders at top across member sort modes, dropdown, and matrix member_asc', () => {
+  const members = [
+    {
+      discordId: 'm1',
+      displayName: 'AlphaMember',
+      username: 'alpha',
+      isManagerRoster: false,
+      accounts: [
+        {
+          accountKey: 'a1',
+          accountName: 'AlphaAcc',
+          characters: [
+            {
+              id: 'c1',
+              name: 'AlphaSup',
+              role: 'support',
+              itemLevel: 1770,
+              combatScore: '5000',
+              raids: [
+                { raidId: 'belgardin:hard', status: 'pending' },
+                { raidId: 'serca:nightmare', status: 'pending' },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      discordId: 'l2',
+      displayName: 'ZedLeader',
+      username: 'zed',
+      isManagerRoster: true,
+      accounts: [
+        {
+          accountKey: 'a2',
+          accountName: 'ZedAcc',
+          characters: [
+            {
+              id: 'c2',
+              name: 'ZedDps',
+              role: 'dps',
+              itemLevel: 1730,
+              combatScore: '2800',
+              raids: [{ raidId: 'belgardin:hard', status: 'done' }],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      discordId: 'l1',
+      displayName: 'BaoLeader',
+      username: 'bao',
+      isManagerRoster: true,
+      accounts: [
+        {
+          accountKey: 'a3',
+          accountName: 'BaoAcc',
+          characters: [
+            {
+              id: 'c3',
+              name: 'BaoDps',
+              role: 'dps',
+              itemLevel: 1750,
+              combatScore: '3900',
+              raids: [{ raidId: 'belgardin:hard', status: 'pending' }],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  // Leaders always first across all 4 member sort presets
+  assert.deepEqual(
+    sortRaidCheckMembers(members, { memberSort: 'pending_desc' }).map((m) => m.discordId),
+    ['l1', 'l2', 'm1'],
+  );
+  assert.deepEqual(
+    sortRaidCheckMembers(members, { memberSort: 'sup_desc' }).map((m) => m.discordId),
+    ['l1', 'l2', 'm1'],
+  );
+  assert.deepEqual(
+    sortRaidCheckMembers(members, { memberSort: 'cp_desc' }).map((m) => m.discordId),
+    ['l1', 'l2', 'm1'],
+  );
+  assert.deepEqual(
+    sortRaidCheckMembers(members, { memberSort: 'name_asc' }).map((m) => m.discordId),
+    ['l1', 'l2', 'm1'],
+  );
+
+  // Member dropdown matches leader-first order
+  assert.deepEqual(
+    computeMemberFilterOptions(members, { raidId: 'belgardin:hard' }).map((m) => m.discordId),
+    ['l1', 'l2', 'm1'],
+  );
+
+  // Matrix member_asc pins leaders first; cp_desc stays character-based
+  const rows = members.flatMap((member) =>
+    member.accounts.flatMap((account) =>
+      account.characters.map((character) => ({ member, account, character })),
+    ),
+  );
+  assert.deepEqual(
+    sortMatrixRows(rows, { sortBy: 'member_asc' }).map((r) => r.character.name),
+    ['BaoDps', 'ZedDps', 'AlphaSup'],
+  );
+  assert.deepEqual(
+    sortMatrixRows(rows, { sortBy: 'cp_desc' }).map((r) => r.character.name),
+    ['AlphaSup', 'BaoDps', 'ZedDps'],
+  );
+});

@@ -303,6 +303,8 @@ export function buildRaidCheckOverview(
   }
 
   members.sort((a, b) => {
+    const managerDiff = (b.isManagerRoster ? 1 : 0) - (a.isManagerRoster ? 1 : 0);
+    if (managerDiff !== 0) return managerDiff;
     const pendingDiff = countMemberPending(b) - countMemberPending(a);
     if (pendingDiff !== 0) return pendingDiff;
     return a.displayName.localeCompare(b.displayName, 'vi', { sensitivity: 'base' });

@@ -136,6 +136,10 @@ export function sortRaidCheckMembers(
   });
 
   normalized.sort((entryA, entryB) => {
+    const managerDiff =
+      (entryB.member.isManagerRoster ? 1 : 0) - (entryA.member.isManagerRoster ? 1 : 0);
+    if (managerDiff !== 0) return managerDiff;
+
     const a = entryA.metrics;
     const b = entryB.metrics;
     const nameA = entryA.member.displayName;
@@ -228,6 +232,9 @@ export function sortMatrixRows(
     }
 
     if (sortBy === 'member_asc') {
+      const managerDiff =
+        (b?.member?.isManagerRoster ? 1 : 0) - (a?.member?.isManagerRoster ? 1 : 0);
+      if (managerDiff !== 0) return managerDiff;
       const memberDiff = compareTextVi(a?.member?.displayName, b?.member?.displayName);
       if (memberDiff !== 0) return memberDiff;
       const accDiff = compareTextVi(a?.account?.accountName, b?.account?.accountName);
@@ -538,6 +545,8 @@ export function computeMemberFilterOptions(members, { raidId = '', raidIds = [] 
   }
 
   return options.sort((a, b) => {
+    const managerDiff = (b.isManagerRoster ? 1 : 0) - (a.isManagerRoster ? 1 : 0);
+    if (managerDiff !== 0) return managerDiff;
     const diff = b.pendingCount - a.pendingCount;
     if (diff !== 0) return diff;
     return a.displayName.localeCompare(b.displayName, 'vi', { sensitivity: 'base' });

@@ -426,3 +426,70 @@ test('parseCombatScore, DTO CP sorting, account sorting, and endgame-first raidO
     'armoche:hard',
   );
 });
+
+test('buildRaidCheckOverview prioritizes leaders ahead of regular members regardless of pending count', () => {
+  const now = new Date('2026-12-16T12:00:00.000Z');
+  const resetKey = getTargetResetKey(now);
+  const doneTs = now.getTime() - 2000;
+
+  const docs = [
+    {
+      discordId: '100',
+      discordDisplayName: 'HeavyPendingMember',
+      weeklyResetKey: resetKey,
+      accounts: [
+        {
+          accountName: 'MemberAcc',
+          characters: [
+            {
+              id: 'm1',
+              name: 'MemberChar',
+              class: 'Berserker',
+              itemLevel: 1760,
+              assignedRaids: {
+                belgardin: { modeKey: 'normal' },
+                serca: { modeKey: 'nightmare' },
+                kazeros: { modeKey: 'hard' },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      discordId: '200',
+      discordDisplayName: 'LeaderCleared',
+      weeklyResetKey: resetKey,
+      accounts: [
+        {
+          accountName: 'LeaderAcc',
+          characters: [
+            {
+              id: 'l1',
+              name: 'LeaderChar',
+              class: 'Bard',
+              itemLevel: 1750,
+              assignedRaids: {
+                belgardin: {
+                  modeKey: 'normal',
+                  G1: { difficulty: 'Normal', completedDate: doneTs },
+                  G2: { difficulty: 'Normal', completedDate: doneTs },
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  const overview = buildRaidCheckOverview(docs, {
+    managerIds: new Set(['200']),
+    now,
+  });
+
+  assert.deepEqual(
+    overview.data.members.map((m) => m.discordId),
+    ['200', '100'],
+  );
+});
