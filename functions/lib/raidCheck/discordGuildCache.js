@@ -342,3 +342,185 @@ export async function enrichMissingDiscordUsers(
 
   return memberMap.size > 0 || guildChecked ? memberMap : null;
 }
+
+const GUILD_CHANNELS_CACHE_TTL_SECONDS = 300;
+const GUILD_META_CACHE_TTL_SECONDS = 600;
+
+export function buildDiscordGuildIconUrl(guildId, iconHash) {
+  const id = String(guildId || '').trim();
+  const hash = String(iconHash || '').trim();
+  if (!SNOWFLAKE_RE.test(id) || !hash) return null;
+  const ext = hash.startsWith('a_') ? 'gif' : 'png';
+  return `https://cdn.discordapp.com/icons/${id}/${hash}.${ext}?size=64`;
+}
+
+async function fetchSingleGuildChannels(botToken, guildId, cache, waitUntil) {
+  const cacheKey = new Request(
+    `https://cache.la-general.internal/admin/guild-channels/v1/${encodeURIComponent(guildId)}`,
+  );
+
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const parsed = await hit.json();
+        if (Array.isArray(parsed)) {
+          return { ok: true, channels: parsed };
+        }
+      }
+    } catch {
+      // Ignore cache read failures
+    }
+  }
+
+  try {
+    const res = await fetch(
+      `${DISCORD_API_BASE}/guilds/${encodeURIComponent(guildId)}/channels`,
+      {
+        headers: {
+          Authorization: `Bot ${botToken}`,
+          'User-Agent': DISCORD_USER_AGENT,
+        },
+        signal: AbortSignal.timeout(GUILD_FETCH_TIMEOUT_MS),
+      },
+    );
+
+    if (!res.ok) {
+      console.warn(`[admin] Discord guild channels fetch failed for ${guildId} (${res.status})`);
+      return { ok: false, channels: [] };
+    }
+
+    const raw = await res.json();
+    if (!Array.isArray(raw)) return { ok: false, channels: [] };
+
+    const channels = raw
+      .filter((ch) => ch && (ch.type === 0 || ch.type === 5) && SNOWFLAKE_RE.test(String(ch.id || '')))
+      .map((ch) => ({
+        id: String(ch.id),
+        name: String(ch.name || '').trim() || String(ch.id),
+        type: ch.type,
+        parentId: ch.parent_id ? String(ch.parent_id) : null,
+        position: Number(ch.position) || 0,
+      }))
+      .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name, 'en'));
+
+    if (cache) {
+      const cacheRes = new Response(JSON.stringify(channels), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `public, max-age=${GUILD_CHANNELS_CACHE_TTL_SECONDS}`,
+        },
+      });
+      const writePromise = cache.put(cacheKey, cacheRes).catch(() => {});
+      if (typeof waitUntil === 'function') waitUntil(writePromise);
+    }
+
+    return { ok: true, channels };
+  } catch (err) {
+    console.warn(`[admin] Discord guild channels error (${guildId}):`, err?.message || err);
+    return { ok: false, channels: [] };
+  }
+}
+
+export async function fetchGuildChannelsCached(env, waitUntil, guildIds = []) {
+  const botToken = String(env?.RAID_DISCORD_BOT_TOKEN || '').trim().replace(/^Bot\s+/i, '');
+  const cleanIds = [...new Set((Array.isArray(guildIds) ? guildIds : []).map((id) => String(id || '').trim()).filter((id) => SNOWFLAKE_RE.test(id)))];
+  const resultMap = new Map();
+
+  if (!botToken || cleanIds.length === 0) {
+    for (const id of cleanIds) resultMap.set(id, { ok: false, channels: [] });
+    return resultMap;
+  }
+
+  const cache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+  await Promise.all(
+    cleanIds.map(async (guildId) => {
+      const res = await fetchSingleGuildChannels(botToken, guildId, cache, waitUntil);
+      resultMap.set(guildId, res);
+    }),
+  );
+
+  return resultMap;
+}
+
+async function fetchSingleGuildMeta(botToken, guildId, cache, waitUntil) {
+  const fallback = {
+    id: guildId,
+    name: `Guild ${guildId.slice(-4)}`,
+    iconUrl: null,
+  };
+
+  const cacheKey = new Request(
+    `https://cache.la-general.internal/admin/guild-meta/v1/${encodeURIComponent(guildId)}`,
+  );
+
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        const parsed = await hit.json();
+        if (parsed && typeof parsed === 'object' && parsed.id) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore cache read failures
+    }
+  }
+
+  try {
+    const res = await fetch(`${DISCORD_API_BASE}/guilds/${encodeURIComponent(guildId)}`, {
+      headers: {
+        Authorization: `Bot ${botToken}`,
+        'User-Agent': DISCORD_USER_AGENT,
+      },
+      signal: AbortSignal.timeout(GUILD_FETCH_TIMEOUT_MS),
+    });
+
+    if (!res.ok) return fallback;
+
+    const guild = await res.json();
+    const meta = {
+      id: guildId,
+      name: String(guild?.name || '').trim() || fallback.name,
+      iconUrl: buildDiscordGuildIconUrl(guildId, guild?.icon),
+    };
+
+    if (cache) {
+      const cacheRes = new Response(JSON.stringify(meta), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `public, max-age=${GUILD_META_CACHE_TTL_SECONDS}`,
+        },
+      });
+      const writePromise = cache.put(cacheKey, cacheRes).catch(() => {});
+      if (typeof waitUntil === 'function') waitUntil(writePromise);
+    }
+
+    return meta;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function fetchGuildMetaCached(env, waitUntil, guildIds = []) {
+  const botToken = String(env?.RAID_DISCORD_BOT_TOKEN || '').trim().replace(/^Bot\s+/i, '');
+  const cleanIds = [...new Set((Array.isArray(guildIds) ? guildIds : []).map((id) => String(id || '').trim()).filter((id) => SNOWFLAKE_RE.test(id)))];
+  const resultMap = new Map();
+
+  for (const id of cleanIds) {
+    resultMap.set(id, { id, name: `Guild ${id.slice(-4)}`, iconUrl: null });
+  }
+
+  if (!botToken || cleanIds.length === 0) return resultMap;
+
+  const cache = typeof caches !== 'undefined' && caches?.default ? caches.default : null;
+  await Promise.all(
+    cleanIds.map(async (guildId) => {
+      const meta = await fetchSingleGuildMeta(botToken, guildId, cache, waitUntil);
+      resultMap.set(guildId, meta);
+    }),
+  );
+
+  return resultMap;
+}

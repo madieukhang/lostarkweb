@@ -5,6 +5,7 @@ import {
   applyAdminAddOrEditRoster,
   applyAdminCharacterRaidConfig,
   applyAdminGoldEarners,
+  applyAdminQuickRosterRefresh,
   applyAdminRaidSet,
   applyAdminRemoveAccount,
   applyAdminRemoveCharacter,
@@ -12,7 +13,7 @@ import {
   mutateUserWithOptimisticLock,
   upsertUserAndSaveRoster,
 } from '../functions/lib/raidCheck/userMutations.js';
-import { getTargetResetKey } from '../functions/lib/raidCheck/weeklyReset.js';
+import { ensureFreshWeekInMemory, getTargetResetKey } from '../functions/lib/raidCheck/weeklyReset.js';
 
 const NOW = new Date('2026-12-23T12:00:00.000Z');
 const NOW_MS = NOW.getTime();
@@ -488,4 +489,125 @@ test('upsertUserAndSaveRoster inserts brand-new user doc with Local Sync default
   assert.equal(inserted.discordDisplayName, 'NewMember');
   assert.equal(inserted.accounts[0].accountName, 'NewAcc');
   assert.equal(inserted.accounts[0].registeredBy, '888888888888888888');
+});
+
+test('pendingModeAuto preserves baseline mode on mid-week clear, restores on reset, and promotes/clears in config', () => {
+  const doc = makeSampleUserDoc();
+
+  // Mid-week clear of armoche in normal when baseline is hard -> queues pendingModeKey='hard', pendingModeAuto=true
+  const clearedNormal = applyAdminRaidSet(doc, {
+    accountName: 'MainChar',
+    characterId: 'c1',
+    raidKey: 'armoche',
+    modeKey: 'normal',
+    action: 'complete',
+    expectedResetKey: RESET_KEY,
+    now: NOW,
+  });
+  assert.equal(clearedNormal.ok, true);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.modeKey, 'normal');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, true);
+
+  // rosterDetailDto exposes pendingModeAuto
+  const detail = buildMemberRosterDetail(doc, { now: NOW });
+  const armocheDto = detail.accounts[0].characters[0].raids.find((r) => r.raidKey === 'armoche');
+  assert.equal(armocheDto.pendingModeKey, 'hard');
+  assert.equal(armocheDto.pendingModeAuto, true);
+
+  // Resetting all gates restores baseline 'hard' immediately and clears pending flags
+  const resetRes = applyAdminRaidSet(doc, {
+    accountName: 'MainChar',
+    characterId: 'c1',
+    raidKey: 'armoche',
+    action: 'reset',
+    expectedResetKey: RESET_KEY,
+    now: NOW,
+  });
+  assert.equal(resetRes.ok, true);
+  assert.equal(resetRes.actionResult.modeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.modeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeKey, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, undefined);
+
+  // Re-trigger auto-revert, then explicitly pick 'hard' in config -> promotes to manual (clears pendingModeAuto)
+  applyAdminRaidSet(doc, {
+    accountName: 'MainChar',
+    characterId: 'c1',
+    raidKey: 'armoche',
+    modeKey: 'normal',
+    action: 'complete',
+    expectedResetKey: RESET_KEY,
+    now: NOW,
+  });
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, true);
+
+  const promoted = applyAdminCharacterRaidConfig(doc, {
+    accountName: 'MainChar',
+    characterId: 'c1',
+    raidKey: 'armoche',
+    modeKey: 'hard',
+  });
+  assert.equal(promoted.ok, true);
+  assert.equal(promoted.changed, true);
+  assert.equal(promoted.actionResult.modeOutcome, 'deferred');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, undefined);
+
+  // Weekly reset applies pendingModeKey and clears pendingModeAuto
+  doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto = true;
+  const nextWeek = new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const rolled = ensureFreshWeekInMemory(doc, nextWeek);
+  assert.equal(rolled, true);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.modeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeKey, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, undefined);
+});
+
+test('applyAdminQuickRosterRefresh updates stats, follows cid rename, tracks new chars, and guards zero overlap', () => {
+  const doc = makeSampleUserDoc();
+  doc.accounts[0].characters[0].bibleCid = 101;
+  doc.accounts[0].knownBibleCids = [101, 102];
+
+  // Zero overlap does NOT stamp lastRefreshedAt
+  const zeroRes = applyAdminQuickRosterRefresh(doc, {
+    accountName: 'MainChar',
+    fetchedChars: [{ charName: 'Stranger', className: 'Bard', itemLevel: 1700, combatScore: '100', cid: 999 }],
+    resolvedSeed: 'Stranger',
+    attempted: true,
+    now: NOW,
+  });
+  assert.equal(zeroRes.ok, true);
+  assert.equal(zeroRes.refreshed, false);
+  assert.equal(zeroRes.reason, 'ZERO_OVERLAP');
+  assert.equal(doc.accounts[0].lastRefreshedAt, undefined);
+  assert.equal(doc.accounts[0].lastRefreshAttemptAt, NOW_MS);
+
+  // Matching roster with renamed main (cid 101), updated alt (folded), and brand-new char (cid 103)
+  const okRes = applyAdminQuickRosterRefresh(doc, {
+    accountName: 'MainChar',
+    fetchedChars: [
+      { charName: 'MainRenamed', className: 'Bard', itemLevel: 1765, combatScore: '≈4100.5', cid: 101 },
+      { charName: 'ÀltOne', className: 'Berserker', itemLevel: 1720, combatScore: '2200', cid: 102 },
+      { charName: 'BrandNewAlt', className: 'Artist', itemLevel: 1640, combatScore: '?', cid: 103 },
+    ],
+    resolvedSeed: 'AltOne', // collides with sibling account[1].accountName='AltOne'
+    attempted: true,
+    now: NOW,
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.refreshed, true);
+  assert.equal(okRes.summary.updatedCount, 2);
+  assert.equal(okRes.summary.renamedChars.length, 1);
+  assert.equal(okRes.summary.renamedChars[0].to, 'MainRenamed');
+  assert.deepEqual(okRes.summary.newChars, ['BrandNewAlt']);
+  assert.equal(okRes.summary.resolvedSeed, null); // skipped collision
+  assert.equal(doc.accounts[0].accountName, 'MainChar');
+  assert.equal(doc.accounts[0].characters[0].name, 'MainRenamed');
+  assert.equal(doc.accounts[0].characters[0].renamedFrom, 'MainChar');
+  assert.equal(doc.accounts[0].characters[0].itemLevel, 1765);
+  assert.equal(doc.accounts[0].characters[0].combatScore, '≈4100.5');
+  assert.equal(doc.accounts[0].characters[1].name, 'ÀltOne');
+  assert.equal(doc.accounts[0].newRosterChars[0].name, 'BrandNewAlt');
+  assert.equal(doc.accounts[0].lastRefreshedAt, NOW_MS);
 });

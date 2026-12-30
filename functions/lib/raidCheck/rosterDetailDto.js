@@ -122,6 +122,7 @@ export function buildMemberRosterDetail(
 
       const raids = statusRaids.map((raid) => {
         const pendingModeKey = normalizeModeKey(rawAssigned[raid.raidKey]?.pendingModeKey) || null;
+        const pendingModeAuto = pendingModeKey ? rawAssigned[raid.raidKey]?.pendingModeAuto === true : false;
         const pendingModeLabel = pendingModeKey
           ? getRaidModeDisplayLabel(raid.raidKey, pendingModeKey)
           : null;
@@ -151,6 +152,7 @@ export function buildMemberRosterDetail(
           earnedBoundGold: Number(raid.earnedBoundGold) || 0,
           totalBoundGold: Number(raid.totalBoundGold) || 0,
           pendingModeKey,
+          pendingModeAuto,
           pendingModeLabel,
           retired: !isSelectableMode(raid.raidKey, raid.modeKey),
           availableModes: getAvailableModes(raid.raidKey, itemLevel, raid.modeKey, pendingModeKey),

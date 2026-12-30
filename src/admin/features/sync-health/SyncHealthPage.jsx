@@ -1,15 +1,24 @@
-import { AlertCircle, CheckCircle2, Eye, EyeOff, RefreshCw, SearchX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, RefreshCw, SearchX, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { GOLD_OVERVIEW_QUERY_KEY } from '../gold/queries';
 import MemberDetailDrawer from '../raid-check/components/MemberDetailDrawer';
 import { loadHiddenMemberIds, saveHiddenMemberIds } from '../raid-check/hiddenMembers';
+import { RAID_CHECK_QUERY_KEY } from '../raid-check/queries';
+import { refreshRosterQuick } from './api';
+import SyncDiagnosticsPanel from './components/SyncDiagnosticsPanel';
 import SyncHealthFilters from './components/SyncHealthFilters';
 import SyncHealthKpiBar from './components/SyncHealthKpiBar';
 import SyncHealthMemberCard from './components/SyncHealthMemberCard';
-import { useSyncHealthOverview } from './queries';
+import {
+  SYNC_HEALTH_QUERY_KEY,
+  useQuickRosterRefreshMutation,
+  useSyncHealthOverview,
+} from './queries';
 import {
   computeSyncHealthSummary,
   filterSyncHealthMembers,
@@ -17,13 +26,22 @@ import {
   normalizeSyncModeFilter,
 } from './selectors';
 
+const BATCH_REFRESH_MAX = 5;
+const BATCH_REFRESH_PAUSE_MS = 1200;
+
 export default function SyncHealthPage() {
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [hiddenIds, setHiddenIds] = useState(() => loadHiddenMemberIds());
   const [showHidden, setShowHidden] = useState(false);
   const [expandedIds, setExpandedIds] = useState(() => new Set());
   const [expandAllOverride, setExpandAllOverride] = useState(null);
   const [manageMemberId, setManageMemberId] = useState(null);
+  const [refreshingRosterKey, setRefreshingRosterKey] = useState(null);
+  const [batchProgress, setBatchProgress] = useState(null);
+  const batchCancelRef = useRef(false);
+
+  const quickRefreshMutation = useQuickRosterRefreshMutation();
 
   const { data: response, isLoading, isFetching, isError, error, refetch } =
     useSyncHealthOverview();
@@ -90,6 +108,106 @@ export default function SyncHealthPage() {
     if (expandAllOverride !== null) return expandAllOverride;
     if (expandedIds.has(member.discordId)) return !defaultExpanded(member);
     return defaultExpanded(member);
+  };
+
+  const staleTargets = useMemo(() => {
+    const out = [];
+    for (const member of activeMembers) {
+      for (const acc of member.accounts || []) {
+        if (acc.refreshStale || acc.refreshFailedRecent) {
+          out.push({
+            discordId: member.discordId,
+            displayName: member.displayName,
+            accountKey: acc.accountKey,
+            accountName: acc.accountName,
+          });
+        }
+      }
+    }
+    return out;
+  }, [activeMembers]);
+
+  const handleQuickRefreshRoster = async (member, acc) => {
+    const key = `${member.discordId}:${acc.accountKey}`;
+    if (refreshingRosterKey || batchProgress) return;
+    setRefreshingRosterKey(key);
+    try {
+      const res = await quickRefreshMutation.mutateAsync({
+        discordId: member.discordId,
+        accountKey: acc.accountKey,
+        accountName: acc.accountName,
+      });
+      const payload = res?.data || {};
+      if (!payload.refreshed) {
+        toast.warning(`Không cập nhật được ${acc.accountName}`, {
+          description:
+            payload.reason === 'ZERO_OVERLAP'
+              ? 'Roster từ lostark.bible không khớp nhân vật đã lưu.'
+              : 'Không tìm thấy dữ liệu roster hợp lệ từ lostark.bible.',
+        });
+        return;
+      }
+      const s = payload.summary || {};
+      const notes = [`cập nhật ${s.updatedCount || 0} char`];
+      if (s.renamedChars?.length) notes.push(`${s.renamedChars.length} đổi tên`);
+      if (s.newChars?.length) notes.push(`${s.newChars.length} char mới`);
+      toast.success(`Đã refresh ${acc.accountName}`, {
+        description: notes.join(' · '),
+      });
+    } catch (err) {
+      toast.error(err?.message || `Refresh ${acc.accountName} thất bại.`);
+    } finally {
+      setRefreshingRosterKey(null);
+    }
+  };
+
+  const handleBatchRefreshStale = async () => {
+    if (batchProgress || refreshingRosterKey || staleTargets.length === 0) return;
+    const queue = staleTargets.slice(0, BATCH_REFRESH_MAX);
+    batchCancelRef.current = false;
+    let okCount = 0;
+    let failCount = 0;
+    let rateLimited = false;
+
+    for (let i = 0; i < queue.length; i += 1) {
+      if (batchCancelRef.current) break;
+      const target = queue[i];
+      const key = `${target.discordId}:${target.accountKey}`;
+      setBatchProgress({ done: i, total: queue.length, currentName: target.accountName });
+      setRefreshingRosterKey(key);
+      try {
+        const res = await refreshRosterQuick({
+          discordId: target.discordId,
+          accountKey: target.accountKey,
+          accountName: target.accountName,
+        });
+        if (res?.data?.refreshed) okCount += 1;
+        else failCount += 1;
+      } catch (err) {
+        failCount += 1;
+        if (err?.status === 429) {
+          rateLimited = true;
+          toast.warning('lostark.bible giới hạn tốc độ (429) — đã dừng batch refresh.');
+          break;
+        }
+      }
+      if (i < queue.length - 1 && !batchCancelRef.current) {
+        await new Promise((resolve) => window.setTimeout(resolve, BATCH_REFRESH_PAUSE_MS));
+      }
+    }
+
+    setRefreshingRosterKey(null);
+    setBatchProgress(null);
+    queryClient.invalidateQueries({ queryKey: SYNC_HEALTH_QUERY_KEY });
+    queryClient.invalidateQueries({ queryKey: RAID_CHECK_QUERY_KEY });
+    queryClient.invalidateQueries({ queryKey: GOLD_OVERVIEW_QUERY_KEY });
+
+    if (!rateLimited) {
+      const stopped = batchCancelRef.current ? ' (đã dừng sớm)' : '';
+      toast.success(`Hoàn tất refresh batch${stopped}`, {
+        description: `Thành công: ${okCount} · Không cập nhật: ${failCount}`,
+      });
+    }
   };
 
   const manageMember = useMemo(
@@ -201,18 +319,55 @@ export default function SyncHealthPage() {
             Theo dõi trạng thái đồng bộ Auto/Local, Public Log tắt, lỗi refresh và biến động roster trong 7 ngày.
           </p>
         </div>
-        {hiddenMembers.length > 0 && showHidden && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setShowHidden(false)}
-            className="h-8 gap-1.5 border-violet-500/40 bg-violet-500/10 text-xs text-violet-200 hover:bg-violet-500/20"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            <span>Quay lại danh sách chính</span>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {batchProgress ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                batchCancelRef.current = true;
+              }}
+              className="h-8 gap-1.5 border-amber-400/40 bg-amber-400/12 text-xs text-amber-200 hover:bg-amber-400/20"
+            >
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              <span>
+                Đang refresh {batchProgress.done + 1}/{batchProgress.total} ({batchProgress.currentName})
+              </span>
+              <X className="h-3 w-3" />
+            </Button>
+          ) : (
+            staleTargets.length > 0 &&
+            !showHidden && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={Boolean(refreshingRosterKey)}
+                onClick={handleBatchRefreshStale}
+                className="h-8 gap-1.5 border-violet-500/40 bg-violet-500/10 text-xs text-violet-200 hover:bg-violet-500/20 disabled:opacity-45"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>
+                  Refresh roster cũ (tối đa {Math.min(BATCH_REFRESH_MAX, staleTargets.length)})
+                </span>
+              </Button>
+            )
+          )}
+
+          {hiddenMembers.length > 0 && showHidden && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowHidden(false)}
+              className="h-8 gap-1.5 border-violet-500/40 bg-violet-500/10 text-xs text-violet-200 hover:bg-violet-500/20"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Quay lại danh sách chính</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       <SyncHealthKpiBar
@@ -229,6 +384,8 @@ export default function SyncHealthPage() {
           updateParams({ mode: next });
         }}
       />
+
+      <SyncDiagnosticsPanel diagnostics={response?.data?.diagnostics} nowMs={nowMs} />
 
       <SyncHealthFilters
         search={search}
@@ -300,9 +457,11 @@ export default function SyncHealthPage() {
               nowMs={nowMs}
               expanded={isMemberExpanded(member)}
               isHidden={hiddenIds.has(member.discordId)}
+              refreshingRosterKey={refreshingRosterKey}
               onToggleExpand={() => toggleMemberExpand(member.discordId)}
               onToggleHidden={toggleHiddenMember}
               onManageRoster={(m) => setManageMemberId(m.discordId)}
+              onQuickRefreshRoster={handleQuickRefreshRoster}
             />
           ))}
         </div>

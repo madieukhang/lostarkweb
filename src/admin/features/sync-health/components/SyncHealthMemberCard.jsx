@@ -75,9 +75,11 @@ export default function SyncHealthMemberCard({
   nowMs,
   expanded,
   isHidden = false,
+  refreshingRosterKey = null,
   onToggleExpand,
   onToggleHidden,
   onManageRoster,
+  onQuickRefreshRoster,
 }) {
   const healthMeta = HEALTH_BADGE_MAP[member.healthStatus] || HEALTH_BADGE_MAP.healthy;
   const HealthIcon = healthMeta.Icon;
@@ -341,11 +343,13 @@ export default function SyncHealthMemberCard({
                   <div className="flex items-center gap-1.5 font-mono text-[11px]">
                     <RefreshCw
                       className={`h-3 w-3 ${
-                        acc.refreshFailedRecent
-                          ? 'text-red-400'
-                          : acc.refreshStale
-                            ? 'text-amber-400'
-                            : 'text-emerald-400'
+                        refreshingRosterKey === `${member.discordId}:${acc.accountKey}`
+                          ? 'animate-spin text-violet-400'
+                          : acc.refreshFailedRecent
+                            ? 'text-red-400'
+                            : acc.refreshStale
+                              ? 'text-amber-400'
+                              : 'text-emerald-400'
                       }`}
                     />
                     <span
@@ -364,6 +368,30 @@ export default function SyncHealthMemberCard({
                       <span className="rounded bg-red-500/15 px-1 py-0.5 text-[10px] text-red-300">
                         Lỗi gần nhất
                       </span>
+                    )}
+                    {typeof onQuickRefreshRoster === 'function' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={Boolean(refreshingRosterKey)}
+                        onClick={() => onQuickRefreshRoster(member, acc)}
+                        title={`Refresh nhanh roster ${acc.accountName} từ lostark.bible`}
+                        className="ml-1 h-6 gap-1 border-zinc-700/90 bg-zinc-900/90 px-2 font-sans text-[10px] text-zinc-200 hover:border-violet-500/50 hover:bg-violet-500/15 hover:text-violet-100 disabled:opacity-45"
+                      >
+                        <RefreshCw
+                          className={`h-2.5 w-2.5 ${
+                            refreshingRosterKey === `${member.discordId}:${acc.accountKey}`
+                              ? 'animate-spin'
+                              : ''
+                          }`}
+                        />
+                        <span>
+                          {refreshingRosterKey === `${member.discordId}:${acc.accountKey}`
+                            ? 'Đang...'
+                            : 'Refresh'}
+                        </span>
+                      </Button>
                     )}
                   </div>
                 </div>

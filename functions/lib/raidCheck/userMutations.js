@@ -1,6 +1,7 @@
 import {
   GOLD_RAID_CAP_PER_CHARACTER,
   RAID_CHECK_MIN_ITEM_LEVEL,
+  ROSTER_NOTE_WINDOW_MS,
   ensureAssignedRaids,
   getGoldOverride,
   parseCombatScore,
@@ -106,6 +107,70 @@ function resolveCurrentRaidModeKey(character, raidKey) {
   if (gateDiff === 'level 3' || gateDiff === 'the first' || gateDiff === 'tf') return 'nightmare';
   if (gateDiff && RAID_REQUIREMENT_MAP[`${raidKey}_${gateDiff}`]) return gateDiff;
   return 'normal';
+}
+
+function preserveBaselineModeOnClear(
+  raidData,
+  raidKey,
+  { previousModeKey = null, nextModeKey = null, itemLevel = 0 } = {},
+) {
+  const targetModeKey = normalizeModeKey(nextModeKey);
+  if (!raidData || !targetModeKey || !RAID_REQUIREMENT_MAP[`${raidKey}_${targetModeKey}`]) {
+    return raidData;
+  }
+
+  const rawExistingPending = normalizeModeKey(raidData.pendingModeKey);
+  const existingPending =
+    rawExistingPending && RAID_REQUIREMENT_MAP[`${raidKey}_${rawExistingPending}`]
+      ? rawExistingPending
+      : null;
+
+  if (existingPending && existingPending === targetModeKey) {
+    delete raidData.pendingModeKey;
+    delete raidData.pendingModeAuto;
+    return raidData;
+  }
+  if (existingPending) {
+    return raidData;
+  }
+
+  const previous = normalizeModeKey(previousModeKey);
+  if (!previous || previous === targetModeKey) return raidData;
+
+  const requirement = RAID_REQUIREMENT_MAP[`${raidKey}_${previous}`];
+  if (!requirement || (Number(itemLevel) || 0) < requirement.minItemLevel) {
+    return raidData;
+  }
+
+  raidData.pendingModeKey = previous;
+  raidData.pendingModeAuto = true;
+  return raidData;
+}
+
+function restorePendingModeIfCleared(raidData, raidKey, { itemLevel = 0 } = {}) {
+  if (!raidData?.pendingModeKey) {
+    return { restored: false, clearedPending: false, modeKey: null };
+  }
+  if (getCompletedGateKeys(raidData).length > 0) {
+    return { restored: false, clearedPending: false, modeKey: null };
+  }
+
+  const pendingModeKey = normalizeModeKey(raidData.pendingModeKey);
+  const requirement = pendingModeKey ? RAID_REQUIREMENT_MAP[`${raidKey}_${pendingModeKey}`] || null : null;
+  if (!requirement || (Number(itemLevel) || 0) < requirement.minItemLevel) {
+    delete raidData.pendingModeKey;
+    delete raidData.pendingModeAuto;
+    return { restored: false, clearedPending: true, modeKey: null };
+  }
+
+  raidData.modeKey = pendingModeKey;
+  delete raidData.pendingModeKey;
+  delete raidData.pendingModeAuto;
+  const label = getRaidModeDisplayLabel(raidKey, pendingModeKey);
+  for (const gate of getGatesForRaid(raidKey)) {
+    raidData[gate] = { difficulty: label, completedDate: null };
+  }
+  return { restored: true, clearedPending: true, modeKey: pendingModeKey };
 }
 
 function reseedAccountName(userDoc, account) {
@@ -303,6 +368,14 @@ export function applyAdminRaidSet(
         completedDate: null,
       };
     }
+    const restoreResult = restorePendingModeIfCleared(nextRaid, cleanRaidKey, { itemLevel });
+    if (restoreResult.restored || restoreResult.clearedPending) {
+      changed = true;
+    }
+    const finalModeKey = restoreResult.restored ? restoreResult.modeKey : currentModeKey;
+    const finalModeLabel = restoreResult.restored
+      ? getRaidModeDisplayLabel(cleanRaidKey, finalModeKey)
+      : keepLabel;
     character.assignedRaids[cleanRaidKey] = nextRaid;
     return {
       ok: true,
@@ -310,9 +383,9 @@ export function applyAdminRaidSet(
       actionResult: {
         action: cleanAction,
         raidKey: cleanRaidKey,
-        modeKey: currentModeKey,
+        modeKey: finalModeKey,
         raidLabel: getRaidLabel(cleanRaidKey),
-        modeLabel: keepLabel,
+        modeLabel: finalModeLabel,
         characterName: getCharacterName(character),
         gate: null,
       },
@@ -339,7 +412,17 @@ export function applyAdminRaidSet(
 
   const modeSwitched = Boolean(requestedModeKey && requestedModeKey !== currentModeKey);
   if (modeSwitched) {
-    delete nextRaid.pendingModeKey;
+    changed = true;
+  }
+  preserveBaselineModeOnClear(nextRaid, cleanRaidKey, {
+    previousModeKey: currentModeKey,
+    nextModeKey: targetModeKey,
+    itemLevel,
+  });
+  if (
+    normalizeModeKey(nextRaid.pendingModeKey) !== normalizeModeKey(existingRaw.pendingModeKey) ||
+    Boolean(nextRaid.pendingModeAuto) !== Boolean(existingRaw.pendingModeAuto)
+  ) {
     changed = true;
   }
   if (normalizeModeKey(existingRaw.modeKey) !== targetModeKey) {
@@ -491,8 +574,9 @@ export function applyAdminCharacterRaidConfig(
 
   // 1. Difficulty / pendingModeKey update
   if (cancelPendingMode === true) {
-    if (nextRaid.pendingModeKey) {
+    if (nextRaid.pendingModeKey || nextRaid.pendingModeAuto !== undefined) {
       delete nextRaid.pendingModeKey;
+      delete nextRaid.pendingModeAuto;
       changed = true;
       modeOutcome = 'cancelled';
     } else {
@@ -517,11 +601,12 @@ export function applyAdminCharacterRaidConfig(
     const hasCompletedGates = getCompletedGateKeys(existingRaw).length > 0;
 
     if (!hasCompletedGates) {
-      if (requestedMode === currentMode && !nextRaid.pendingModeKey) {
+      if (requestedMode === currentMode && !nextRaid.pendingModeKey && nextRaid.pendingModeAuto === undefined) {
         modeOutcome = 'noop';
       } else {
         nextRaid.modeKey = requestedMode;
         delete nextRaid.pendingModeKey;
+        delete nextRaid.pendingModeAuto;
         const label = getRaidModeDisplayLabel(cleanRaidKey, requestedMode);
         for (const g of getGatesForRaid(cleanRaidKey)) {
           nextRaid[g] = { difficulty: label, completedDate: null };
@@ -530,17 +615,25 @@ export function applyAdminCharacterRaidConfig(
         modeOutcome = 'immediate';
       }
     } else if (requestedMode === currentMode) {
-      if (nextRaid.pendingModeKey) {
+      if (nextRaid.pendingModeKey || nextRaid.pendingModeAuto !== undefined) {
         delete nextRaid.pendingModeKey;
+        delete nextRaid.pendingModeAuto;
         changed = true;
         modeOutcome = 'cancelled';
       } else {
         modeOutcome = 'noop';
       }
-    } else if (nextRaid.pendingModeKey === requestedMode) {
-      modeOutcome = 'noop';
+    } else if (normalizeModeKey(nextRaid.pendingModeKey) === requestedMode) {
+      if (nextRaid.pendingModeAuto === true) {
+        delete nextRaid.pendingModeAuto;
+        changed = true;
+        modeOutcome = 'deferred';
+      } else {
+        modeOutcome = 'noop';
+      }
     } else {
       nextRaid.pendingModeKey = requestedMode;
+      delete nextRaid.pendingModeAuto;
       changed = true;
       modeOutcome = 'deferred';
     }
@@ -1166,4 +1259,237 @@ export async function upsertUserAndSaveRoster({
     }
     throw err;
   }
+}
+
+export function foldCharacterName(value) {
+  return String(value || '')
+    .trim()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function buildFetchedRosterIndexes(fetchedChars) {
+  const byExact = new Map();
+  const byFolded = new Map();
+  const byCid = new Map();
+
+  for (const item of Array.isArray(fetchedChars) ? fetchedChars : []) {
+    const name = cleanStr(item?.charName || item?.name);
+    if (!name) continue;
+    const exact = name.toLowerCase();
+    const folded = foldCharacterName(name);
+    const cid = Number(item?.cid);
+    if (!byExact.has(exact)) byExact.set(exact, item);
+    if (folded && !byFolded.has(folded)) byFolded.set(folded, item);
+    if (Number.isInteger(cid) && cid > 0 && !byCid.has(cid)) byCid.set(cid, item);
+  }
+
+  return { byExact, byFolded, byCid };
+}
+
+function findFetchedMatchForCharacter(character, indexes) {
+  const name = getCharacterName(character);
+  const exact = normalizeName(name);
+  if (exact && indexes.byExact.has(exact)) {
+    return { match: indexes.byExact.get(exact), matchType: 'exact' };
+  }
+  const folded = foldCharacterName(name);
+  if (folded && indexes.byFolded.has(folded)) {
+    return { match: indexes.byFolded.get(folded), matchType: 'folded' };
+  }
+  return null;
+}
+
+function applyFetchedDisplayFields(character, match) {
+  const nextIlvl = Number(match?.itemLevel);
+  if (Number.isFinite(nextIlvl) && nextIlvl > 0) {
+    character.itemLevel = nextIlvl;
+  }
+  const nextCombatScore = cleanStr(match?.combatScore);
+  if (nextCombatScore) {
+    character.combatScore = nextCombatScore;
+  }
+  const nextClassName = cleanStr(match?.className);
+  if (nextClassName) {
+    character.class = nextClassName;
+  }
+}
+
+/**
+ * Pure quick roster refresh mutation matching `lostark-manage-raid-bot/bot/services/roster/refresh.js`.
+ * Updates iLvl, combatScore, class, tracks in-game renames by bibleCid, tracks newly discovered
+ * roster characters, and adopts resolvedSeed when it does not collide with sibling accounts.
+ */
+export function applyAdminQuickRosterRefresh(
+  userDoc,
+  {
+    accountKey = '',
+    accountName = '',
+    fetchedChars = null,
+    resolvedSeed = null,
+    attempted = false,
+    now = new Date(),
+  } = {},
+) {
+  const accountIndex = resolveAccountIndex(userDoc, { accountKey, accountName });
+  if (accountIndex < 0) {
+    return fail('ACCOUNT_NOT_FOUND', 404, 'Không tìm thấy roster tương ứng.');
+  }
+
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const nowMs = nowDate.getTime();
+  const account = userDoc.accounts[accountIndex];
+
+  if (attempted) {
+    account.lastRefreshAttemptAt = nowMs;
+  }
+
+  if (!Array.isArray(fetchedChars) || fetchedChars.length === 0) {
+    return {
+      ok: true,
+      changed: Boolean(attempted),
+      refreshed: false,
+      reason: 'EMPTY_FETCH',
+      summary: {
+        updatedCount: 0,
+        renamedChars: [],
+        newChars: [],
+        resolvedSeed: null,
+        lastRefreshedAt: Number(account.lastRefreshedAt) || null,
+      },
+    };
+  }
+
+  const indexes = buildFetchedRosterIndexes(fetchedChars);
+  const claimed = new Set();
+  const unmatched = [];
+  const renamedChars = [];
+
+  // Pass 1: exact name, then accent-folded name (disproved if known bibleCids contradict)
+  for (const character of Array.isArray(account.characters) ? account.characters : []) {
+    const matchInfo = findFetchedMatchForCharacter(character, indexes);
+    const savedCid = Number(character?.bibleCid);
+    const fetchedCid = Number(matchInfo?.match?.cid);
+    const foldedContradictsCid =
+      matchInfo?.matchType === 'folded' &&
+      Number.isInteger(savedCid) &&
+      savedCid > 0 &&
+      Number.isInteger(fetchedCid) &&
+      fetchedCid > 0 &&
+      savedCid !== fetchedCid;
+
+    if (!matchInfo || foldedContradictsCid) {
+      unmatched.push(character);
+      continue;
+    }
+
+    const match = matchInfo.match;
+    claimed.add(match);
+    const currentName = getCharacterName(character);
+    const matchedName = cleanStr(match.charName || match.name);
+    if (matchedName && currentName !== matchedName) {
+      character.name = matchedName;
+      character.bibleSerial = null;
+      character.bibleCid = null;
+      character.bibleRid = null;
+    }
+    if (Number.isInteger(fetchedCid) && fetchedCid > 0 && !character.bibleCid) {
+      character.bibleCid = fetchedCid;
+    }
+    applyFetchedDisplayFields(character, match);
+  }
+
+  // Pass 2: follow in-game renames by bibleCid
+  for (const character of unmatched) {
+    const savedCid = Number(character?.bibleCid);
+    if (!Number.isInteger(savedCid) || savedCid <= 0) continue;
+    const match = indexes.byCid.get(savedCid);
+    if (!match || claimed.has(match)) continue;
+    claimed.add(match);
+    const oldName = getCharacterName(character);
+    const newName = cleanStr(match.charName || match.name);
+    if (newName && oldName !== newName) {
+      character.renamedFrom = oldName;
+      character.renamedAt = nowMs;
+      character.name = newName;
+      renamedChars.push({ from: oldName, to: newName });
+    }
+    applyFetchedDisplayFields(character, match);
+  }
+
+  if (claimed.size === 0) {
+    return {
+      ok: true,
+      changed: Boolean(attempted),
+      refreshed: false,
+      reason: 'ZERO_OVERLAP',
+      summary: {
+        updatedCount: 0,
+        renamedChars: [],
+        newChars: [],
+        resolvedSeed: null,
+        lastRefreshedAt: Number(account.lastRefreshedAt) || null,
+      },
+    };
+  }
+
+  // Track newly discovered Bible characters (matches bot's 7-day window)
+  const newChars = [];
+  const fetchedWithIds = fetchedChars.filter(
+    (c) => Number.isInteger(Number(c?.cid)) && Number(c.cid) > 0,
+  );
+  if (fetchedWithIds.length > 0) {
+    const known = new Set(
+      (Array.isArray(account.knownBibleCids) ? account.knownBibleCids : [])
+        .map((id) => Number(id))
+        .filter((id) => Number.isInteger(id) && id > 0),
+    );
+    const isFirstRead = known.size === 0;
+    const notes = (Array.isArray(account.newRosterChars) ? account.newRosterChars : [])
+      .filter((note) => nowMs - Number(note?.seenAt) < ROSTER_NOTE_WINDOW_MS)
+      .map((note) => ({ name: note.name, seenAt: Number(note.seenAt) }));
+
+    for (const c of fetchedWithIds) {
+      const cid = Number(c.cid);
+      const name = cleanStr(c.charName || c.name);
+      if (!isFirstRead && !known.has(cid) && !claimed.has(c) && name) {
+        notes.push({ name, seenAt: nowMs });
+        newChars.push(name);
+      }
+      known.add(cid);
+    }
+    account.knownBibleCids = [...known];
+    account.newRosterChars = notes;
+  }
+
+  // Adopt resolved seed name if it differs and doesn't collide with sibling accounts
+  let adoptedSeed = null;
+  const cleanSeed = cleanStr(resolvedSeed);
+  if (cleanSeed && account.accountName !== cleanSeed) {
+    const seedNorm = normalizeName(cleanSeed);
+    const collides = (userDoc.accounts || []).some(
+      (other, idx) => idx !== accountIndex && normalizeName(other?.accountName) === seedNorm,
+    );
+    if (!collides) {
+      account.accountName = cleanSeed;
+      adoptedSeed = cleanSeed;
+    }
+  }
+
+  account.lastRefreshedAt = nowMs;
+
+  return {
+    ok: true,
+    changed: true,
+    refreshed: true,
+    reason: null,
+    summary: {
+      updatedCount: claimed.size,
+      renamedChars,
+      newChars,
+      resolvedSeed: adoptedSeed,
+      lastRefreshedAt: nowMs,
+    },
+  };
 }

@@ -97,7 +97,9 @@ function ModePickerPopover({ raid, disabled, onPickMode, onCancelPending }) {
               className="flex w-full items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-400/15"
             >
               <X className="h-3 w-3" />
-              <span>Hủy đổi mode tuần sau</span>
+              <span>
+                {raid.pendingModeAuto ? 'Giữ độ khó này tuần sau' : 'Hủy đổi mode tuần sau'}
+              </span>
             </button>
           </div>
         )}
@@ -549,8 +551,17 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
                                     </span>
                                   )}
                                   {raid.pendingModeLabel && (
-                                    <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-200">
-                                      Tuần sau: {raid.pendingModeLabel}
+                                    <span
+                                      title={
+                                        raid.pendingModeAuto
+                                          ? 'Độ khó tuần này khác cấu hình gốc — sẽ tự trả về độ khó này sau reset thứ Tư (hoặc khi reset hết gate).'
+                                          : 'Đã lên lịch chuyển sang độ khó này sau reset thứ Tư.'
+                                      }
+                                      className="rounded border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-200"
+                                    >
+                                      {raid.pendingModeAuto
+                                        ? `Tự hoàn về: ${raid.pendingModeLabel}`
+                                        : `Tuần sau: ${raid.pendingModeLabel}`}
                                     </span>
                                   )}
                                   <span className="font-mono text-[10px] text-zinc-500">

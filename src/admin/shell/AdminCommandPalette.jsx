@@ -2,12 +2,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   Clock,
+  Coins,
   Compass,
   ExternalLink,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   Swords,
   User,
 } from 'lucide-react';
@@ -15,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { lockBodyScroll } from '@/lib/scrollLock';
+import { GOLD_OVERVIEW_QUERY_KEY } from '../features/gold/queries';
 import { RAID_CHECK_QUERY_KEY } from '../features/raid-check/queries';
 import { SYNC_HEALTH_QUERY_KEY } from '../features/sync-health/queries';
 import { ADMIN_ROUTES } from '../registry';
@@ -118,6 +121,36 @@ export default function AdminCommandPalette({ open, onClose }) {
           queryClient.invalidateQueries({ queryKey: SYNC_HEALTH_QUERY_KEY });
           toast.success('Đang làm mới dữ liệu Sync Health...');
         },
+      },
+      {
+        id: 'action-gold-anomalies',
+        group: 'Hành động nhanh',
+        label: 'Lọc cảnh báo cấu hình Gold',
+        hint: 'Gold: anomalies',
+        keywords: 'gold canh bao earner slot bound anomaly',
+        Icon: Coins,
+        run: () => navigate('/admin/gold?filter=anomalies'),
+      },
+      {
+        id: 'action-gold-refresh',
+        group: 'Hành động nhanh',
+        label: 'Làm mới dữ liệu Gold Overview',
+        hint: 'Invalidate cache',
+        keywords: 'refresh lam moi gold reload',
+        Icon: RefreshCw,
+        run: () => {
+          queryClient.invalidateQueries({ queryKey: GOLD_OVERVIEW_QUERY_KEY });
+          toast.success('Đang làm mới dữ liệu Gold Overview...');
+        },
+      },
+      {
+        id: 'action-bot-settings',
+        group: 'Hành động nhanh',
+        label: 'Mở cài đặt Bot & Thông báo',
+        hint: '/admin/bot-settings',
+        keywords: 'bot settings cau hinh kenh monitor thong bao announce',
+        Icon: SlidersHorizontal,
+        run: () => navigate('/admin/bot-settings'),
       },
     );
 

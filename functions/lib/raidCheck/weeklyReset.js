@@ -88,12 +88,14 @@ function applyPendingModeAfterGateClear(character, assignedRaids, raidKey) {
 
   if (!requirement || itemLevel < requirement.minItemLevel || hasPreservedClear) {
     delete plain.pendingModeKey;
+    delete plain.pendingModeAuto;
     assignedRaids[raidKey] = plain;
     return;
   }
 
   plain.modeKey = pendingModeKey;
   delete plain.pendingModeKey;
+  delete plain.pendingModeAuto;
   const label = getRaidModeDisplayLabel(raidKey, pendingModeKey);
   for (const gate of getGatesForRaid(raidKey)) {
     plain[gate] = { difficulty: label, completedDate: null };

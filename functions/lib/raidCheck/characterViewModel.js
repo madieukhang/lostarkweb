@@ -298,7 +298,10 @@ function normalizeAssignedRaid(assignedRaid, fallbackDifficulty, raidKey) {
   const goldOverride = getGoldOverride(assignedRaid);
   if (goldOverride) normalized.goldOverride = goldOverride;
   const pendingModeKey = normalizeRaidModeKey(raidKey, assignedRaid?.pendingModeKey);
-  if (pendingModeKey) normalized.pendingModeKey = pendingModeKey;
+  if (pendingModeKey) {
+    normalized.pendingModeKey = pendingModeKey;
+    if (assignedRaid?.pendingModeAuto === true) normalized.pendingModeAuto = true;
+  }
   if (assignedRaid?.hidden === true) normalized.hidden = true;
 
   for (const gate of keys) {
