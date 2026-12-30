@@ -75,28 +75,6 @@ function compareCharactersByCp(a, b) {
   });
 }
 
-function countAccountPending(account) {
-  let pending = 0;
-  for (const char of account?.characters || []) {
-    for (const raid of char?.raids || []) {
-      if (raid.status !== 'done') pending += 1;
-    }
-  }
-  return pending;
-}
-
-function getAccountMaxStrength(account) {
-  let maxCp = 0;
-  let maxIlvl = 0;
-  for (const char of account?.characters || []) {
-    const cp = Number(char?.combatPower) || 0;
-    const ilvl = Number(char?.itemLevel) || 0;
-    if (cp > maxCp) maxCp = cp;
-    if (ilvl > maxIlvl) maxIlvl = ilvl;
-  }
-  return { maxCp, maxIlvl };
-}
-
 function toCharacterDTO(character, nowMs) {
   if (!isRaidCheckVisibleCharacter(character)) return null;
   const visibleRaids = getStatusRaidsForCharacter(character).filter(isRaidCheckVisibleRaid);
@@ -203,20 +181,6 @@ export function toRaidCheckMemberDTO(
   }
 
   if (accounts.length === 0) return null;
-
-  accounts.sort((a, b) => {
-    const pendingDiff = countAccountPending(b) - countAccountPending(a);
-    if (pendingDiff !== 0) return pendingDiff;
-    const aStr = getAccountMaxStrength(a);
-    const bStr = getAccountMaxStrength(b);
-    const cpDiff = bStr.maxCp - aStr.maxCp;
-    if (cpDiff !== 0) return cpDiff;
-    const ilvlDiff = bStr.maxIlvl - aStr.maxIlvl;
-    if (ilvlDiff !== 0) return ilvlDiff;
-    return String(a.accountName || '').localeCompare(String(b.accountName || ''), 'vi', {
-      sensitivity: 'base',
-    });
-  });
 
   return {
     discordId,

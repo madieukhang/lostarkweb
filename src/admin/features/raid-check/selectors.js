@@ -59,22 +59,6 @@ function compareCharacters(a, b, charSort = 'cp_desc') {
   return compareTextVi(a?.name, b?.name);
 }
 
-function computeAccountSortMetrics(account) {
-  let pending = 0;
-  let maxCp = 0;
-  let maxIlvl = 0;
-  for (const char of account?.characters || []) {
-    const cp = parseCombatPower(char);
-    const ilvl = Number(char?.itemLevel) || 0;
-    if (cp > maxCp) maxCp = cp;
-    if (ilvl > maxIlvl) maxIlvl = ilvl;
-    for (const raid of char?.raids || []) {
-      if (raid.status !== 'done') pending += 1;
-    }
-  }
-  return { pending, maxCp, maxIlvl };
-}
-
 function computeMemberSortMetrics(member) {
   let pendingCount = 0;
   let pendingSup = 0;
@@ -114,22 +98,6 @@ export function sortRaidCheckMembers(
         compareCharacters(a, b, activeCharSort),
       ),
     }));
-
-    const accountMetrics = new Map();
-    for (const acc of accounts) {
-      accountMetrics.set(acc, computeAccountSortMetrics(acc));
-    }
-    accounts.sort((a, b) => {
-      const ma = accountMetrics.get(a);
-      const mb = accountMetrics.get(b);
-      const pendingDiff = mb.pending - ma.pending;
-      if (pendingDiff !== 0) return pendingDiff;
-      const cpDiff = mb.maxCp - ma.maxCp;
-      if (cpDiff !== 0) return cpDiff;
-      const ilvlDiff = mb.maxIlvl - ma.maxIlvl;
-      if (ilvlDiff !== 0) return ilvlDiff;
-      return compareTextVi(a.accountName, b.accountName);
-    });
 
     const nextMember = { ...member, accounts };
     return { member: nextMember, metrics: computeMemberSortMetrics(nextMember) };
@@ -237,8 +205,10 @@ export function sortMatrixRows(
       if (managerDiff !== 0) return managerDiff;
       const memberDiff = compareTextVi(a?.member?.displayName, b?.member?.displayName);
       if (memberDiff !== 0) return memberDiff;
-      const accDiff = compareTextVi(a?.account?.accountName, b?.account?.accountName);
-      if (accDiff !== 0) return accDiff;
+      const memberAccounts = Array.isArray(a?.member?.accounts) ? a.member.accounts : [];
+      const accIdxA = memberAccounts.indexOf(a?.account);
+      const accIdxB = memberAccounts.indexOf(b?.account);
+      if (accIdxA >= 0 && accIdxB >= 0 && accIdxA !== accIdxB) return accIdxA - accIdxB;
       if (cpB !== cpA) return cpB - cpA;
       if (ilvlB !== ilvlA) return ilvlB - ilvlA;
       return compareTextVi(a?.character?.name, b?.character?.name);

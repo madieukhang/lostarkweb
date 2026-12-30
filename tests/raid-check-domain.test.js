@@ -405,19 +405,19 @@ test('parseCombatScore, DTO CP sorting, account sorting, and endgame-first raidO
   const overview = buildRaidCheckOverview([userDoc], { now });
   const member = overview.data.members[0];
 
-  // Account with pending raids sorts above fully cleared roster even with lower max CP
+  // Accounts preserve MongoDB registration order (earliest/Main first -> latest Alt last)
   assert.deepEqual(
     member.accounts.map((a) => a.accountName),
-    ['PendingRoster', 'ClearedHighCp'],
+    ['ClearedHighCp', 'PendingRoster'],
   );
 
-  // Characters sort by CP desc, with missing CP falling back to itemLevel desc
+  // Characters inside each roster still sort by CP desc, with missing CP falling back to itemLevel desc
   assert.deepEqual(
-    member.accounts[0].characters.map((c) => c.name),
+    member.accounts[1].characters.map((c) => c.name),
     ['HighCpLowerIlvl', 'LowCpHighIlvl', 'NoCpHigh'],
   );
-  assert.equal(member.accounts[0].characters[0].combatPower, 4400.5);
-  assert.equal(member.accounts[0].characters[2].combatPower, 0);
+  assert.equal(member.accounts[1].characters[0].combatPower, 4400.5);
+  assert.equal(member.accounts[1].characters[2].combatPower, 0);
 
   // Raid options ordered newest endgame / hardest mode first
   assert.equal(overview.data.raidOptions[0].raidId, 'belgardin:nightmare');
