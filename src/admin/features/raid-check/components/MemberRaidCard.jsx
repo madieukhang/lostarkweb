@@ -19,7 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { copyTextToClipboard } from '../reminder';
-import { formatRelativeTimeVi, isTimestampStale } from '../selectors';
+import { formatCombatPower, formatRelativeTimeVi, isTimestampStale } from '../selectors';
 import RaidSetPopover from './RaidSetPopover';
 
 const SYNC_MODE_META = {
@@ -445,12 +445,14 @@ export default function MemberRaidCard({
 
                 {accountExpanded && (
                   <div className={`grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 ${multiRoster ? 'mt-2.5' : ''}`}>
-                    {account.characters.map((character) => (
+                    {account.characters.map((character) => {
+                      const cpText = formatCombatPower(character);
+                      return (
                       <div
                         key={character.id}
                         className="space-y-2.5 rounded-xl border border-zinc-800/90 bg-zinc-900/75 p-3 transition hover:border-zinc-700/90"
                       >
-                        {/* Top row: Character + iLvl/Role */}
+                        {/* Top row: Character + CP/Role/iLvl */}
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex min-w-0 items-center gap-2">
                             <ClassIcon classId={character.classId} size="md" />
@@ -480,18 +482,28 @@ export default function MemberRaidCard({
                             </div>
                           </div>
 
-                          <div className="shrink-0 font-mono text-xs tabular-nums">
-                            <span className="text-zinc-200">{character.itemLevel.toFixed(0)}</span>
-                            <span className="mx-1 text-zinc-600">·</span>
-                            <span
-                              className={
-                                character.role === 'support'
-                                  ? 'font-semibold text-emerald-300'
-                                  : 'text-zinc-300'
-                              }
-                            >
-                              {character.role === 'support' ? 'SUP' : 'DPS'}
-                            </span>
+                          <div className="shrink-0 text-right font-mono tabular-nums">
+                            <div className="flex items-center justify-end gap-1.5 text-xs">
+                              <span
+                                className={
+                                  cpText ? 'font-semibold text-zinc-100' : 'text-zinc-500'
+                                }
+                              >
+                                {cpText ? `CP ${cpText}` : 'CP —'}
+                              </span>
+                              <span
+                                className={`rounded px-1 py-0.5 text-[10px] font-semibold ${
+                                  character.role === 'support'
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : 'bg-zinc-800 text-zinc-300'
+                                }`}
+                              >
+                                {character.role === 'support' ? 'SUP' : 'DPS'}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[10px] text-zinc-500">
+                              iLvl {character.itemLevel.toFixed(0)}
+                            </div>
                           </div>
                         </div>
 
@@ -583,7 +595,8 @@ export default function MemberRaidCard({
                           })}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

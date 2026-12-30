@@ -67,6 +67,14 @@ for (const [id, displayName] of Object.entries(CLASS_NAMES)) {
 }
 CLASS_NAME_TO_ID.set('shadowhunter', 'demonic');
 
+export function parseCombatScore(rawValue) {
+  const sanitized = String(rawValue ?? '')
+    .replace(/,/g, '')
+    .replace(/[^\d.-]/g, '');
+  const parsed = parseFloat(sanitized);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
 export function resolveClassInfo(rawClass) {
   const trimmed = String(rawClass || '').trim();
   if (!trimmed) {

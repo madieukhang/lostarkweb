@@ -3,9 +3,10 @@ import {
   getStatusRaidsForCharacter,
   isRaidCheckVisibleCharacter,
   isRaidCheckVisibleRaid,
+  parseCombatScore,
   resolveClassInfo,
 } from './characterViewModel.js';
-import { compareRaidModeOrder, getRaidLabel, isSelectableMode } from './raidCatalog.js';
+import { compareRaidModeOrderDesc, getRaidLabel, isSelectableMode } from './raidCatalog.js';
 import { ensureFreshWeekInMemory, getTargetResetKey, nextWeeklyResetAtMs } from './weeklyReset.js';
 
 export const RAID_CHECK_USER_PROJECTION = {
@@ -28,6 +29,7 @@ export const RAID_CHECK_USER_PROJECTION = {
   'accounts.characters.class': 1,
   'accounts.characters.className': 1,
   'accounts.characters.itemLevel': 1,
+  'accounts.characters.combatScore': 1,
   'accounts.characters.isGoldEarner': 1,
   'accounts.characters.raids': 1,
   'accounts.characters.assignedRaids': 1,
@@ -63,6 +65,38 @@ function buildRaidStatus(raid) {
   return 'pending';
 }
 
+function compareCharactersByCp(a, b) {
+  const cpDiff = (Number(b?.combatPower) || 0) - (Number(a?.combatPower) || 0);
+  if (cpDiff !== 0) return cpDiff;
+  const ilvlDiff = (Number(b?.itemLevel) || 0) - (Number(a?.itemLevel) || 0);
+  if (ilvlDiff !== 0) return ilvlDiff;
+  return String(a?.name || '').localeCompare(String(b?.name || ''), 'vi', {
+    sensitivity: 'base',
+  });
+}
+
+function countAccountPending(account) {
+  let pending = 0;
+  for (const char of account?.characters || []) {
+    for (const raid of char?.raids || []) {
+      if (raid.status !== 'done') pending += 1;
+    }
+  }
+  return pending;
+}
+
+function getAccountMaxStrength(account) {
+  let maxCp = 0;
+  let maxIlvl = 0;
+  for (const char of account?.characters || []) {
+    const cp = Number(char?.combatPower) || 0;
+    const ilvl = Number(char?.itemLevel) || 0;
+    if (cp > maxCp) maxCp = cp;
+    if (ilvl > maxIlvl) maxIlvl = ilvl;
+  }
+  return { maxCp, maxIlvl };
+}
+
 function toCharacterDTO(character, nowMs) {
   if (!isRaidCheckVisibleCharacter(character)) return null;
   const visibleRaids = getStatusRaidsForCharacter(character).filter(isRaidCheckVisibleRaid);
@@ -72,6 +106,8 @@ function toCharacterDTO(character, nowMs) {
   if (!charName) return null;
 
   const { classId, className, role } = resolveClassInfo(character?.class || character?.className);
+  const combatScore = cleanStr(character?.combatScore);
+  const combatPower = parseCombatScore(combatScore);
   const renamedFromRaw = cleanStr(character?.renamedFrom);
   const renamedAt = Number(character?.renamedAt) || 0;
   const showRenameNote =
@@ -85,18 +121,22 @@ function toCharacterDTO(character, nowMs) {
     className,
     role,
     itemLevel: Number(character?.itemLevel) || 0,
+    combatScore,
+    combatPower,
     publicLogDisabled: character?.publicLogDisabled === true,
-    raids: visibleRaids.map((raid) => ({
-      raidKey: raid.raidKey,
-      modeKey: raid.modeKey,
-      raidId: `${raid.raidKey}:${raid.modeKey}`,
-      label: `${getRaidLabel(raid.raidKey)} ${raid.modeLabel}`.trim(),
-      raidLabel: getRaidLabel(raid.raidKey),
-      modeLabel: raid.modeLabel,
-      retired: !isSelectableMode(raid.raidKey, raid.modeKey),
-      status: buildRaidStatus(raid),
-      gates: raid.gates,
-    })),
+    raids: visibleRaids
+      .map((raid) => ({
+        raidKey: raid.raidKey,
+        modeKey: raid.modeKey,
+        raidId: `${raid.raidKey}:${raid.modeKey}`,
+        label: `${getRaidLabel(raid.raidKey)} ${raid.modeLabel}`.trim(),
+        raidLabel: getRaidLabel(raid.raidKey),
+        modeLabel: raid.modeLabel,
+        retired: !isSelectableMode(raid.raidKey, raid.modeKey),
+        status: buildRaidStatus(raid),
+        gates: raid.gates,
+      }))
+      .sort(compareRaidModeOrderDesc),
   };
 }
 
@@ -143,7 +183,8 @@ export function toRaidCheckMemberDTO(
     const account = rawAccounts[idx];
     const characters = (Array.isArray(account?.characters) ? account.characters : [])
       .map((char) => toCharacterDTO(char, now))
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort(compareCharactersByCp);
     if (characters.length === 0) continue;
 
     const baseKey = buildAccountKey(account, idx);
@@ -162,6 +203,20 @@ export function toRaidCheckMemberDTO(
   }
 
   if (accounts.length === 0) return null;
+
+  accounts.sort((a, b) => {
+    const pendingDiff = countAccountPending(b) - countAccountPending(a);
+    if (pendingDiff !== 0) return pendingDiff;
+    const aStr = getAccountMaxStrength(a);
+    const bStr = getAccountMaxStrength(b);
+    const cpDiff = bStr.maxCp - aStr.maxCp;
+    if (cpDiff !== 0) return cpDiff;
+    const ilvlDiff = bStr.maxIlvl - aStr.maxIlvl;
+    if (ilvlDiff !== 0) return ilvlDiff;
+    return String(a.accountName || '').localeCompare(String(b.accountName || ''), 'vi', {
+      sensitivity: 'base',
+    });
+  });
 
   return {
     discordId,
@@ -253,7 +308,7 @@ export function buildRaidCheckOverview(
     return a.displayName.localeCompare(b.displayName, 'vi', { sensitivity: 'base' });
   });
 
-  const raidOptions = [...raidOptionMap.values()].sort(compareRaidModeOrder);
+  const raidOptions = [...raidOptionMap.values()].sort(compareRaidModeOrderDesc);
 
   return {
     data: {

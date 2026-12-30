@@ -1,4 +1,5 @@
 import {
+  ArrowUpDown,
   Check,
   ChevronDown,
   ChevronsDownUp,
@@ -13,6 +14,7 @@ import {
   Swords,
   Table2,
   User,
+  UsersRound,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -20,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { CHAR_SORT_OPTIONS, MEMBER_SORT_OPTIONS } from '../selectors';
 
 const STATUS_OPTIONS = [
   { id: 'all', label: 'Tất cả' },
@@ -30,6 +33,7 @@ const STATUS_OPTIONS = [
 const VIEW_OPTIONS = [
   { id: 'cards', label: 'Cards', Icon: LayoutList },
   { id: 'matrix', label: 'Matrix', Icon: Table2 },
+  { id: 'team', label: 'Xếp team', Icon: UsersRound },
 ];
 
 function handleRadioGroupKeyDown(e, options, currentId, onSelect) {
@@ -61,11 +65,19 @@ export default function RaidCheckFilters({
   onToggleShowHidden,
   viewMode = 'cards',
   onChangeViewMode,
+  memberSort = 'pending_desc',
+  charSort = 'cp_desc',
+  onChangeSort,
 }) {
   const [memberOpen, setMemberOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [raidOpen, setRaidOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
+
+  const activeMemberSortLabel =
+    MEMBER_SORT_OPTIONS.find((opt) => opt.id === memberSort)?.label || MEMBER_SORT_OPTIONS[0].label;
+  const isCustomSort = memberSort !== 'pending_desc' || charSort !== 'cp_desc';
 
   const filteredMemberOptions = useMemo(() => {
     const q = memberSearch.trim().toLowerCase();
@@ -483,6 +495,88 @@ export default function RaidCheckFilters({
 
         {/* Right utility actions */}
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {viewMode === 'cards' && !showHidden && typeof onChangeSort === 'function' && (
+            <Popover open={sortOpen} onOpenChange={setSortOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={`h-9 gap-1.5 text-xs ${
+                    isCustomSort
+                      ? 'border-violet-500/45 bg-violet-500/12 text-violet-100 hover:bg-violet-500/20'
+                      : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                  }`}
+                >
+                  <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                  <span className="hidden lg:inline">
+                    {isCustomSort ? activeMemberSortLabel : 'Sắp xếp'}
+                  </span>
+                  <span className="lg:hidden">Sort</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-64 space-y-2 p-2" align="end">
+                <div>
+                  <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+                    Thứ tự Member
+                  </p>
+                  <div className="space-y-0.5">
+                    {MEMBER_SORT_OPTIONS.map((opt) => {
+                      const active = memberSort === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeSort({ memberSort: opt.id, charSort });
+                            setSortOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                            active
+                              ? 'bg-violet-500/15 text-violet-100'
+                              : 'text-zinc-300 hover:bg-zinc-900'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {active && <Check className="h-3.5 w-3.5 text-violet-400" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="border-t border-zinc-800 pt-2">
+                  <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+                    Nhân vật trong Roster
+                  </p>
+                  <div className="space-y-0.5">
+                    {CHAR_SORT_OPTIONS.map((opt) => {
+                      const active = charSort === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeSort({ memberSort, charSort: opt.id });
+                            setSortOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                            active
+                              ? 'bg-violet-500/15 text-violet-100'
+                              : 'text-zinc-300 hover:bg-zinc-900'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {active && <Check className="h-3.5 w-3.5 text-violet-400" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
+
           {typeof onChangeViewMode === 'function' && !showHidden && (
             <div
               role="radiogroup"

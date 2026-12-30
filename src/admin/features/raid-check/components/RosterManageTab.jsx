@@ -29,6 +29,7 @@ import {
   useRemoveAccountMutation,
   useRemoveCharacterMutation,
 } from '../queries';
+import { formatCombatPower } from '../selectors';
 import BibleRosterModal from './BibleRosterModal';
 
 const GOLD_EARNER_CAP = 6;
@@ -436,7 +437,15 @@ export default function RosterManageTab({ discordId, enabled, onAllAccountsRemov
                         <span className="truncate text-xs font-semibold text-white">
                           {character.name}
                         </span>
-                        <span className="font-mono text-[11px] tabular-nums text-zinc-400">
+                        {(() => {
+                          const cpText = formatCombatPower(character);
+                          return cpText ? (
+                            <span className="font-mono text-[11px] font-semibold tabular-nums text-zinc-200">
+                              CP {cpText}
+                            </span>
+                          ) : null;
+                        })()}
+                        <span className="font-mono text-[11px] tabular-nums text-zinc-500">
                           {character.itemLevel.toFixed(0)}
                         </span>
                         {!character.raidCheckEligible && (

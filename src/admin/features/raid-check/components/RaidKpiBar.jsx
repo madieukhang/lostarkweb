@@ -193,7 +193,7 @@ export default function RaidKpiBar({
               )}
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-3 xl:grid-cols-5">
+            <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
               {breakdown.map((item) => {
                 const active = selectedRaidSet.has(item.raidId);
                 const isAllClear = item.pending === 0;
@@ -202,6 +202,7 @@ export default function RaidKpiBar({
                     <TooltipTrigger asChild>
                       <button
                         type="button"
+                        title={item.label}
                         onClick={() =>
                           typeof onToggleRaidId === 'function' && onToggleRaidId(item.raidId)
                         }
@@ -211,8 +212,8 @@ export default function RaidKpiBar({
                             : 'border-zinc-800 bg-zinc-950/70 hover:border-zinc-700 hover:bg-zinc-900'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-xs font-semibold text-zinc-100">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <span className="line-clamp-2 text-xs font-semibold leading-tight text-zinc-100">
                             {item.label}
                             {item.retired && (
                               <span className="ml-1 text-[10px] font-normal text-zinc-500">
@@ -222,7 +223,7 @@ export default function RaidKpiBar({
                           </span>
                           <Badge
                             variant={isAllClear ? 'outline' : 'secondary'}
-                            className={`font-mono text-[11px] tabular-nums ${
+                            className={`shrink-0 font-mono text-[11px] tabular-nums ${
                               isAllClear
                                 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                                 : 'border-amber-400/30 bg-amber-400/10 text-amber-200'

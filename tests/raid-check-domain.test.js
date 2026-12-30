@@ -6,7 +6,7 @@ import {
   signAdminSession,
   verifyAdminSession,
 } from '../functions/lib/adminAuth.js';
-import { resolveClassInfo } from '../functions/lib/raidCheck/characterViewModel.js';
+import { parseCombatScore, resolveClassInfo } from '../functions/lib/raidCheck/characterViewModel.js';
 import {
   DEFAULT_LOST_ARK_ROLE_ID,
   buildDefaultDiscordAvatarUrl,
@@ -190,8 +190,8 @@ test('Visibility filters (<1720, solo, hidden), 3-raid gold cap, and retired Hor
   assert.equal(chars[0].role, 'dps');
 
   const raidIds = chars[0].raids.map((r) => r.raidId);
-  // Solo (armoche) & hidden (kazeros) excluded; serca, horizon (retired forced), belgardin included
-  assert.deepEqual(raidIds, ['serca:nightmare', 'horizon:hard', 'belgardin:nightmare']);
+  // Endgame-first order; solo (armoche) & hidden (kazeros) excluded
+  assert.deepEqual(raidIds, ['belgardin:nightmare', 'horizon:hard', 'serca:nightmare']);
   const horizonRaid = chars[0].raids.find((r) => r.raidKey === 'horizon');
   assert.equal(horizonRaid.retired, true);
   assert.equal(horizonRaid.status, 'done');
@@ -334,4 +334,95 @@ test('parseRoleIds and filterGuildMembersByRole filter to Lost Ark role and excl
     ['2', '1'],
   );
   assert.equal(filtered[0].displayName, 'An');
+});
+
+test('parseCombatScore, DTO CP sorting, account sorting, and endgame-first raidOptions', () => {
+  assert.equal(parseCombatScore('≈4,375.47'), 4375.47);
+  assert.equal(parseCombatScore('3030.69'), 3030.69);
+  assert.equal(parseCombatScore('?'), 0);
+  assert.equal(parseCombatScore(''), 0);
+  assert.equal(parseCombatScore(null), 0);
+
+  const now = new Date('2026-12-16T12:00:00.000Z');
+  const resetKey = getTargetResetKey(now);
+  const doneTs = now.getTime() - 2000;
+
+  const userDoc = {
+    discordId: '333333333333333333',
+    discordDisplayName: 'Tester',
+    weeklyResetKey: resetKey,
+    accounts: [
+      {
+        accountName: 'ClearedHighCp',
+        characters: [
+          {
+            id: 'done-1',
+            name: 'DoneChar',
+            class: 'Bard',
+            itemLevel: 1780,
+            combatScore: '5200',
+            assignedRaids: {
+              belgardin: { modeKey: 'nightmare', G1: { difficulty: 'Nightmare', completedDate: doneTs }, G2: { difficulty: 'Nightmare', completedDate: doneTs } },
+              serca: { modeKey: 'nightmare', G1: { difficulty: 'Nightmare', completedDate: doneTs }, G2: { difficulty: 'Nightmare', completedDate: doneTs } },
+              horizon: { modeKey: 'nightmare', G1: { difficulty: 'Nightmare', completedDate: doneTs }, G2: { difficulty: 'Nightmare', completedDate: doneTs } },
+              kazeros: { modeKey: 'hard', G1: { difficulty: 'Hard', completedDate: doneTs }, G2: { difficulty: 'Hard', completedDate: doneTs } },
+            },
+          },
+        ],
+      },
+      {
+        accountName: 'PendingRoster',
+        characters: [
+          {
+            id: 'c-low-cp',
+            name: 'LowCpHighIlvl',
+            class: 'Berserker',
+            itemLevel: 1780,
+            combatScore: '3100',
+            assignedRaids: { armoche: { modeKey: 'hard' }, belgardin: { modeKey: 'hard' } },
+          },
+          {
+            id: 'c-missing-cp-a',
+            name: 'NoCpHigh',
+            class: 'Artist',
+            itemLevel: 1750,
+            combatScore: '?',
+            assignedRaids: { armoche: { modeKey: 'hard' } },
+          },
+          {
+            id: 'c-high-cp',
+            name: 'HighCpLowerIlvl',
+            class: 'Sharpshooter',
+            itemLevel: 1740,
+            combatScore: '≈4,400.5',
+            assignedRaids: { armoche: { modeKey: 'hard' }, serca: { modeKey: 'nightmare' } },
+          },
+        ],
+      },
+    ],
+  };
+
+  const overview = buildRaidCheckOverview([userDoc], { now });
+  const member = overview.data.members[0];
+
+  // Account with pending raids sorts above fully cleared roster even with lower max CP
+  assert.deepEqual(
+    member.accounts.map((a) => a.accountName),
+    ['PendingRoster', 'ClearedHighCp'],
+  );
+
+  // Characters sort by CP desc, with missing CP falling back to itemLevel desc
+  assert.deepEqual(
+    member.accounts[0].characters.map((c) => c.name),
+    ['HighCpLowerIlvl', 'LowCpHighIlvl', 'NoCpHigh'],
+  );
+  assert.equal(member.accounts[0].characters[0].combatPower, 4400.5);
+  assert.equal(member.accounts[0].characters[2].combatPower, 0);
+
+  // Raid options ordered newest endgame / hardest mode first
+  assert.equal(overview.data.raidOptions[0].raidId, 'belgardin:nightmare');
+  assert.equal(
+    overview.data.raidOptions[overview.data.raidOptions.length - 1].raidId,
+    'armoche:hard',
+  );
 });

@@ -1,7 +1,15 @@
-import { Crown, Lock } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Crown, Lock } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import ClassIcon from '@/components/ClassIcon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatCombatPower, sortMatrixRows } from '../selectors';
 import RaidSetPopover from './RaidSetPopover';
+
+const MATRIX_SORT_PRESETS = [
+  { id: 'cp_desc', label: 'CP giảm dần' },
+  { id: 'role_sup', label: 'SUP → DPS' },
+  { id: 'member_asc', label: 'Member A → Z' },
+];
 
 export default function RaidMatrixView({
   members,
@@ -12,6 +20,9 @@ export default function RaidMatrixView({
   onRaidSet,
   busyRaidKey = null,
 }) {
+  const [sortBy, setSortBy] = useState('cp_desc');
+  const [pendingFirst, setPendingFirst] = useState(false);
+
   const selectedRaidSet = new Set(Array.isArray(selectedRaidIds) ? selectedRaidIds : []);
   // Build columns from breakdown (already ordered) or fallback to raids present in members
   const columns =
@@ -52,197 +63,294 @@ export default function RaidMatrixView({
       ? columns.filter((c) => selectedRaidSet.has(c.raidId))
       : columns;
 
-  const rows = [];
-  for (const member of members || []) {
-    for (const account of member.accounts || []) {
-      for (const character of account.characters || []) {
-        rows.push({ member, account, character });
+  const rows = useMemo(() => {
+    const rawRows = [];
+    for (const member of members || []) {
+      for (const account of member.accounts || []) {
+        for (const character of account.characters || []) {
+          rawRows.push({ member, account, character });
+        }
       }
     }
-  }
+    return sortMatrixRows(rawRows, {
+      sortBy,
+      pendingFirst,
+      targetRaidIds: selectedRaidIds,
+    });
+  }, [members, sortBy, pendingFirst, selectedRaidIds]);
+
+  const toggleHeaderSort = (primary, secondary) => {
+    setSortBy((prev) => (prev === primary ? secondary : primary));
+  };
+
+  const renderSortIcon = (ascId, descId) => {
+    if (sortBy === ascId) return <ArrowUp className="h-3 w-3 text-violet-400" />;
+    if (sortBy === descId) return <ArrowDown className="h-3 w-3 text-violet-400" />;
+    return <ArrowUpDown className="h-3 w-3 text-zinc-600" />;
+  };
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-zinc-800/90 bg-[#111114]">
-      <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-        <thead>
-          <tr className="border-b border-zinc-800 bg-zinc-950/90">
-            <th className="sticky left-0 z-10 border-r border-zinc-800 bg-zinc-950 px-4 py-3 font-semibold text-zinc-300">
-              Nhân vật / Member
-            </th>
-            <th className="px-3 py-3 font-mono font-semibold text-zinc-400">iLvl · Role</th>
-            {visibleColumns.map((col) => {
-              const active = selectedRaidSet.has(col.raidId);
-              const isAllClear = col.pending === 0;
-              return (
-                <th key={col.raidId} className="border-l border-zinc-800/80 px-2.5 py-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      typeof onToggleRaidId === 'function' && onToggleRaidId(col.raidId)
-                    }
-                    className={`flex w-full flex-col gap-0.5 rounded-lg px-2 py-1 text-left transition ${
-                      active
-                        ? 'bg-violet-500/20 ring-1 ring-violet-500/50'
-                        : 'hover:bg-zinc-900'
-                    }`}
-                  >
-                    <span className="truncate font-semibold text-zinc-100">
-                      {col.label}
-                      {col.retired && (
-                        <span className="ml-1 text-[10px] font-normal text-zinc-500">
-                          (retired)
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        isAllClear ? 'text-emerald-400' : 'text-amber-300'
-                      }`}
-                    >
-                      {isAllClear ? '✓ Clear' : `S:${col.supports} · D:${col.dps}`}
-                    </span>
-                  </button>
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-
-        <tbody className="divide-y divide-zinc-800/80">
-          {rows.map(({ member, account, character }) => {
-            const multiRoster = (member.accounts || []).length > 1;
-            const raidMap = new Map((character.raids || []).map((r) => [r.raidId, r]));
-
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800/90 bg-[#111114] px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-[11px] text-zinc-500">Sắp xếp:</span>
+          {MATRIX_SORT_PRESETS.map((preset) => {
+            const active =
+              sortBy === preset.id ||
+              (preset.id === 'cp_desc' && sortBy === 'cp_asc') ||
+              (preset.id === 'role_sup' && sortBy === 'role_dps') ||
+              (preset.id === 'member_asc' && sortBy === 'name_asc');
             return (
-              <tr
-                key={`${member.discordId}-${account.accountKey}-${character.id}`}
-                className="group transition-colors hover:bg-zinc-900/60"
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setSortBy(preset.id)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                  active
+                    ? 'border-violet-500/50 bg-violet-500/15 text-violet-100'
+                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+                }`}
               >
-                <td className="sticky left-0 z-10 border-r border-zinc-800/80 bg-[#111114] px-4 py-2.5 transition-colors group-hover:bg-zinc-900">
-                  <div className="flex items-center gap-2.5">
-                    <ClassIcon classId={character.classId} size="md" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-medium text-white">{character.name}</span>
-                        {character.publicLogDisabled && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span className="inline-flex text-amber-300">
-                                <Lock className="h-3 w-3" />
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">Private Log</TooltipContent>
-                          </Tooltip>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          typeof onOpenMemberDetail === 'function' &&
-                          onOpenMemberDetail(member.discordId)
-                        }
-                        className="inline-flex max-w-full items-center gap-1 truncate text-[11px] text-zinc-400 transition hover:text-violet-300 hover:underline"
-                      >
-                        {member.isManagerRoster && (
-                          <Crown className="h-3 w-3 shrink-0 text-amber-400" aria-label="Raid Manager" />
-                        )}
-                        <span className="truncate">
-                          {member.displayName}
-                          {multiRoster ? ` · ${account.accountName}` : ''}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                </td>
-
-                <td className="whitespace-nowrap px-3 py-2.5 font-mono tabular-nums">
-                  <span className="text-zinc-200">{character.itemLevel.toFixed(0)}</span>
-                  <span
-                    className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                      character.role === 'support'
-                        ? 'bg-emerald-500/15 text-emerald-300'
-                        : 'bg-zinc-800 text-zinc-300'
-                    }`}
-                  >
-                    {character.role === 'support' ? 'SUP' : 'DPS'}
-                  </span>
-                </td>
-
-                {visibleColumns.map((col) => {
-                  const raid = raidMap.get(col.raidId);
-                  if (!raid) {
-                    return (
-                      <td
-                        key={col.raidId}
-                        className="border-l border-zinc-800/70 px-3 py-2.5 text-center font-mono text-zinc-600"
-                      >
-                        —
-                      </td>
-                    );
-                  }
-
-                  const rowKey = `${member.discordId}:${account.accountKey}:${character.id}:${raid.raidKey}`;
-                  const isBusy = busyRaidKey === rowKey;
-                  const cellContent = (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      className="flex w-full items-center gap-1 rounded-md font-mono text-[11px] tabular-nums transition hover:opacity-90 disabled:opacity-60"
-                    >
-                      {(raid.gates || []).map((gate) => (
-                        <span
-                          key={gate.key}
-                          className={`flex-1 rounded border px-1.5 py-1 text-center font-medium ${
-                            gate.done
-                              ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-200'
-                              : raid.status === 'partial'
-                                ? 'border-amber-400/30 bg-amber-400/15 text-amber-200'
-                                : 'border-zinc-800 bg-zinc-900 text-zinc-400'
-                          }`}
-                        >
-                          {gate.key}
-                        </span>
-                      ))}
-                    </button>
-                  );
-
-                  return (
-                    <td key={col.raidId} className="border-l border-zinc-800/70 px-2.5 py-2.5">
-                      {typeof onRaidSet === 'function' ? (
-                        <RaidSetPopover
-                          raid={raid}
-                          characterName={character.name}
-                          isBusy={isBusy}
-                          isFiltered={selectedRaidSet.has(col.raidId)}
-                          onSelectAction={({ action, gate }) =>
-                            onRaidSet({
-                              member,
-                              account,
-                              character,
-                              raid,
-                              action,
-                              gate,
-                            })
-                          }
-                          onToggleFilter={
-                            typeof onToggleRaidId === 'function'
-                              ? () => onToggleRaidId(col.raidId)
-                              : undefined
-                          }
-                        >
-                          {cellContent}
-                        </RaidSetPopover>
-                      ) : (
-                        cellContent
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
+                {preset.label}
+              </button>
             );
           })}
-        </tbody>
-      </table>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setPendingFirst((v) => !v)}
+          aria-pressed={pendingFirst}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+            pendingFirst
+              ? 'border-amber-400/45 bg-amber-400/15 text-amber-200'
+              : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
+          }`}
+        >
+          <span>Chưa xong lên đầu</span>
+        </button>
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-zinc-800/90 bg-[#111114]">
+        <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-zinc-800 bg-zinc-950/90">
+              <th className="sticky left-0 z-10 border-r border-zinc-800 bg-zinc-950 px-4 py-2.5 font-semibold text-zinc-300">
+                <button
+                  type="button"
+                  onClick={() => toggleHeaderSort('member_asc', 'name_asc')}
+                  className="inline-flex items-center gap-1.5 hover:text-white"
+                  title="Bấm để chuyển giữa Member A→Z và Nhân vật A→Z"
+                >
+                  <span>
+                    {sortBy === 'name_asc' ? 'Nhân vật A→Z' : 'Nhân vật / Member'}
+                  </span>
+                  {renderSortIcon('member_asc', 'name_asc')}
+                </button>
+              </th>
+              <th className="px-3 py-2.5 font-mono font-semibold text-zinc-400">
+                <button
+                  type="button"
+                  onClick={() => toggleHeaderSort('cp_desc', 'cp_asc')}
+                  className="inline-flex items-center gap-1 hover:text-white"
+                >
+                  <span>CP · iLvl</span>
+                  {renderSortIcon('cp_asc', 'cp_desc')}
+                </button>
+              </th>
+              <th className="px-2.5 py-2.5 font-mono font-semibold text-zinc-400">
+                <button
+                  type="button"
+                  onClick={() => toggleHeaderSort('role_sup', 'role_dps')}
+                  className="inline-flex items-center gap-1 hover:text-white"
+                >
+                  <span>Role</span>
+                  {renderSortIcon('role_dps', 'role_sup')}
+                </button>
+              </th>
+              {visibleColumns.map((col) => {
+                const active = selectedRaidSet.has(col.raidId);
+                const isAllClear = col.pending === 0;
+                return (
+                  <th key={col.raidId} className="border-l border-zinc-800/80 px-2.5 py-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        typeof onToggleRaidId === 'function' && onToggleRaidId(col.raidId)
+                      }
+                      className={`flex w-full flex-col gap-0.5 rounded-lg px-2 py-1 text-left transition ${
+                        active
+                          ? 'bg-violet-500/20 ring-1 ring-violet-500/50'
+                          : 'hover:bg-zinc-900'
+                      }`}
+                    >
+                      <span className="truncate font-semibold text-zinc-100">
+                        {col.label}
+                        {col.retired && (
+                          <span className="ml-1 text-[10px] font-normal text-zinc-500">
+                            (retired)
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={`font-mono text-[11px] tabular-nums ${
+                          isAllClear ? 'text-emerald-400' : 'text-amber-300'
+                        }`}
+                      >
+                        {isAllClear ? '✓ Clear' : `S:${col.supports} · D:${col.dps}`}
+                      </span>
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+
+          <tbody className="divide-y divide-zinc-800/80">
+            {rows.map(({ member, account, character }) => {
+              const multiRoster = (member.accounts || []).length > 1;
+              const raidMap = new Map((character.raids || []).map((r) => [r.raidId, r]));
+              const cpText = formatCombatPower(character);
+
+              return (
+                <tr
+                  key={`${member.discordId}-${account.accountKey}-${character.id}`}
+                  className="group transition-colors hover:bg-zinc-900/60"
+                >
+                  <td className="sticky left-0 z-10 border-r border-zinc-800/80 bg-[#111114] px-4 py-2.5 transition-colors group-hover:bg-zinc-900">
+                    <div className="flex items-center gap-2.5">
+                      <ClassIcon classId={character.classId} size="md" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-medium text-white">{character.name}</span>
+                          {character.publicLogDisabled && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="inline-flex text-amber-300">
+                                  <Lock className="h-3 w-3" />
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent side="bottom">Private Log</TooltipContent>
+                            </Tooltip>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            typeof onOpenMemberDetail === 'function' &&
+                            onOpenMemberDetail(member.discordId)
+                          }
+                          className="inline-flex max-w-full items-center gap-1 truncate text-[11px] text-zinc-400 transition hover:text-violet-300 hover:underline"
+                        >
+                          {member.isManagerRoster && (
+                            <Crown className="h-3 w-3 shrink-0 text-amber-400" aria-label="Raid Manager" />
+                          )}
+                          <span className="truncate">
+                            {member.displayName}
+                            {multiRoster ? ` · ${account.accountName}` : ''}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td className="whitespace-nowrap px-3 py-2.5 font-mono tabular-nums">
+                    <div className={cpText ? 'font-semibold text-zinc-100' : 'text-zinc-500'}>
+                      {cpText ? `CP ${cpText}` : 'CP —'}
+                    </div>
+                    <div className="text-[10px] text-zinc-500">
+                      {character.itemLevel.toFixed(0)}
+                    </div>
+                  </td>
+
+                  <td className="whitespace-nowrap px-2.5 py-2.5 font-mono">
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                        character.role === 'support'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : 'bg-zinc-800 text-zinc-300'
+                      }`}
+                    >
+                      {character.role === 'support' ? 'SUP' : 'DPS'}
+                    </span>
+                  </td>
+
+                  {visibleColumns.map((col) => {
+                    const raid = raidMap.get(col.raidId);
+                    if (!raid) {
+                      return (
+                        <td
+                          key={col.raidId}
+                          className="border-l border-zinc-800/70 px-3 py-2.5 text-center font-mono text-zinc-600"
+                        >
+                          —
+                        </td>
+                      );
+                    }
+
+                    const rowKey = `${member.discordId}:${account.accountKey}:${character.id}:${raid.raidKey}`;
+                    const isBusy = busyRaidKey === rowKey;
+                    const cellContent = (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        className="flex w-full items-center gap-1 rounded-md font-mono text-[11px] tabular-nums transition hover:opacity-90 disabled:opacity-60"
+                      >
+                        {(raid.gates || []).map((gate) => (
+                          <span
+                            key={gate.key}
+                            className={`flex-1 rounded border px-1.5 py-1 text-center font-medium ${
+                              gate.done
+                                ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-200'
+                                : raid.status === 'partial'
+                                  ? 'border-amber-400/30 bg-amber-400/15 text-amber-200'
+                                  : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                            }`}
+                          >
+                            {gate.key}
+                          </span>
+                        ))}
+                      </button>
+                    );
+
+                    return (
+                      <td key={col.raidId} className="border-l border-zinc-800/70 px-2.5 py-2.5">
+                        {typeof onRaidSet === 'function' ? (
+                          <RaidSetPopover
+                            raid={raid}
+                            characterName={character.name}
+                            isBusy={isBusy}
+                            isFiltered={selectedRaidSet.has(col.raidId)}
+                            onSelectAction={({ action, gate }) =>
+                              onRaidSet({
+                                member,
+                                account,
+                                character,
+                                raid,
+                                action,
+                                gate,
+                              })
+                            }
+                            onToggleFilter={
+                              typeof onToggleRaidId === 'function'
+                                ? () => onToggleRaidId(col.raidId)
+                                : undefined
+                            }
+                          >
+                            {cellContent}
+                          </RaidSetPopover>
+                        ) : (
+                          cellContent
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

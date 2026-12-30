@@ -1,3 +1,44 @@
+import { formatCombatPower, parseCombatPower } from './selectors.js';
+
+export function buildTeamDraftDiscordText({ raidLabel = '', teamSize = 8, entries = [] } = {}) {
+  const list = Array.isArray(entries) ? entries : [];
+  if (list.length === 0) return '';
+
+  const formatLine = (entry) => {
+    const ch = entry?.character || {};
+    const member = entry?.member || {};
+    const cpText = formatCombatPower(ch);
+    const classPart = ch.className || '';
+    const details = [classPart, cpText ? `CP ${cpText}` : ''].filter(Boolean).join(' · ');
+    const owner = member.username ? `@${member.username}` : member.displayName || 'Member';
+    return `- ${ch.name || 'Unknown'}${details ? ` (${details})` : ''} — ${owner}`;
+  };
+
+  const supports = list.filter((e) => e?.character?.role === 'support');
+  const dps = list.filter((e) => e?.character?.role !== 'support');
+  const cpValues = list.map((e) => parseCombatPower(e?.character)).filter((v) => v > 0);
+  const avgCp =
+    cpValues.length > 0
+      ? Math.round(cpValues.reduce((sum, v) => sum + v, 0) / cpValues.length).toLocaleString('en-US')
+      : null;
+
+  const targetSup = teamSize === 4 ? 1 : 2;
+  const targetDps = teamSize === 4 ? 3 : 6;
+  const lines = [
+    `**${raidLabel || 'Raid Team'}** (${list.length}/${teamSize}${avgCp ? ` · Avg CP ${avgCp}` : ''})`,
+  ];
+
+  lines.push(`__SUP (${supports.length}/${targetSup})__`);
+  if (supports.length > 0) lines.push(...supports.map(formatLine));
+  else lines.push('- (trống)');
+
+  lines.push(`__DPS (${dps.length}/${targetDps})__`);
+  if (dps.length > 0) lines.push(...dps.map(formatLine));
+  else lines.push('- (trống)');
+
+  return lines.join('\n');
+}
+
 export function buildDiscordRaidReminder(member) {
   if (!member) return '';
   const mention = member.username ? `@${member.username}` : member.displayName || 'Member';

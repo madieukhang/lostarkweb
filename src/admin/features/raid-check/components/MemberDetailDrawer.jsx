@@ -20,7 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { lockBodyScroll } from '@/lib/scrollLock';
 import { buildDiscordRaidReminder, copyTextToClipboard } from '../reminder';
-import { formatRelativeTimeVi, isTimestampStale } from '../selectors';
+import { formatCombatPower, formatRelativeTimeVi, isTimestampStale } from '../selectors';
 import RosterManageTab from './RosterManageTab';
 
 export default function MemberDetailDrawer({
@@ -257,9 +257,23 @@ export default function MemberDetailDrawer({
                               (↳ {character.renamedFrom})
                             </span>
                           )}
-                          <code className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-xs tabular-nums text-zinc-200">
-                            {character.itemLevel.toFixed(2)}
-                          </code>
+                          {(() => {
+                            const cpText = formatCombatPower(character);
+                            return (
+                              <>
+                                <code
+                                  className={`rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-xs tabular-nums ${
+                                    cpText ? 'font-semibold text-zinc-100' : 'text-zinc-500'
+                                  }`}
+                                >
+                                  {cpText ? `CP ${cpText}` : 'CP —'}
+                                </code>
+                                <span className="font-mono text-[11px] tabular-nums text-zinc-500">
+                                  {character.itemLevel.toFixed(2)}
+                                </span>
+                              </>
+                            );
+                          })()}
                           <span
                             className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
                               character.role === 'support'

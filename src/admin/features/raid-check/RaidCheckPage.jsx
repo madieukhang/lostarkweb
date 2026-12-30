@@ -10,6 +10,7 @@ import MemberRaidCard from './components/MemberRaidCard';
 import RaidCheckFilters from './components/RaidCheckFilters';
 import RaidKpiBar from './components/RaidKpiBar';
 import RaidMatrixView from './components/RaidMatrixView';
+import TeamBuilderView from './components/TeamBuilderView';
 import { loadHiddenMemberIds, saveHiddenMemberIds } from './hiddenMembers';
 import { useRaidCheckOverview, useRaidSetMutation } from './queries';
 import { buildDiscordRaidReminder, copyTextToClipboard } from './reminder';
@@ -18,20 +19,41 @@ import {
   computeRaidBreakdown,
   computeRaidCheckSummary,
   filterRaidCheckMembers,
+  normalizeCharSort,
+  normalizeMemberSort,
   normalizeRaidIds,
   normalizeStatusFilter,
+  sortRaidCheckMembers,
 } from './selectors';
 
 const VIEW_MODE_STORAGE_KEY = 'lostark_admin_raid_view_mode_v3';
+const SORT_PREF_STORAGE_KEY = 'lostark_admin_raid_sort_v1';
 
 function loadInitialViewMode() {
   if (typeof window === 'undefined') return 'cards';
-  if (window.innerWidth < 640) return 'cards';
   try {
     const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    if (saved === 'team') return 'team';
+    if (window.innerWidth < 640) return 'cards';
     return saved === 'matrix' ? 'matrix' : 'cards';
   } catch {
     return 'cards';
+  }
+}
+
+function loadInitialSortPrefs() {
+  const defaults = { memberSort: 'pending_desc', charSort: 'cp_desc' };
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const raw = window.localStorage.getItem(SORT_PREF_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      memberSort: normalizeMemberSort(parsed?.memberSort),
+      charSort: normalizeCharSort(parsed?.charSort),
+    };
+  } catch {
+    return defaults;
   }
 }
 
@@ -42,6 +64,7 @@ export default function RaidCheckPage() {
   const [hiddenIds, setHiddenIds] = useState(() => loadHiddenMemberIds());
   const [showHidden, setShowHidden] = useState(false);
   const [viewMode, setViewMode] = useState(() => loadInitialViewMode());
+  const [sortPrefs, setSortPrefs] = useState(() => loadInitialSortPrefs());
   const [detailMemberId, setDetailMemberId] = useState(null);
   const [busyRaidKey, setBusyRaidKey] = useState(null);
   const [addRosterOpen, setAddRosterOpen] = useState(false);
@@ -106,13 +129,28 @@ export default function RaidCheckPage() {
   }, [raidIdsKey, filters.userId]);
 
   const handleChangeViewMode = (mode) => {
-    const next = mode === 'matrix' ? 'matrix' : 'cards';
+    const next = mode === 'matrix' || mode === 'team' ? mode : 'cards';
     setViewMode(next);
     try {
       window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next);
     } catch {
       // Ignore storage quota / privacy mode errors
     }
+  };
+
+  const handleChangeSort = (patch) => {
+    setSortPrefs((prev) => {
+      const next = {
+        memberSort: normalizeMemberSort(patch?.memberSort ?? prev.memberSort),
+        charSort: normalizeCharSort(patch?.charSort ?? prev.charSort),
+      };
+      try {
+        window.localStorage.setItem(SORT_PREF_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota / privacy mode errors
+      }
+      return next;
+    });
   };
 
   const allMembers = response?.data?.members || [];
@@ -240,9 +278,23 @@ export default function RaidCheckPage() {
     [activeMembers, filters],
   );
 
+  const sortedMembers = useMemo(
+    () => sortRaidCheckMembers(filteredMembers, sortPrefs),
+    [filteredMembers, sortPrefs],
+  );
+
+  const teamBuilderMembers = useMemo(
+    () =>
+      filterRaidCheckMembers(activeMembers, {
+        userId: filters.userId,
+        accountKey: filters.accountKey,
+      }),
+    [activeMembers, filters.userId, filters.accountKey],
+  );
+
   const summary = useMemo(
-    () => computeRaidCheckSummary(filteredMembers),
-    [filteredMembers],
+    () => computeRaidCheckSummary(sortedMembers),
+    [sortedMembers],
   );
 
   const breakdown = useMemo(
@@ -254,7 +306,7 @@ export default function RaidCheckPage() {
     [activeMembers, raidOptions, filters.userId, filters.accountKey],
   );
 
-  const visibleList = viewingHidden ? hiddenMembers : filteredMembers;
+  const visibleList = viewingHidden ? hiddenMembers : sortedMembers;
 
   // Default expand when filtering to a single user or a specific raid/status;
   // collapse by default on full overview so managers can scan easily.
@@ -400,6 +452,9 @@ export default function RaidCheckPage() {
         onToggleShowHidden={() => setShowHidden((v) => !v)}
         viewMode={viewMode}
         onChangeViewMode={handleChangeViewMode}
+        memberSort={sortPrefs.memberSort}
+        charSort={sortPrefs.charSort}
+        onChangeSort={handleChangeSort}
       />
 
       {viewingHidden ? (
@@ -476,9 +531,19 @@ export default function RaidCheckPage() {
             </Button>
           )}
         </div>
+      ) : viewMode === 'team' ? (
+        <TeamBuilderView
+          members={teamBuilderMembers}
+          breakdown={breakdown}
+          selectedRaidIds={filters.raidIds}
+          onSelectSingleRaid={(raidId) => updateFilters({ raidIds: raidId ? [raidId] : [] })}
+          onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
+          onRaidSet={handleRaidSet}
+          busyRaidKey={busyRaidKey}
+        />
       ) : viewMode === 'matrix' ? (
         <RaidMatrixView
-          members={filteredMembers}
+          members={sortedMembers}
           breakdown={breakdown}
           selectedRaidIds={filters.raidIds}
           onToggleRaidId={toggleRaidId}
@@ -504,11 +569,11 @@ export default function RaidCheckPage() {
               </span>
             </div>
             <span className="font-mono tabular-nums text-zinc-400">
-              {filteredMembers.length} member
+              {sortedMembers.length} member
             </span>
           </div>
 
-          {filteredMembers.map((member) => (
+          {sortedMembers.map((member) => (
             <MemberRaidCard
               key={member.discordId}
               member={member}

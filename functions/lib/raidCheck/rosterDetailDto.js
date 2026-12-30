@@ -1,11 +1,13 @@
 import {
   RAID_CHECK_MIN_ITEM_LEVEL,
   getStatusRaidsForCharacter,
+  parseCombatScore,
   resolveClassInfo,
 } from './characterViewModel.js';
 import { buildAccountKey } from './dto.js';
 import {
   RAID_REQUIREMENTS,
+  compareRaidModeOrderDesc,
   getRaidLabel,
   getRaidModeDisplayLabel,
   isSelectableMode,
@@ -153,12 +155,15 @@ export function buildMemberRosterDetail(
           retired: !isSelectableMode(raid.raidKey, raid.modeKey),
           availableModes: getAvailableModes(raid.raidKey, itemLevel, raid.modeKey, pendingModeKey),
         };
-      });
+      }).sort(compareRaidModeOrderDesc);
 
       accEarnedGold += charEarnedGold;
       accTotalGold += charTotalGold;
       accEarnedBoundGold += charEarnedBoundGold;
       accTotalBoundGold += charTotalBoundGold;
+
+      const combatScore = cleanStr(char?.combatScore);
+      const combatPower = parseCombatScore(combatScore);
 
       characters.push({
         id: cleanStr(char?.id) || charName.toLowerCase(),
@@ -167,6 +172,8 @@ export function buildMemberRosterDetail(
         className,
         role,
         itemLevel,
+        combatScore,
+        combatPower,
         raidCheckEligible: itemLevel >= RAID_CHECK_MIN_ITEM_LEVEL,
         isGoldEarner,
         publicLogDisabled: char?.publicLogDisabled === true,
@@ -179,6 +186,16 @@ export function buildMemberRosterDetail(
         raids,
       });
     }
+
+    characters.sort((a, b) => {
+      const cpDiff = (Number(b?.combatPower) || 0) - (Number(a?.combatPower) || 0);
+      if (cpDiff !== 0) return cpDiff;
+      const ilvlDiff = (Number(b?.itemLevel) || 0) - (Number(a?.itemLevel) || 0);
+      if (ilvlDiff !== 0) return ilvlDiff;
+      return String(a?.name || '').localeCompare(String(b?.name || ''), 'vi', {
+        sensitivity: 'base',
+      });
+    });
 
     accounts.push({
       accountKey,

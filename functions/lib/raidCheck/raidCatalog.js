@@ -213,3 +213,7 @@ export function raidModeSortRank(raidKey, modeKey) {
 export function compareRaidModeOrder(a, b) {
   return raidModeSortRank(a?.raidKey, a?.modeKey) - raidModeSortRank(b?.raidKey, b?.modeKey);
 }
+
+export function compareRaidModeOrderDesc(a, b) {
+  return raidModeSortRank(b?.raidKey, b?.modeKey) - raidModeSortRank(a?.raidKey, a?.modeKey);
+}

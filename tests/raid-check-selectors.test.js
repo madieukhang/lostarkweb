@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildTeamBuilderPool,
   computeMemberFilterOptions,
   computeRaidBreakdown,
   computeRaidCheckSummary,
   filterRaidCheckMembers,
+  formatCombatPower,
   normalizeRaidIds,
+  parseCombatPower,
+  sortMatrixRows,
+  sortRaidCheckMembers,
 } from '../src/admin/features/raid-check/selectors.js';
+import { buildTeamDraftDiscordText } from '../src/admin/features/raid-check/reminder.js';
 
 const SAMPLE_RAID_OPTIONS = [
   { raidId: 'armoche:hard', label: 'Act 4 Hard', retired: false },
@@ -167,4 +173,200 @@ test('normalizeRaidIds and multi-raid raidIds filter members and options accurat
   assert.equal(multiMemberOpts[0].pendingCount, 2);
   assert.equal(multiMemberOpts[1].discordId, '2');
   assert.equal(multiMemberOpts[1].pendingCount, 0);
+});
+
+test('parseCombatPower and formatCombatPower handle estimates, commas, and missing values', () => {
+  assert.equal(parseCombatPower({ combatScore: '≈4,375.47' }), 4375.47);
+  assert.equal(parseCombatPower({ combatPower: 3800, combatScore: '3,800' }), 3800);
+  assert.equal(parseCombatPower({ combatScore: '?' }), 0);
+  assert.equal(formatCombatPower({ combatScore: '≈4375.47' }), '≈4,375');
+  assert.equal(formatCombatPower({ combatScore: '3030.2' }), '3,030');
+  assert.equal(formatCombatPower({ combatScore: '?' }), null);
+});
+
+test('sortRaidCheckMembers re-sorts members on filtered raids and supports all sort presets', () => {
+  const members = [
+    {
+      discordId: 'm1',
+      displayName: 'Zoe',
+      accounts: [
+        {
+          accountKey: 'a1',
+          accountName: 'ZoeMain',
+          characters: [
+            {
+              id: 'z1',
+              name: 'ZoeDps',
+              className: 'Sharpshooter',
+              role: 'dps',
+              itemLevel: 1750,
+              combatScore: '4500',
+              raids: [
+                { raidId: 'belgardin:hard', status: 'pending' },
+                { raidId: 'armoche:hard', status: 'pending' },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      discordId: 'm2',
+      displayName: 'An',
+      accounts: [
+        {
+          accountKey: 'a2',
+          accountName: 'AnMain',
+          characters: [
+            {
+              id: 'a_sup',
+              name: 'AnBard',
+              className: 'Bard',
+              role: 'support',
+              itemLevel: 1740,
+              combatScore: '3200',
+              raids: [{ raidId: 'belgardin:hard', status: 'pending' }],
+            },
+            {
+              id: 'a_dps',
+              name: 'AnZerk',
+              className: 'Berserker',
+              role: 'dps',
+              itemLevel: 1760,
+              combatScore: '4100',
+              raids: [{ raidId: 'belgardin:hard', status: 'pending' }],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  const raidFiltered = filterRaidCheckMembers(members, { raidIds: ['belgardin:hard'] });
+  // Matches dropdown: An has 2 pending Belgardin Hard, Zoe has 1
+  const byPending = sortRaidCheckMembers(raidFiltered, { memberSort: 'pending_desc', charSort: 'cp_desc' });
+  assert.deepEqual(byPending.map((m) => m.displayName), ['An', 'Zoe']);
+  assert.deepEqual(byPending[0].accounts[0].characters.map((c) => c.name), ['AnZerk', 'AnBard']);
+
+  const byRoleCp = sortRaidCheckMembers(raidFiltered, { memberSort: 'sup_desc', charSort: 'role_cp' });
+  assert.deepEqual(byRoleCp.map((m) => m.displayName), ['An', 'Zoe']);
+  assert.deepEqual(byRoleCp[0].accounts[0].characters.map((c) => c.name), ['AnBard', 'AnZerk']);
+
+  const byCp = sortRaidCheckMembers(raidFiltered, { memberSort: 'cp_desc' });
+  assert.deepEqual(byCp.map((m) => m.displayName), ['Zoe', 'An']);
+
+  const byName = sortRaidCheckMembers(raidFiltered, { memberSort: 'name_asc' });
+  assert.deepEqual(byName.map((m) => m.displayName), ['An', 'Zoe']);
+});
+
+test('sortMatrixRows, buildTeamBuilderPool, and buildTeamDraftDiscordText work with CP ordering', () => {
+  const members = [
+    {
+      discordId: '1',
+      displayName: 'Minh',
+      username: 'minh',
+      accounts: [
+        {
+          accountKey: 'acc1',
+          accountName: 'Main',
+          characters: [
+            {
+              id: 'c1',
+              name: 'SupLow',
+              className: 'Bard',
+              role: 'support',
+              itemLevel: 1770,
+              combatScore: '?',
+              raids: [{ raidId: 'belgardin:hard', status: 'pending', gates: [] }],
+            },
+            {
+              id: 'c2',
+              name: 'DpsDone',
+              className: 'Slayer',
+              role: 'dps',
+              itemLevel: 1780,
+              combatScore: '5100',
+              raids: [{ raidId: 'belgardin:hard', status: 'done', gates: [] }],
+            },
+            {
+              id: 'c3',
+              name: 'DpsHigh',
+              className: 'Sharpshooter',
+              role: 'dps',
+              itemLevel: 1750,
+              combatScore: '≈4,400',
+              raids: [{ raidId: 'belgardin:hard', status: 'pending', gates: [] }],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      discordId: '2',
+      displayName: 'Lan',
+      username: 'lan',
+      accounts: [
+        {
+          accountKey: 'acc2',
+          accountName: 'LanAcc',
+          characters: [
+            {
+              id: 'c4',
+              name: 'SupHigh',
+              className: 'Artist',
+              role: 'support',
+              itemLevel: 1745,
+              combatScore: '3600',
+              raids: [{ raidId: 'belgardin:hard', status: 'pending', gates: [] }],
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  const rows = members.flatMap((member) =>
+    member.accounts.flatMap((account) =>
+      account.characters.map((character) => ({ member, account, character })),
+    ),
+  );
+
+  assert.deepEqual(
+    sortMatrixRows(rows, { sortBy: 'cp_desc', pendingFirst: true, targetRaidIds: ['belgardin:hard'] }).map(
+      (r) => r.character.name,
+    ),
+    ['DpsHigh', 'SupHigh', 'SupLow', 'DpsDone'],
+  );
+
+  assert.deepEqual(
+    sortMatrixRows(rows, { sortBy: 'cp_asc' }).map((r) => r.character.name),
+    ['SupHigh', 'DpsHigh', 'DpsDone', 'SupLow'],
+  );
+
+  assert.deepEqual(
+    sortMatrixRows(rows, { sortBy: 'role_sup', pendingFirst: true }).map((r) => r.character.name),
+    ['SupHigh', 'SupLow', 'DpsHigh', 'DpsDone'],
+  );
+
+  const pendingPool = buildTeamBuilderPool(members, { raidId: 'belgardin:hard', pendingOnly: true });
+  assert.deepEqual(pendingPool.supports.map((e) => e.character.name), ['SupHigh', 'SupLow']);
+  assert.deepEqual(pendingPool.dps.map((e) => e.character.name), ['DpsHigh']);
+  assert.deepEqual(pendingPool.counts, {
+    totalSupports: 2,
+    pendingSupports: 2,
+    totalDps: 2,
+    pendingDps: 1,
+  });
+
+  const fullPool = buildTeamBuilderPool(members, { raidId: 'belgardin:hard', pendingOnly: false });
+  assert.deepEqual(fullPool.dps.map((e) => e.character.name), ['DpsHigh', 'DpsDone']);
+
+  const text = buildTeamDraftDiscordText({
+    raidLabel: 'Belgardin Hard',
+    teamSize: 8,
+    entries: [pendingPool.supports[0], pendingPool.dps[0]],
+  });
+  assert.match(text, /\*\*Belgardin Hard\*\* \(2\/8 · Avg CP 4,000\)/);
+  assert.match(text, /SupHigh \(Artist · CP 3,600\) — @lan/);
+  assert.match(text, /DpsHigh \(Sharpshooter · CP ≈4,400\) — @minh/);
 });
