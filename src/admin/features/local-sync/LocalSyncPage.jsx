@@ -119,6 +119,7 @@ export default function LocalSyncPage() {
   const lastLiveRefetchRef = useRef(0);
   const prevNewCountRef = useRef(null);
   const lastNotifiedScanSeqRef = useRef(0);
+  const statusPillRefs = useRef([]);
 
   useEffect(() => {
     weekStartMsRef.current = weekStartMs;
@@ -734,12 +735,17 @@ export default function LocalSyncPage() {
   const handleStatusPillKeyDown = (e, currentId) => {
     const idx = STATUS_PILLS.findIndex((p) => p.id === currentId);
     if (idx < 0) return;
+    let nextIdx = -1;
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault();
-      setStatusFilter(STATUS_PILLS[(idx + 1) % STATUS_PILLS.length].id);
+      nextIdx = (idx + 1) % STATUS_PILLS.length;
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
       e.preventDefault();
-      setStatusFilter(STATUS_PILLS[(idx - 1 + STATUS_PILLS.length) % STATUS_PILLS.length].id);
+      nextIdx = (idx - 1 + STATUS_PILLS.length) % STATUS_PILLS.length;
+    }
+    if (nextIdx >= 0) {
+      setStatusFilter(STATUS_PILLS[nextIdx].id);
+      statusPillRefs.current[nextIdx]?.focus();
     }
   };
 
@@ -758,6 +764,16 @@ export default function LocalSyncPage() {
     if (id === 'conflict') return totalCounts.conflict;
     return totalCounts.all;
   };
+
+  const unselectedSafeNewCount = useMemo(() => {
+    let count = 0;
+    for (const item of view.itemsByKey.values()) {
+      if (item.status === 'new' && item.defaultSelected && !selectedKeys.has(item.clientKey)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [selectedKeys, view.itemsByKey]);
 
   const showStickyBar = selectionStats.total > 0 || view.summary.newCount > 0;
 
@@ -829,7 +845,7 @@ export default function LocalSyncPage() {
                 <div
                   role="tablist"
                   aria-label="Chế độ xem Local Sync"
-                  className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
+                  className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-white/10 bg-zinc-950/75 p-0.5"
                 >
                   {VIEW_TABS.map(({ id, label, Icon }) => {
                     const active = activeTab === id;
@@ -840,9 +856,9 @@ export default function LocalSyncPage() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setActiveTab(id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                        className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition ${
                           active
-                            ? 'bg-zinc-800 text-white ring-1 ring-violet-500/40'
+                            ? 'bg-zinc-800 text-white shadow-sm'
                             : 'text-zinc-400 hover:text-zinc-200'
                         }`}
                       >
@@ -856,26 +872,31 @@ export default function LocalSyncPage() {
                   })}
                 </div>
 
+                <div aria-hidden="true" className="hidden h-5 w-px bg-white/10 sm:block" />
+
                 {/* Status Filter Pills */}
                 <div
                   role="radiogroup"
                   aria-label="Lọc theo trạng thái"
-                  className="inline-flex h-9 items-center rounded-full border border-white/10 bg-zinc-950/75 p-0.5"
+                  className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-white/10 bg-zinc-950/75 p-0.5"
                 >
-                  {STATUS_PILLS.map((pill) => {
+                  {STATUS_PILLS.map((pill, idx) => {
                     const active = statusFilter === pill.id;
                     return (
                       <button
                         key={pill.id}
+                        ref={(el) => {
+                          statusPillRefs.current[idx] = el;
+                        }}
                         type="button"
                         role="radio"
                         aria-checked={active}
                         tabIndex={active ? 0 : -1}
                         onClick={() => setStatusFilter(pill.id)}
                         onKeyDown={(e) => handleStatusPillKeyDown(e, pill.id)}
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition ${
                           active
-                            ? 'bg-violet-600/30 text-violet-100 ring-1 ring-violet-500/40'
+                            ? 'bg-violet-600/25 text-violet-100 ring-1 ring-violet-500/40'
                             : 'text-zinc-400 hover:text-zinc-200'
                         }`}
                       >
@@ -897,7 +918,7 @@ export default function LocalSyncPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-9 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800"
+                      className="h-9 gap-1.5 rounded-lg border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800"
                     >
                       <Swords className="h-3.5 w-3.5 text-zinc-400" />
                       <span>{selectedRaidLabel}</span>
@@ -948,7 +969,7 @@ export default function LocalSyncPage() {
                   type="button"
                   aria-pressed={coRaidOnly}
                   onClick={() => setCoRaidOnly((prev) => !prev)}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition ${
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
                     coRaidOnly
                       ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
                       : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
@@ -964,7 +985,7 @@ export default function LocalSyncPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Tìm member, char, boss..."
-                    className="h-9 w-44 border-white/10 bg-zinc-950/75 pl-8 pr-7 text-xs text-white placeholder-zinc-500 sm:w-52"
+                    className="h-9 w-44 rounded-lg border-white/10 bg-zinc-950/75 pl-8 pr-7 text-xs text-white placeholder-zinc-500 sm:w-52"
                   />
                   {searchQuery && (
                     <button
@@ -1013,7 +1034,10 @@ export default function LocalSyncPage() {
           {/* Sticky Floating Apply Footer (centered inside main, shown only when actionable/selected) */}
           {showStickyBar && (
             <div className="sticky bottom-4 z-30 mx-auto max-w-4xl">
-              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/10 admin-glass px-4 py-2.5">
+              <div
+                data-has-selection={selectionStats.total > 0 ? 'true' : 'false'}
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-white/10 admin-glass admin-sync-dock px-4 py-2.5"
+              >
                 <div className="min-w-0 text-xs tabular-nums text-zinc-200">
                   {selectionStats.total > 0 ? (
                     <p>
@@ -1038,15 +1062,15 @@ export default function LocalSyncPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {view.summary.newCount > 0 && (
+                  {unselectedSafeNewCount > 0 && (
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={handleSelectAllNew}
-                      className="h-8 border-white/10 bg-zinc-900/80 text-xs text-emerald-300 hover:bg-zinc-800"
+                      className="h-8 rounded-lg border-white/10 bg-zinc-900/80 text-xs text-emerald-300 hover:bg-zinc-800"
                     >
-                      Chọn tất cả mới ({view.summary.newCount})
+                      Chọn tất cả mới ({unselectedSafeNewCount})
                     </Button>
                   )}
                   {selectionStats.total > 0 && (
@@ -1055,7 +1079,7 @@ export default function LocalSyncPage() {
                       variant="outline"
                       size="sm"
                       onClick={handleClearAllSelection}
-                      className="h-8 border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800"
+                      className="h-8 rounded-lg border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800"
                     >
                       Bỏ chọn
                     </Button>
@@ -1065,7 +1089,7 @@ export default function LocalSyncPage() {
                     size="sm"
                     disabled={selectionStats.total === 0 || applyMutation.isPending}
                     onClick={handleApplySelected}
-                    className={`h-8 gap-1.5 px-3.5 text-xs font-semibold text-white ${
+                    className={`h-8 gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-white ${
                       selectionStats.overwriteCount > 0
                         ? 'bg-amber-600 hover:bg-amber-500'
                         : 'bg-violet-600 hover:bg-violet-500'

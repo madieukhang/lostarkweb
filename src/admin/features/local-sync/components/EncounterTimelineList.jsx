@@ -1,6 +1,7 @@
 import { AlertTriangle, Check, CheckCircle2, Crown, SearchX, Swords, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import SyncCheckbox from './SyncCheckbox';
 
 function formatEncounterTime(ts) {
   if (!ts) return '—';
@@ -284,11 +285,11 @@ export default function EncounterTimelineList({
                 const cardTone =
                   p.status === 'conflict'
                     ? checked
-                      ? 'border-amber-500/60 bg-amber-500/10'
+                      ? 'border-amber-500/55 admin-sync-row-conflict'
                       : 'border-amber-500/35 bg-zinc-900/80'
                     : p.status === 'new'
                       ? checked
-                        ? 'border-emerald-500/55 bg-emerald-500/10'
+                        ? 'border-violet-500/45 admin-sync-row-selected'
                         : 'border-zinc-700/90 bg-zinc-900/80'
                       : 'border-zinc-800 bg-zinc-900/80';
 
@@ -300,13 +301,12 @@ export default function EncounterTimelineList({
                     }`}
                   >
                     {selectable && (
-                      <input
-                        type="checkbox"
+                      <SyncCheckbox
+                        size="sm"
                         checked={checked}
+                        tone={p.status === 'conflict' ? 'amber' : 'violet'}
                         onChange={() => onToggleKey(aggItem)}
-                        className={`h-3.5 w-3.5 shrink-0 rounded border-zinc-700 bg-zinc-900 ${
-                          p.status === 'conflict' ? 'accent-amber-500' : 'accent-violet-500'
-                        }`}
+                        ariaLabel={`Chọn ${p.charName} (${enc.raidLabel} ${enc.modeLabel})`}
                       />
                     )}
                     {p.iconUrl ? (

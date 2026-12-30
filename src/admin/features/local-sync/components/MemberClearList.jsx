@@ -12,6 +12,7 @@ import {
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import SyncCheckbox from './SyncCheckbox';
 
 function formatEncounterTime(ts) {
   if (!ts) return '—';
@@ -27,14 +28,14 @@ function formatEncounterTime(ts) {
 function StatusBadge({ item }) {
   if (item.status === 'new') {
     return (
-      <Badge className="border-emerald-500/35 bg-emerald-500/15 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/15">
+      <Badge className="min-w-[58px] justify-center border-emerald-500/35 bg-emerald-500/15 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/15">
         {item.isPartialUpgrade ? 'Nâng gate' : 'Mới'}
       </Badge>
     );
   }
   if (item.status === 'conflict') {
     return (
-      <Badge className="gap-1 border-amber-500/40 bg-amber-500/15 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/15">
+      <Badge className="min-w-[58px] justify-center gap-1 border-amber-500/40 bg-amber-500/15 text-[10px] font-semibold text-amber-300 hover:bg-amber-500/15">
         <AlertTriangle className="h-3 w-3" />
         Lệch ({item.existingModeLabel || item.existingModeKey})
       </Badge>
@@ -42,13 +43,13 @@ function StatusBadge({ item }) {
   }
   if (item.status === 'ineligible') {
     return (
-      <Badge className="border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-300 hover:bg-red-500/10">
+      <Badge className="min-w-[58px] justify-center border-red-500/30 bg-red-500/10 text-[10px] font-medium text-red-300 hover:bg-red-500/10">
         Thiếu iLvl {item.minItemLevel}
       </Badge>
     );
   }
   return (
-    <Badge className="gap-1 border-zinc-700 bg-zinc-800/80 text-[10px] font-medium text-zinc-400 hover:bg-zinc-800/80">
+    <Badge className="min-w-[58px] justify-center gap-1 border-zinc-700 bg-zinc-800/80 text-[10px] font-medium text-zinc-400 hover:bg-zinc-800/80">
       <Check className="h-3 w-3 text-emerald-400" />
       Đã ghi
     </Badge>
@@ -172,10 +173,28 @@ export default function MemberClearList({
     <div className="space-y-2.5">
       {memberGroups.map((group) => {
         const expanded = isExpanded(group);
+        const selectableItems = group.items.filter(
+          (item) => item.status === 'new' || item.status === 'conflict',
+        );
         const selectableNewKeys = group.items
           .filter((item) => item.status === 'new' && item.defaultSelected)
           .map((item) => item.clientKey);
-        const selectedInGroup = group.items.filter((item) => selectedKeys.has(item.clientKey)).length;
+        const unselectedSafeNewKeys = selectableNewKeys.filter((k) => !selectedKeys.has(k));
+        const selectedInGroup = selectableItems.filter((item) =>
+          selectedKeys.has(item.clientKey),
+        ).length;
+        const allSelectableSelected =
+          selectableItems.length > 0 && selectedInGroup === selectableItems.length;
+        const someSelected = selectedInGroup > 0 && !allSelectableSelected;
+        const canToggleGroup = selectableNewKeys.length > 0 || selectedInGroup > 0;
+
+        const handleGroupCheckboxChange = () => {
+          if (unselectedSafeNewKeys.length > 0) {
+            onSelectMemberNew(selectableNewKeys);
+          } else if (selectedInGroup > 0) {
+            onClearMember(group.items.map((item) => item.clientKey));
+          }
+        };
 
         return (
           <div
@@ -183,86 +202,102 @@ export default function MemberClearList({
             className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#111114]"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 transition hover:bg-zinc-900/60">
-              <button
-                type="button"
-                onClick={() => toggleExpand(group.discordId, expanded)}
-                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-              >
-                {expanded ? (
-                  <ChevronDown className="h-4 w-4 shrink-0 text-zinc-400" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-                )}
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => toggleExpand(group.discordId, expanded)}
+                  aria-label={expanded ? `Thu gọn ${group.displayName}` : `Mở rộng ${group.displayName}`}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200"
+                >
+                  {expanded ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-zinc-500" />
+                  )}
+                </button>
 
-                {group.avatarUrl ? (
-                  <img
-                    src={group.avatarUrl}
-                    alt={group.displayName}
-                    className="h-8 w-8 shrink-0 rounded-full border border-zinc-700 object-cover"
+                {selectableItems.length > 0 && (
+                  <SyncCheckbox
+                    standalone
+                    checked={allSelectableSelected}
+                    indeterminate={someSelected}
+                    disabled={!canToggleGroup}
+                    onChange={handleGroupCheckboxChange}
+                    ariaLabel={`Chọn các mục an toàn của ${group.displayName}`}
+                    title={
+                      !canToggleGroup
+                        ? 'Chọn thủ công từng mục bên dưới để tránh ghi đè nhầm'
+                        : unselectedSafeNewKeys.length > 0
+                          ? `Chọn ${unselectedSafeNewKeys.length} clear mới của ${group.displayName}`
+                          : `Bỏ chọn nhóm ${group.displayName}`
+                    }
                   />
-                ) : (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-violet-500/40 bg-violet-600/20 text-xs font-semibold text-violet-200">
-                    {String(group.displayName || 'M').slice(0, 1).toUpperCase()}
-                  </span>
                 )}
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {group.isManager && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
-                    <span className="truncate text-sm font-semibold text-white">
-                      {group.displayName}
+                <button
+                  type="button"
+                  onClick={() => toggleExpand(group.discordId, expanded)}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                >
+                  {group.avatarUrl ? (
+                    <img
+                      src={group.avatarUrl}
+                      alt={group.displayName}
+                      className="h-8 w-8 shrink-0 rounded-full border border-zinc-700 object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-violet-500/40 bg-violet-600/20 text-xs font-semibold text-violet-200">
+                      {String(group.displayName || 'M').slice(0, 1).toUpperCase()}
                     </span>
-                    {group.username && (
-                      <span className="hidden font-mono text-[11px] text-zinc-500 sm:inline">
-                        @{group.username}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] tabular-nums text-zinc-400">
-                    {group.newCount > 0 && (
-                      <span className="font-medium text-emerald-400">{group.newCount} mới</span>
-                    )}
-                    {group.conflictCount > 0 && (
-                      <span className="font-medium text-amber-400">
-                        {group.conflictCount} lệch mode
-                      </span>
-                    )}
-                    {group.syncedCount > 0 && (
-                      <span className="text-zinc-500">{group.syncedCount} đã ghi</span>
-                    )}
-                    {selectedInGroup > 0 && (
-                      <span className="font-medium text-violet-300">
-                        · đang chọn {selectedInGroup}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </button>
+                  )}
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                {selectableNewKeys.length > 0 && (
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {group.isManager && <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />}
+                      <span className="truncate text-sm font-semibold text-white">
+                        {group.displayName}
+                      </span>
+                      {group.username && (
+                        <span className="hidden font-mono text-[11px] text-zinc-500 sm:inline">
+                          @{group.username}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] tabular-nums text-zinc-400">
+                      {group.newCount > 0 && (
+                        <span className="font-medium text-emerald-400">{group.newCount} mới</span>
+                      )}
+                      {group.conflictCount > 0 && (
+                        <span className="font-medium text-amber-400">
+                          {group.conflictCount} lệch mode
+                        </span>
+                      )}
+                      {group.syncedCount > 0 && (
+                        <span className="text-zinc-500">{group.syncedCount} đã ghi</span>
+                      )}
+                      {selectedInGroup > 0 && (
+                        <span className="font-medium text-violet-300">
+                          · đang chọn {selectedInGroup}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {unselectedSafeNewKeys.length > 1 && (
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => onSelectMemberNew(selectableNewKeys)}
-                    className="h-7 border-white/10 bg-zinc-900/80 px-2.5 text-[11px] text-emerald-300 hover:bg-zinc-800"
+                    className="h-7 rounded-lg border-white/10 bg-zinc-900/80 px-2.5 text-[11px] text-emerald-300 hover:bg-zinc-800"
                   >
-                    Chọn mới ({selectableNewKeys.length})
+                    Chọn mới ({unselectedSafeNewKeys.length})
                   </Button>
-                )}
-                {selectedInGroup > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onClearMember(group.items.map((item) => item.clientKey))}
-                    className="h-7 border-white/10 bg-zinc-900/80 px-2.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
-                  >
-                    Bỏ chọn
-                  </Button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {expanded && (
@@ -271,6 +306,10 @@ export default function MemberClearList({
                   const selectable = item.status === 'new' || item.status === 'conflict';
                   const checked = selectedKeys.has(item.clientKey);
                   const isConflictRow = item.status === 'conflict';
+                  const showAccountBadge =
+                    item.hasMultipleAccounts &&
+                    item.accountName &&
+                    item.accountName.toLowerCase() !== String(item.characterName || '').toLowerCase();
                   const hasNote =
                     item.modeKey === 'solo' ||
                     item.duplicateNameWarning ||
@@ -282,19 +321,23 @@ export default function MemberClearList({
                     <label
                       key={item.clientKey}
                       className={`flex flex-col gap-2 px-4 py-2.5 transition sm:flex-row sm:items-center sm:justify-between ${
-                        selectable ? 'cursor-pointer hover:bg-zinc-900/60' : 'opacity-65'
-                      } ${isConflictRow && checked ? 'bg-amber-500/10' : ''}`}
+                        selectable
+                          ? checked
+                            ? isConflictRow
+                              ? 'cursor-pointer admin-sync-row-conflict'
+                              : 'cursor-pointer admin-sync-row-selected'
+                            : 'cursor-pointer hover:bg-zinc-900/60'
+                          : 'opacity-65'
+                      }`}
                     >
                       {/* Left column: Identity + Raid */}
                       <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <input
-                          type="checkbox"
+                        <SyncCheckbox
                           disabled={!selectable}
                           checked={checked}
+                          tone={isConflictRow ? 'amber' : 'violet'}
                           onChange={() => onToggleKey(item)}
-                          className={`h-4 w-4 shrink-0 rounded border-zinc-700 bg-zinc-900 ${
-                            isConflictRow ? 'accent-amber-500' : 'accent-violet-500'
-                          }`}
+                          ariaLabel={`Chọn ${item.characterName} - ${item.raidLabel} ${item.modeLabel}`}
                         />
 
                         {item.iconUrl ? (
@@ -316,7 +359,7 @@ export default function MemberClearList({
                             <span className="font-mono text-[11px] tabular-nums text-zinc-400">
                               {item.itemLevel.toFixed(0)}
                             </span>
-                            {item.hasMultipleAccounts && (
+                            {showAccountBadge && (
                               <span className="rounded bg-zinc-900/80 px-1.5 py-0.5 text-[10px] text-zinc-400">
                                 {item.accountName}
                               </span>
@@ -361,13 +404,15 @@ export default function MemberClearList({
 
                       {/* Right column: Co-raid metadata + time + single status badge */}
                       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pl-7 text-[11px] sm:justify-end sm:pl-0">
-                        {item.isCoRaid && (
-                          <span className="inline-flex items-center gap-1 text-sky-300">
-                            <Users className="h-3 w-3" />
-                            <span>{item.sourceCharName}</span>
-                          </span>
-                        )}
-                        <span className="font-mono tabular-nums text-zinc-400">
+                        <span className="inline-flex items-center gap-1 text-sky-300 sm:min-w-[96px] sm:justify-end">
+                          {item.isCoRaid ? (
+                            <>
+                              <Users className="h-3 w-3" />
+                              <span>{item.sourceCharName}</span>
+                            </>
+                          ) : null}
+                        </span>
+                        <span className="font-mono tabular-nums text-zinc-400 sm:w-[88px] sm:text-right">
                           {formatEncounterTime(item.clearedAt)}
                         </span>
                         <StatusBadge item={item} />

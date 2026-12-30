@@ -245,16 +245,17 @@ export default function FileWatchHeader({
                     File tĩnh (không tự quét)
                   </span>
                 )}
-                {sourceTable && (
-                  <span className="hidden rounded bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 sm:inline">
-                    {sourceTable}
-                  </span>
-                )}
               </div>
               <p className="mt-0.5 text-[11px] text-zinc-400">
                 {isScanning
                   ? 'Đang quét encounter tuần này...'
                   : `Lần quét gần nhất: ${formatScanTime(lastScanAt)}`}
+                {sourceTable ? (
+                  <>
+                    {' · '}
+                    <span className="font-mono text-zinc-500">{sourceTable}</span>
+                  </>
+                ) : null}
                 {truncated ? ' · Đã giới hạn 600 trận mới nhất' : ''}
               </p>
             </div>

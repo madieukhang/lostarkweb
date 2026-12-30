@@ -85,7 +85,7 @@ export default function LocalSyncKpiBar({
           type="button"
           onClick={onClick}
           aria-pressed={active}
-          className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
+          className={`relative flex flex-col justify-between overflow-hidden rounded-2xl border p-3.5 text-left transition sm:px-4 ${
             active
               ? activeRing
               : `border-zinc-800/90 bg-[#111114] ${hoverBorder} hover:bg-zinc-900/60`
@@ -104,18 +104,18 @@ export default function LocalSyncKpiBar({
           </div>
 
           {progress !== undefined && progress !== null ? (
-            <div className="mt-2.5 w-full space-y-1">
-              <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800/90">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 to-emerald-400 transition-all duration-300"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-zinc-500">
+            <>
+              <div className="mt-2 flex w-full items-center justify-between text-[11px] text-zinc-500">
                 <span>{sub}</span>
                 <span className="font-mono tabular-nums text-emerald-400">{progress}%</span>
               </div>
-            </div>
+              <div className="absolute inset-x-0 bottom-0 h-[3px] bg-zinc-800/90">
+                <div
+                  className="h-full bg-gradient-to-r from-violet-500 to-emerald-400 transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </>
           ) : (
             <p className="mt-2 text-[11px] text-zinc-500">{sub}</p>
           )}
