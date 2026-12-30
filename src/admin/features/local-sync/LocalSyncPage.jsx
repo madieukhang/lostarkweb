@@ -44,6 +44,7 @@ const VIEW_TABS = [
 ];
 
 const APPLY_BATCH_CHUNK_SIZE = 100;
+const AUTO_APPLY_DEBOUNCE_MS = 2_000;
 
 const DEFAULT_ENDGAME_BOSS_NAMES = [
   'Brelshaza, Ember in the Ashes',
@@ -108,12 +109,16 @@ export default function LocalSyncPage() {
   // arriving defaultSelected=true clears without resetting Admin's manual toggles.
   const [userUncheckedNewKeys, setUserUncheckedNewKeys] = useState(() => new Set());
   const [userCheckedOverrideKeys, setUserCheckedOverrideKeys] = useState(() => new Set());
+  const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
+  const [autoSuppressedKeys, setAutoSuppressedKeys] = useState(() => new Set());
+  const [autoScheduled, setAutoScheduled] = useState(false);
   const [liveScanSeq, setLiveScanSeq] = useState(0);
 
   const monitorRef = useRef(null);
   const fileHandleRef = useRef(null);
   const fileRef = useRef(null);
   const isMountedRef = useRef(true);
+  const applyInFlightRef = useRef(false);
   const weekStartMsRef = useRef(weekStartMs);
   const prevWeekStartMsRef = useRef(weekStartMs);
   const bossNamesRef = useRef(DEFAULT_ENDGAME_BOSS_NAMES);
@@ -332,6 +337,8 @@ export default function LocalSyncPage() {
       setIsWatching(Boolean(handle));
       setUserUncheckedNewKeys(new Set());
       setUserCheckedOverrideKeys(new Set());
+      setAutoSuppressedKeys(new Set());
+      setAutoScheduled(false);
       prevNewCountRef.current = null;
       lastNotifiedScanSeqRef.current = 0;
       setLiveScanSeq(0);
@@ -410,6 +417,9 @@ export default function LocalSyncPage() {
     setPendingRestore(null);
     setUserUncheckedNewKeys(new Set());
     setUserCheckedOverrideKeys(new Set());
+    setAutoApplyEnabled(false);
+    setAutoSuppressedKeys(new Set());
+    setAutoScheduled(false);
     prevNewCountRef.current = null;
     lastNotifiedScanSeqRef.current = 0;
     setLiveScanSeq(0);
@@ -629,92 +639,263 @@ export default function LocalSyncPage() {
     return { total: items.length, newCount, overwriteCount, memberCount: memberIds.size, items };
   }, [selectedKeys, view.itemsByKey]);
 
+  const autoEligibleItems = useMemo(() => {
+    const out = [];
+    for (const item of selectionStats.items) {
+      const sourceItem = view.itemsByKey.get(item.clientKey);
+      if (!sourceItem) continue;
+      if (sourceItem.status !== 'new') continue;
+      if (!sourceItem.defaultSelected) continue;
+      if (sourceItem.duplicateNameWarning) continue;
+      if (sourceItem.supersededByModeLabel) continue;
+      if (autoSuppressedKeys.has(item.clientKey)) continue;
+      out.push({ ...item, allowModeOverwrite: false });
+    }
+    return out;
+  }, [autoSuppressedKeys, selectionStats.items, view.itemsByKey]);
+
+  const handleToggleAutoApply = useCallback(() => {
+    setAutoApplyEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        setAutoSuppressedKeys(new Set());
+        toast.info('Đã bật Tự động ghi (chỉ áp dụng clear mới an toàn sau 2 giây).');
+      } else {
+        setAutoScheduled(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const executeApplyBatch = useCallback(
+    async (items, { source = 'manual' } = {}) => {
+      if (items.length === 0 || applyInFlightRef.current || applyMutation.isPending) return;
+      applyInFlightRef.current = true;
+
+      try {
+        const chunks = [];
+        for (let i = 0; i < items.length; i += APPLY_BATCH_CHUNK_SIZE) {
+          chunks.push(items.slice(i, i + APPLY_BATCH_CHUNK_SIZE));
+        }
+
+        let appliedCount = 0;
+        let overwrittenCount = 0;
+        let skippedCount = 0;
+        let failedCount = 0;
+        let hasWeekRolledOver = false;
+        const touchedMemberIds = new Set();
+        const appliedKeySet = new Set();
+        const suppressedKeySet = new Set();
+        let chunkError = null;
+
+        for (let idx = 0; idx < chunks.length; idx += 1) {
+          const chunk = chunks[idx];
+          try {
+            const res = await applyMutation.mutateAsync({
+              items: chunk,
+              expectedResetKey: resetKey,
+            });
+            const appliedList = res?.data?.applied || [];
+            const skippedList = res?.data?.skipped || [];
+            const failedList = res?.data?.failed || [];
+            const s = res?.data?.summary || {};
+            appliedCount += s.appliedCount || appliedList.length;
+            overwrittenCount += s.overwrittenCount || 0;
+            skippedCount += s.skippedCount || 0;
+            failedCount += s.failedCount || 0;
+            for (const a of appliedList) {
+              if (a.discordId) touchedMemberIds.add(a.discordId);
+              for (const k of a.clientKeys || []) appliedKeySet.add(k);
+            }
+            for (const sk of skippedList) {
+              for (const k of sk.clientKeys || []) suppressedKeySet.add(k);
+            }
+            for (const fl of failedList) {
+              if (fl.reason === 'WEEK_ROLLED_OVER') hasWeekRolledOver = true;
+              for (const k of fl.clientKeys || []) suppressedKeySet.add(k);
+            }
+          } catch (err) {
+            chunkError = err;
+            if (err?.code === 'WEEK_ROLLED_OVER') hasWeekRolledOver = true;
+            for (let rem = idx; rem < chunks.length; rem += 1) {
+              for (const it of chunks[rem]) {
+                if (it?.clientKey) suppressedKeySet.add(it.clientKey);
+              }
+            }
+            break;
+          }
+        }
+
+        if (appliedKeySet.size > 0) {
+          setUserUncheckedNewKeys((prev) => {
+            const next = new Set(prev);
+            for (const k of appliedKeySet) next.delete(k);
+            return next;
+          });
+          setUserCheckedOverrideKeys((prev) => {
+            const next = new Set(prev);
+            for (const k of appliedKeySet) next.delete(k);
+            return next;
+          });
+        }
+
+        if (source === 'manual') {
+          setAutoSuppressedKeys((prev) => {
+            if (prev.size === 0) return prev;
+            const next = new Set(prev);
+            for (const it of items) {
+              if (it?.clientKey) next.delete(it.clientKey);
+            }
+            for (const k of appliedKeySet) next.delete(k);
+            return next;
+          });
+        } else if (suppressedKeySet.size > 0) {
+          setAutoSuppressedKeys((prev) => {
+            const next = new Set(prev);
+            for (const k of suppressedKeySet) next.add(k);
+            return next;
+          });
+        }
+
+        const memberCount = touchedMemberIds.size;
+        const isAuthError =
+          chunkError?.status === 401 ||
+          chunkError?.status === 403 ||
+          chunkError?.code === 'UNAUTHENTICATED' ||
+          chunkError?.code === 'FORBIDDEN';
+
+        if (source === 'auto') {
+          if (isAuthError) {
+            setAutoApplyEnabled(false);
+            setAutoScheduled(false);
+            toast.error('Auto-Sync đã tự tắt do hết phiên đăng nhập.');
+            return;
+          }
+          if (hasWeekRolledOver) {
+            setAutoApplyEnabled(false);
+            setAutoScheduled(false);
+            void refetchSnapshot();
+            toast.info('Đã sang tuần reset mới — Auto-Sync đã tự tắt để tránh ghi nhầm.');
+            return;
+          }
+          if (chunkError) {
+            if (appliedCount > 0) {
+              toast.error(
+                `Auto-Sync đã ghi ${appliedCount} clear cho ${memberCount} member rồi tạm dừng: ${chunkError?.message || 'Lỗi mạng'}`,
+              );
+            } else {
+              toast.error(
+                `Auto-Sync tạm dừng cho các mục lỗi: ${chunkError?.message || 'Lỗi mạng'}`,
+              );
+            }
+            return;
+          }
+          if (appliedCount > 0) {
+            const extra = [
+              skippedCount > 0 ? `${skippedCount} bỏ qua` : '',
+              failedCount > 0 ? `${failedCount} lỗi` : '',
+            ]
+              .filter(Boolean)
+              .join(', ');
+            toast.success(
+              `Auto-Sync: đã ghi ${appliedCount} clear cho ${memberCount} member${extra ? ` (${extra})` : ''}.`,
+            );
+          } else if (failedCount > 0) {
+            toast.error(
+              `Auto-Sync: không ghi được ${failedCount} mục (đã tạm bỏ qua, có thể bấm Ghi vào DB thủ công).`,
+            );
+          }
+          return;
+        }
+
+        if (chunkError) {
+          if (appliedCount > 0) {
+            toast.error(
+              `Đã ghi ${appliedCount} clear cho ${memberCount} member trước khi dừng: ${chunkError?.message || 'Lỗi mạng'}`,
+            );
+          } else {
+            toast.error(chunkError?.message || 'Ghi dữ liệu vào MongoDB thất bại.');
+          }
+          return;
+        }
+
+        if (appliedCount > 0) {
+          const extra = [
+            overwrittenCount > 0 ? `${overwrittenCount} ghi đè mode` : '',
+            skippedCount > 0 ? `${skippedCount} bỏ qua` : '',
+            failedCount > 0 ? `${failedCount} lỗi` : '',
+          ]
+            .filter(Boolean)
+            .join(', ');
+          toast.success(
+            `Đã ghi ${appliedCount} clear cho ${memberCount} member${extra ? ` (${extra})` : ''}.`,
+          );
+        } else if (failedCount > 0) {
+          toast.error(`Không ghi được mục nào (${failedCount} lỗi).`);
+        } else {
+          toast.info(`Không có thay đổi mới (${skippedCount} mục đã đồng bộ hoặc lệch mode).`);
+        }
+      } finally {
+        applyInFlightRef.current = false;
+      }
+    },
+    [applyMutation, refetchSnapshot, resetKey],
+  );
+
   const handleApplySelected = async () => {
-    if (selectionStats.total === 0 || applyMutation.isPending) return;
+    if (selectionStats.total === 0 || applyInFlightRef.current || applyMutation.isPending) return;
     if (selectionStats.overwriteCount > 0) {
       const ok = window.confirm(
         `Bạn đang chọn ghi đè độ khó cho ${selectionStats.overwriteCount} mục đang có clear ở mode khác trong tuần này.\n\n(Hệ thống sẽ lưu lại mode gốc để tự hoàn về sau reset tuần sau nếu đủ iLvl.)\n\nTiếp tục ghi vào DB?`,
       );
       if (!ok) return;
     }
-
-    const chunks = [];
-    for (let i = 0; i < selectionStats.items.length; i += APPLY_BATCH_CHUNK_SIZE) {
-      chunks.push(selectionStats.items.slice(i, i + APPLY_BATCH_CHUNK_SIZE));
-    }
-
-    let appliedCount = 0;
-    let overwrittenCount = 0;
-    let skippedCount = 0;
-    let failedCount = 0;
-    const touchedMemberIds = new Set();
-    const appliedKeySet = new Set();
-    let chunkError = null;
-
-    for (const chunk of chunks) {
-      try {
-        const res = await applyMutation.mutateAsync({
-          items: chunk,
-          expectedResetKey: resetKey,
-        });
-        const appliedList = res?.data?.applied || [];
-        const s = res?.data?.summary || {};
-        appliedCount += s.appliedCount || appliedList.length;
-        overwrittenCount += s.overwrittenCount || 0;
-        skippedCount += s.skippedCount || 0;
-        failedCount += s.failedCount || 0;
-        for (const a of appliedList) {
-          if (a.discordId) touchedMemberIds.add(a.discordId);
-          for (const k of a.clientKeys || []) appliedKeySet.add(k);
-        }
-      } catch (err) {
-        chunkError = err;
-        break;
-      }
-    }
-
-    if (appliedKeySet.size > 0) {
-      setUserUncheckedNewKeys((prev) => {
-        const next = new Set(prev);
-        for (const k of appliedKeySet) next.delete(k);
-        return next;
-      });
-      setUserCheckedOverrideKeys((prev) => {
-        const next = new Set(prev);
-        for (const k of appliedKeySet) next.delete(k);
-        return next;
-      });
-    }
-
-    const memberCount = touchedMemberIds.size;
-    if (chunkError) {
-      if (appliedCount > 0) {
-        toast.error(
-          `Đã ghi ${appliedCount} clear cho ${memberCount} member trước khi dừng: ${chunkError?.message || 'Lỗi mạng'}`,
-        );
-      } else {
-        toast.error(chunkError?.message || 'Ghi dữ liệu vào MongoDB thất bại.');
-      }
-      return;
-    }
-
-    if (appliedCount > 0) {
-      const extra = [
-        overwrittenCount > 0 ? `${overwrittenCount} ghi đè mode` : '',
-        skippedCount > 0 ? `${skippedCount} bỏ qua` : '',
-        failedCount > 0 ? `${failedCount} lỗi` : '',
-      ]
-        .filter(Boolean)
-        .join(', ');
-      toast.success(
-        `Đã ghi ${appliedCount} clear cho ${memberCount} member${extra ? ` (${extra})` : ''}.`,
-      );
-    } else if (failedCount > 0) {
-      toast.error(`Không ghi được mục nào (${failedCount} lỗi).`);
-    } else {
-      toast.info(`Không có thay đổi mới (${skippedCount} mục đã đồng bộ hoặc lệch mode).`);
-    }
+    await executeApplyBatch(selectionStats.items, { source: 'manual' });
   };
+
+  useEffect(() => {
+    const ready =
+      autoApplyEnabled &&
+      Boolean(selectedFile) &&
+      Boolean(resetKey) &&
+      (!fileHandle || isWatching) &&
+      !isScanning &&
+      !snapshotLoading &&
+      !snapshotError &&
+      !scanError &&
+      !applyMutation.isPending &&
+      !applyInFlightRef.current &&
+      autoEligibleItems.length > 0;
+
+    if (!ready) {
+      setAutoScheduled(false);
+      return undefined;
+    }
+
+    setAutoScheduled(true);
+    const timer = window.setTimeout(() => {
+      setAutoScheduled(false);
+      void executeApplyBatch(autoEligibleItems, { source: 'auto' });
+    }, AUTO_APPLY_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+      setAutoScheduled(false);
+    };
+  }, [
+    applyMutation.isPending,
+    autoApplyEnabled,
+    autoEligibleItems,
+    executeApplyBatch,
+    fileHandle,
+    isScanning,
+    isWatching,
+    resetKey,
+    scanError,
+    selectedFile,
+    snapshotError,
+    snapshotLoading,
+  ]);
 
   const selectedRaidLabel =
     raidOptions.find((r) => r.raidKey === raidFilter)?.label || 'Tất cả Raid';
@@ -822,6 +1003,8 @@ export default function LocalSyncPage() {
         revision={revision}
         isWatching={isWatching}
         isScanning={isScanning || snapshotLoading}
+        autoApplyEnabled={autoApplyEnabled}
+        isAutoApplying={applyMutation.isPending && autoApplyEnabled}
         observerActive={observerActive}
         lastScanAt={lastScanAt}
         pendingRestore={pendingRestore}
@@ -832,6 +1015,7 @@ export default function LocalSyncPage() {
         onFileSelected={handleFileSelected}
         onReconnectSaved={handleReconnectSaved}
         onToggleWatch={() => setIsWatching((prev) => !prev)}
+        onToggleAutoApply={handleToggleAutoApply}
         onRescan={handleRescan}
         onDisconnect={handleDisconnect}
       />
@@ -1064,6 +1248,15 @@ export default function LocalSyncPage() {
                       )}
                       {' · '}
                       <span className="text-violet-300">{selectionStats.memberCount} member</span>)
+                      {autoApplyEnabled && autoEligibleItems.length > 0 && (
+                        <span className="ml-1.5 font-medium text-emerald-300">
+                          {applyMutation.isPending
+                            ? '· Đang tự động ghi...'
+                            : autoScheduled
+                              ? '· Tự động ghi sau 2 giây...'
+                              : ''}
+                        </span>
+                      )}
                     </p>
                   ) : (
                     <p className="text-zinc-400">

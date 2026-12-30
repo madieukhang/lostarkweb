@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Unplug,
   Upload,
+  Zap,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,8 @@ export default function FileWatchHeader({
   revision,
   isWatching,
   isScanning,
+  autoApplyEnabled = false,
+  isAutoApplying = false,
   observerActive,
   lastScanAt,
   pendingRestore,
@@ -48,6 +51,7 @@ export default function FileWatchHeader({
   onFileSelected,
   onReconnectSaved,
   onToggleWatch,
+  onToggleAutoApply,
   onRescan,
   onDisconnect,
 }) {
@@ -245,6 +249,12 @@ export default function FileWatchHeader({
                     File tĩnh (không tự quét)
                   </span>
                 )}
+                {autoApplyEnabled && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    <Zap className="h-2.5 w-2.5" />
+                    {isAutoApplying ? 'Đang tự ghi...' : 'Tự động ghi'}
+                  </span>
+                )}
               </div>
               <p className="mt-0.5 text-[11px] text-zinc-400">
                 {isScanning
@@ -281,6 +291,27 @@ export default function FileWatchHeader({
                     <span className="hidden sm:inline">Tiếp tục</span>
                   </>
                 )}
+              </Button>
+            )}
+            {typeof onToggleAutoApply === 'function' && (
+              <Button
+                type="button"
+                role="switch"
+                aria-checked={autoApplyEnabled}
+                variant="outline"
+                size="sm"
+                onClick={onToggleAutoApply}
+                title="Tự động ghi các clear mới an toàn sau 2 giây (không tự ghi đè lệch mode hoặc char trùng tên)"
+                className={`h-8 gap-1 px-2.5 text-xs transition ${
+                  autoApplyEnabled
+                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/20'
+                    : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
+                }`}
+              >
+                <Zap className={`h-3.5 w-3.5 ${autoApplyEnabled ? 'text-emerald-400' : 'text-zinc-400'}`} />
+                <span className="hidden sm:inline">
+                  {autoApplyEnabled ? 'Tự động ghi: BẬT' : 'Tự động ghi'}
+                </span>
               </Button>
             )}
             <Button
