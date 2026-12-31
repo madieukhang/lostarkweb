@@ -169,9 +169,9 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   const rawName = String(group.supportName || 'Support');
   const specLine = `${group.spec || group.className || 'Support'}${group.className && group.spec ? ` · ${group.className}` : ''}`;
   const raidText = String(group.raidLabel || '').slice(0, 24);
-  const brandLabel = 'LA General';
-  const logoSize = 15;
-  const brandGap = 5;
+  const brandLabel = 'General';
+  const logoSize = 18;
+  const brandGap = 6;
 
   const leftIconOffset = 16 + (classImg ? 36 : 0);
   measureCtx.font = `700 16px ${FONT_SANS}`;
@@ -180,7 +180,7 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   const rawSpecW = measureCtx.measureText(specLine).width;
   const leftRightEdge = leftIconOffset + Math.max(rawNameW, rawSpecW);
 
-  measureCtx.font = `600 11px ${FONT_SANS}`;
+  measureCtx.font = `600 13px ${FONT_SANS}`;
   const brandLabelW = Math.ceil(measureCtx.measureText(brandLabel).width);
   const centerBrandW = (logoImg ? logoSize + brandGap : 0) + brandLabelW;
 
@@ -223,16 +223,16 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ctx.lineTo(cardWidth, headerH + tblHeadH + 0.5);
   ctx.stroke();
 
-  // Header center: [LA] LA General brand mark (horizontally & vertically centered)
+  // Header center: [LA] General brand lockup (matching navbar logo)
   const centerStartX = Math.round((cardWidth - centerBrandW) / 2);
   const headerMidY = headerH / 2;
   if (logoImg) {
     ctx.drawImage(logoImg, centerStartX, headerMidY - logoSize / 2, logoSize, logoSize);
   }
-  ctx.font = `600 11px ${FONT_SANS}`;
+  ctx.font = `600 13px ${FONT_SANS}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#a1a1aa';
+  ctx.fillStyle = '#a78bfa';
   ctx.fillText(brandLabel, centerStartX + (logoImg ? logoSize + brandGap : 0), headerMidY + 0.5);
 
   // Header right: Raid pill (vertically centered)
