@@ -6,12 +6,54 @@ import {
   ExternalLink,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import ClassIcon from '@/components/ClassIcon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useClearAutoCooldownMutation } from '../queries';
+
+const LIST_FILTER_OPTIONS = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'whitelist', label: 'Whitelist' },
+  { id: 'blacklist', label: 'Blacklist' },
+];
+
+const STATUS_FILTER_OPTIONS = [
+  { id: 'all', label: 'Mọi trạng thái' },
+  { id: 'cooldown', label: 'Cooldown' },
+  { id: 'unanswered', label: 'Chờ Resend' },
+  { id: 'gates', label: 'Có Gate' },
+];
+
+function resolveSupportClassId(className) {
+  const key = String(className || '').trim().toLowerCase();
+  if (key === 'bard') return 'bard';
+  if (key === 'paladin' || key === 'holyknight') return 'holyknight';
+  if (key === 'artist' || key === 'yinyangshi') return 'yinyangshi';
+  if (key === 'valkyrie' || key === 'holyknight_female') return 'holyknight_female';
+  return '';
+}
+
+function getClassThresholdsForItem(item, whitelistConfig, blacklistConfig) {
+  const isWhitelist = item.listKind === 'whitelist';
+  const fallback = isWhitelist
+    ? { brand: 90, buffAtk: 90, identity: 60, identityZ2: 60 }
+    : { brand: 90, buffAtk: 90, identity: 50, identityZ2: 50 };
+  const map = (isWhitelist ? whitelistConfig : blacklistConfig)?.thresholds || {};
+  const targetKey = String(item.className || '').trim().toLowerCase();
+  const matchedKey = Object.keys(map).find((k) => k.toLowerCase() === targetKey);
+  return matchedKey ? { ...fallback, ...map[matchedKey] } : fallback;
+}
+
+function getStatColorClass(value, threshold) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'text-zinc-400';
+  if (value >= threshold) return 'text-emerald-300';
+  if (value >= threshold - 5) return 'text-amber-300';
+  return 'text-red-300';
+}
 
 function formatTime(iso) {
   if (!iso) return '—';
@@ -28,11 +70,20 @@ function isSafeExternalUrl(raw) {
   }
 }
 
-export default function AutoStatesPanel({ states, budgets, todayKey, summary }) {
+export default function AutoStatesPanel({
+  states,
+  budgets,
+  todayKey,
+  summary,
+  whitelistConfig,
+  blacklistConfig,
+}) {
   const [listFilter, setListFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [expandedId, setExpandedId] = useState(null);
+  const listPillRefs = useRef([]);
+  const statusPillRefs = useRef([]);
   const clearMutation = useClearAutoCooldownMutation();
 
   const mergedStates = useMemo(() => {
@@ -44,6 +95,40 @@ export default function AutoStatesPanel({ states, budgets, todayKey, summary }) 
       return tb - ta;
     });
   }, [states]);
+
+  const counts = useMemo(() => {
+    const out = {
+      all: mergedStates.length,
+      whitelist: 0,
+      blacklist: 0,
+      cooldown: 0,
+      unanswered: 0,
+      gates: 0,
+    };
+    for (const item of mergedStates) {
+      if (item.listKind === 'whitelist') out.whitelist += 1;
+      else if (item.listKind === 'blacklist') out.blacklist += 1;
+      if (item.rejectedActive || item.nearMissRejectedActive) out.cooldown += 1;
+      if (item.unanswered) out.unanswered += 1;
+      if (item.gateProgress && item.gateProgress.length > 0) out.gates += 1;
+    }
+    return out;
+  }, [mergedStates]);
+
+  const handleRadioKeyDown = (e, options, currentIdx, setter, refs) => {
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      nextIdx = (currentIdx + 1) % options.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      nextIdx = (currentIdx - 1 + options.length) % options.length;
+    }
+    if (nextIdx >= 0) {
+      setter(options[nextIdx].id);
+      refs.current[nextIdx]?.focus();
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -84,26 +169,50 @@ export default function AutoStatesPanel({ states, budgets, todayKey, summary }) 
 
   const nearMissBudget = budgets?.whitelistNearMiss || { todayUsed: 0, dailyCap: 5 };
   const blackBudget = budgets?.blacklist || { todayUsed: 0, dailyCap: 5 };
+  const nearMissPct = nearMissBudget.dailyCap > 0
+    ? Math.min(100, Math.round((nearMissBudget.todayUsed / nearMissBudget.dailyCap) * 100))
+    : 0;
+  const blackPct = blackBudget.dailyCap > 0
+    ? Math.min(100, Math.round((blackBudget.todayUsed / blackBudget.dailyCap) * 100))
+    : 0;
 
   return (
     <div className="space-y-4">
       {/* KPI Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-zinc-800/90 bg-[#111114] p-4">
+        <div className="relative overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#111114] p-4">
           <p className="text-[11px] uppercase tracking-wider text-zinc-500">
             Near-Miss hôm nay ({todayKey})
           </p>
           <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-amber-300">
             {nearMissBudget.todayUsed} / {nearMissBudget.dailyCap}
           </p>
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-[3px] bg-zinc-800/80"
+          >
+            <div
+              className="h-full bg-amber-400 transition-[width] duration-200"
+              style={{ width: `${nearMissPct}%` }}
+            />
+          </div>
         </div>
-        <div className="rounded-2xl border border-zinc-800/90 bg-[#111114] p-4">
+        <div className="relative overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#111114] p-4">
           <p className="text-[11px] uppercase tracking-wider text-zinc-500">
             Auto-Blacklist hôm nay ({todayKey})
           </p>
           <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-red-300">
             {blackBudget.todayUsed} / {blackBudget.dailyCap}
           </p>
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-[3px] bg-zinc-800/80"
+          >
+            <div
+              className="h-full bg-red-400 transition-[width] duration-200"
+              style={{ width: `${blackPct}%` }}
+            />
+          </div>
         </div>
         <div className="rounded-2xl border border-zinc-800/90 bg-[#111114] p-4">
           <p className="text-[11px] uppercase tracking-wider text-zinc-500">Đang Cooldown</p>
@@ -122,38 +231,104 @@ export default function AutoStatesPanel({ states, budgets, todayKey, summary }) 
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-zinc-800/90 bg-[#111114] p-3">
-        <div className="relative min-w-[200px] flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-800/90 bg-[#111114] p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="radiogroup"
+            aria-label="Lọc theo danh sách"
+            className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-white/10 bg-zinc-950/75 p-0.5"
+          >
+            {LIST_FILTER_OPTIONS.map((opt, idx) => {
+              const active = listFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  ref={(el) => {
+                    listPillRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  tabIndex={active ? 0 : -1}
+                  onKeyDown={(e) =>
+                    handleRadioKeyDown(e, LIST_FILTER_OPTIONS, idx, setListFilter, listPillRefs)
+                  }
+                  onClick={() => setListFilter(opt.id)}
+                  className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition ${
+                    active
+                      ? 'bg-zinc-800 text-white shadow-sm'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  <span className="font-mono text-[10px] tabular-nums opacity-75">
+                    {counts[opt.id]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div aria-hidden="true" className="hidden h-5 border-l border-white/10 sm:block" />
+
+          <div
+            role="radiogroup"
+            aria-label="Lọc theo trạng thái"
+            className="inline-flex min-h-9 flex-wrap items-center gap-0.5 rounded-xl border border-white/10 bg-zinc-950/75 p-0.5"
+          >
+            {STATUS_FILTER_OPTIONS.map((opt, idx) => {
+              const active = statusFilter === opt.id;
+              const pillCount = opt.id === 'all' ? counts.all : counts[opt.id];
+              return (
+                <button
+                  key={opt.id}
+                  ref={(el) => {
+                    statusPillRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  tabIndex={active ? 0 : -1}
+                  onKeyDown={(e) =>
+                    handleRadioKeyDown(e, STATUS_FILTER_OPTIONS, idx, setStatusFilter, statusPillRefs)
+                  }
+                  onClick={() => setStatusFilter(opt.id)}
+                  className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition ${
+                    active
+                      ? 'bg-violet-500/15 text-violet-100 ring-1 ring-violet-500/40'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  <span className="font-mono text-[10px] tabular-nums opacity-75">
+                    {pillCount}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="relative min-w-[200px] flex-1 sm:max-w-[260px]">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tìm tên support hoặc class..."
-            className="h-8 w-full rounded-lg border border-zinc-800 bg-zinc-950/80 pl-8 pr-3 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-500"
+            className="h-9 w-full rounded-lg border border-white/10 bg-zinc-950/75 pl-8 pr-7 text-xs text-white placeholder-zinc-500 outline-none focus:border-violet-500"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Xóa tìm kiếm"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
-
-        <select
-          value={listFilter}
-          onChange={(e) => setListFilter(e.target.value)}
-          className="h-8 rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 text-xs text-zinc-200 outline-none focus:border-violet-500"
-        >
-          <option value="all">Tất cả danh sách</option>
-          <option value="whitelist">Auto-Whitelist</option>
-          <option value="blacklist">Auto-Blacklist</option>
-        </select>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-8 rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 text-xs text-zinc-200 outline-none focus:border-violet-500"
-        >
-          <option value="all">Mọi trạng thái</option>
-          <option value="cooldown">Đang Cooldown</option>
-          <option value="unanswered">Chờ Resend</option>
-          <option value="gates">Có Gate Progress</option>
-        </select>
       </div>
 
       {/* State list */}
@@ -167,11 +342,14 @@ export default function AutoStatesPanel({ states, budgets, todayKey, summary }) 
             {filtered.map((item) => {
               const rowKey = `${item.listKind}:${item.nameKey}`;
               const expanded = expandedId === rowKey;
+              const classId = resolveSupportClassId(item.className);
+              const thresholds = getClassThresholdsForItem(item, whitelistConfig, blacklistConfig);
               return (
                 <div key={rowKey} className="transition hover:bg-zinc-900/40">
                   <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                     <button
                       type="button"
+                      aria-expanded={expanded}
                       onClick={() => setExpandedId(expanded ? null : rowKey)}
                       className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                     >
@@ -180,6 +358,7 @@ export default function AutoStatesPanel({ states, budgets, todayKey, summary }) 
                       ) : (
                         <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
                       )}
+                      {classId && <ClassIcon classId={classId} size="sm" />}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate text-sm font-semibold text-white">
@@ -206,7 +385,7 @@ export default function AutoStatesPanel({ states, budgets, todayKey, summary }) 
                             </Badge>
                           )}
                           {item.nearMissRejectedActive && (
-                            <Badge className="border-amber-500/35 bg-amber-500/15 text-[10px] text-amber-200">
+                            <Badge className="border-amber-500/30 bg-amber-500/15 text-[10px] text-amber-200">
                               Skip near-miss
                             </Badge>
                           )}
@@ -328,20 +507,39 @@ export default function AutoStatesPanel({ states, budgets, todayKey, summary }) 
                             <tbody className="divide-y divide-zinc-800/50 font-mono">
                               {item.gateProgress.map((g, idx) => (
                                 <tr key={`${g.raid}-${g.gate}-${idx}`} className="text-zinc-300">
-                                  <td className="py-1.5 pr-3 font-sans">
+                                  <td className="whitespace-nowrap py-1.5 pr-3 font-sans">
                                     {g.raid} · {g.gate}
                                   </td>
-                                  <td className="py-1.5 pr-3 text-zinc-400">{g.weekKey || '—'}</td>
-                                  <td className="py-1.5 pr-3">{g.brandPct ?? '—'}%</td>
-                                  <td className="py-1.5 pr-3">{g.buffAtkPct ?? '—'}%</td>
-                                  <td className="py-1.5 pr-3">
-                                    {g.identityPct ?? '—'}%
-                                    {g.identityZ2Pct !== null ? ` / Z2 ${g.identityZ2Pct}%` : ''}
+                                  <td className="whitespace-nowrap py-1.5 pr-3 text-zinc-400">
+                                    {g.weekKey || '—'}
+                                  </td>
+                                  <td
+                                    className={`whitespace-nowrap py-1.5 pr-3 tabular-nums ${getStatColorClass(g.brandPct, thresholds.brand)}`}
+                                  >
+                                    {g.brandPct ?? '—'}%
+                                  </td>
+                                  <td
+                                    className={`whitespace-nowrap py-1.5 pr-3 tabular-nums ${getStatColorClass(g.buffAtkPct, thresholds.buffAtk)}`}
+                                  >
+                                    {g.buffAtkPct ?? '—'}%
+                                  </td>
+                                  <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums">
+                                    <span className={getStatColorClass(g.identityPct, thresholds.identity)}>
+                                      {g.identityPct ?? '—'}%
+                                    </span>
+                                    {typeof g.identityZ2Pct === 'number' && (
+                                      <span className="text-zinc-500">
+                                        {' / Z2 '}
+                                        <span className={getStatColorClass(g.identityZ2Pct, thresholds.identityZ2)}>
+                                          {g.identityZ2Pct}%
+                                        </span>
+                                      </span>
+                                    )}
                                   </td>
                                   <td className="py-1.5 pr-3 font-sans text-zinc-400">
                                     {g.tier || g.branch || ''}
-                                    {g.shortfallPct !== null ? ` (-${g.shortfallPct}pt)` : ''}
-                                    {g.deaths !== null ? ` · ${g.deaths} death` : ''}
+                                    {g.shortfallPct != null ? ` (-${g.shortfallPct}pt)` : ''}
+                                    {g.deaths != null ? ` · ${g.deaths} death` : ''}
                                   </td>
                                   <td className="py-1.5">
                                     {g.logsUrl && isSafeExternalUrl(g.logsUrl) ? (
@@ -349,6 +547,7 @@ export default function AutoStatesPanel({ states, budgets, todayKey, summary }) 
                                         href={g.logsUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
+                                        aria-label={`Mở log ${g.raid} ${g.gate}`}
                                         className="inline-flex items-center gap-1 text-violet-300 hover:underline"
                                       >
                                         <ExternalLink className="h-3 w-3" />

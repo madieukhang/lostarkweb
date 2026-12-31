@@ -355,6 +355,8 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .border-emerald-500\/30,
 .admin-root[data-admin-theme="light"] .border-emerald-500\/35,
 .admin-root[data-admin-theme="light"] .border-emerald-500\/40 { border-color: #a7f3d0; }
+.admin-root[data-admin-theme="light"] .border-l-emerald-500 { border-left-color: #10b981; }
+.admin-root[data-admin-theme="light"] .border-l-red-500 { border-left-color: #ef4444; }
 
 .admin-root[data-admin-theme="light"] .text-amber-200,
 .admin-root[data-admin-theme="light"] .text-amber-300,
@@ -623,6 +625,17 @@ body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-cont
     0 20px 44px -12px rgba(0, 0, 0, 0.8),
     0 0 0 1px rgba(139, 92, 246, 0.32),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.admin-root .admin-number-no-spin::-webkit-outer-spin-button,
+.admin-root .admin-number-no-spin::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.admin-root .admin-number-no-spin {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 /* Clean Light overrides for Local Log Sync controls */
