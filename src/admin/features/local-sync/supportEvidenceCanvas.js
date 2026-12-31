@@ -143,9 +143,10 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
 
   const gates = Array.isArray(group.gates) ? group.gates : [];
   const isBard = group.className === 'Bard';
-  const cardWidth = isBard ? CARD_WIDTH_BARD : CARD_WIDTH_STANDARD;
+  const baseWidth = isBard ? CARD_WIDTH_BARD : CARD_WIDTH_STANDARD;
+  const maxCardWidth = 620;
   const accent = ACCENT_COLORS[targetType] || ACCENT_COLORS.white;
-  const headerH = 58;
+  const headerH = 56;
   const tblHeadH = 28;
   const rowH = 29;
   const bottomPad = 4;
@@ -162,6 +163,39 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ]);
 
   const canvas = document.createElement('canvas');
+  const measureCtx = canvas.getContext('2d');
+
+  // Measure header text first so long names widen the card cleanly before ellipsis
+  const rawName = String(group.supportName || 'Support');
+  const specLine = `${group.spec || group.className || 'Support'}${group.className && group.spec ? ` · ${group.className}` : ''}`;
+  const raidText = String(group.raidLabel || '').slice(0, 24);
+  const brandLabel = 'LA General';
+  const logoSize = 15;
+  const brandGap = 5;
+
+  const leftIconOffset = 16 + (classImg ? 36 : 0);
+  measureCtx.font = `700 16px ${FONT_SANS}`;
+  const rawNameW = measureCtx.measureText(rawName).width;
+  measureCtx.font = `400 11px ${FONT_SANS}`;
+  const rawSpecW = measureCtx.measureText(specLine).width;
+  const leftRightEdge = leftIconOffset + Math.max(rawNameW, rawSpecW);
+
+  measureCtx.font = `600 11px ${FONT_SANS}`;
+  const brandLabelW = Math.ceil(measureCtx.measureText(brandLabel).width);
+  const centerBrandW = (logoImg ? logoSize + brandGap : 0) + brandLabelW;
+
+  measureCtx.font = `600 10.5px ${FONT_SANS}`;
+  const raidW = raidText ? Math.ceil(measureCtx.measureText(raidText).width) + 14 : 0;
+  const rightEdgeW = 16 + raidW;
+
+  const neededWidth = Math.ceil(
+    Math.max(
+      2 * (leftRightEdge + 20) + centerBrandW,
+      2 * (rightEdgeW + 20) + centerBrandW,
+    ),
+  );
+  const cardWidth = Math.min(maxCardWidth, Math.max(baseWidth, neededWidth));
+
   canvas.width = cardWidth * CARD_DPI;
   canvas.height = totalH * CARD_DPI;
   const ctx = canvas.getContext('2d');
@@ -189,74 +223,71 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ctx.lineTo(cardWidth, headerH + tblHeadH + 0.5);
   ctx.stroke();
 
-  // Header right line 1: Raid pill
-  const raidText = String(group.raidLabel || '').slice(0, 24);
-  let raidStartX = cardWidth - 16;
+  // Header center: [LA] LA General brand mark (horizontally & vertically centered)
+  const centerStartX = Math.round((cardWidth - centerBrandW) / 2);
+  const headerMidY = headerH / 2;
+  if (logoImg) {
+    ctx.drawImage(logoImg, centerStartX, headerMidY - logoSize / 2, logoSize, logoSize);
+  }
+  ctx.font = `600 11px ${FONT_SANS}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#a1a1aa';
+  ctx.fillText(brandLabel, centerStartX + (logoImg ? logoSize + brandGap : 0), headerMidY + 0.5);
+
+  // Header right: Raid pill (vertically centered)
   if (raidText) {
-    ctx.font = `600 10.5px ${FONT_SANS}`;
-    const raidW = Math.ceil(ctx.measureText(raidText).width) + 14;
-    raidStartX = cardWidth - 16 - raidW;
-    drawPill(ctx, raidText, raidStartX, 11, {
+    drawPill(ctx, raidText, cardWidth - 16 - raidW, 17, {
       bg: 'rgba(139,92,246,0.16)',
       bd: 'rgba(139,92,246,0.40)',
       tx: '#ddd6fe',
       font: `600 10.5px ${FONT_SANS}`,
       px: 7,
-      h: 20,
+      h: 22,
     });
   }
 
-  // Header right line 2: [LA] LA General brand mark (right-aligned under Raid pill)
-  const brandLabel = 'LA General';
-  ctx.font = `600 10px ${FONT_SANS}`;
-  const brandLabelW = Math.ceil(ctx.measureText(brandLabel).width);
-  const logoSize = 13;
-  const brandTotalW = (logoImg ? logoSize + 4 : 0) + brandLabelW;
-  const brandStartX = cardWidth - 16 - brandTotalW;
-  const brandMidY = 42;
-  if (logoImg) {
-    ctx.drawImage(logoImg, brandStartX, brandMidY - logoSize / 2, logoSize, logoSize);
-  }
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#71717a';
-  ctx.fillText(brandLabel, brandStartX + (logoImg ? logoSize + 4 : 0), brandMidY + 0.5);
-
-  // Header left: class icon + character name + spec
+  // Header left: class icon + character name + spec (guarded against center brand)
   let cursorX = 16;
   if (classImg) {
-    ctx.drawImage(classImg, cursorX, 15, 28, 28);
+    ctx.drawImage(classImg, cursorX, 14, 28, 28);
     cursorX += 36;
   }
-  const maxNameW = Math.max(80, raidStartX - cursorX - 10);
+  const maxLeftW = Math.max(60, centerStartX - cursorX - 12);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f4f4f5';
   ctx.font = `700 16px ${FONT_SANS}`;
-  const displayName = fitTextWithEllipsis(ctx, group.supportName || 'Support', maxNameW);
-  ctx.fillText(displayName, cursorX, 26);
+  ctx.fillText(fitTextWithEllipsis(ctx, rawName, maxLeftW), cursorX, 25);
 
-  const maxSpecW = Math.max(80, brandStartX - cursorX - 10);
   ctx.fillStyle = '#a1a1aa';
   ctx.font = `400 11px ${FONT_SANS}`;
-  const specLine = `${group.spec || group.className || 'Support'}${group.className && group.spec ? ` · ${group.className}` : ''}`;
-  ctx.fillText(fitTextWithEllipsis(ctx, specLine, maxSpecW), cursorX, 44);
+  ctx.fillText(fitTextWithEllipsis(ctx, specLine, maxLeftW), cursorX, 43);
 
-  // Table column positions (tight & balanced)
-  const cols = isBard
+  // Table column positions (distributed proportionally across cardWidth)
+  const buffDefs = isBard
     ? [
-        { key: 'gate', x: 20, align: 'left', label: 'GATE' },
-        { key: 'brand', x: 140, align: 'center', label: 'Brand', img: brandImg },
-        { key: 'atk', x: 238, align: 'center', label: 'Atk', img: atkImg },
-        { key: 'id', x: 336, align: 'center', label: 'Z1', img: idImg },
-        { key: 'z2', x: 440, align: 'center', label: 'Z2', img: z2Img },
+        { key: 'brand', label: 'Brand', img: brandImg },
+        { key: 'atk', label: 'Atk', img: atkImg },
+        { key: 'id', label: 'Z1', img: idImg },
+        { key: 'z2', label: 'Z2', img: z2Img },
       ]
     : [
-        { key: 'gate', x: 20, align: 'left', label: 'GATE' },
-        { key: 'brand', x: 148, align: 'center', label: 'Brand', img: brandImg },
-        { key: 'atk', x: 258, align: 'center', label: 'Atk', img: atkImg },
-        { key: 'id', x: 372, align: 'center', label: 'Identity', img: idImg },
+        { key: 'brand', label: 'Brand', img: brandImg },
+        { key: 'atk', label: 'Atk', img: atkImg },
+        { key: 'id', label: 'Identity', img: idImg },
       ];
+  const buffAreaStart = 96;
+  const buffAreaEnd = cardWidth - 16;
+  const slotW = (buffAreaEnd - buffAreaStart) / buffDefs.length;
+  const cols = [
+    { key: 'gate', x: 20, align: 'left', label: 'GATE' },
+    ...buffDefs.map((def, i) => ({
+      ...def,
+      x: Math.round(buffAreaStart + slotW * (i + 0.5)),
+      align: 'center',
+    })),
+  ];
 
   // Table header
   const headMidY = headerH + tblHeadH / 2;
