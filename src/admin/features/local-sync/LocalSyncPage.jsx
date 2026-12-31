@@ -8,32 +8,57 @@ import {
   EyeOff,
   Loader2,
   Search,
+  ShieldCheck,
   Swords,
   Users,
   X,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useAutoListOverview } from '../auto-list/queries';
 import EncounterTimelineList from './components/EncounterTimelineList';
 import FileWatchHeader from './components/FileWatchHeader';
 import LocalSyncKpiBar from './components/LocalSyncKpiBar';
 import MemberClearList from './components/MemberClearList';
-import { computeAdminLocalSyncView, computeWeeklyResetStartMs } from './diffEngine';
-import { useLocalSyncApplyMutation, useLocalSyncSnapshot } from './queries';
+import SupportPugPanel from './components/SupportPugPanel';
+import {
+  buildCatalogIndexes,
+  computeAdminLocalSyncView,
+  computeWeeklyResetStartMs,
+  getRaidGateForBoss,
+  normalizeDifficulty,
+} from './diffEngine';
+import {
+  LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY,
+  useLocalSyncApplyMutation,
+  useLocalSyncSnapshot,
+  useSupportEntriesLookup,
+} from './queries';
 import { runWeeklyEncounterQuery } from './sqlite/encounterQuery';
 import {
   createFileChangeMonitor,
   createLatestOnlyRunner,
+  fileRevisionKey,
   readFileHandleSnapshot,
   readFileRevision,
   sameFileRevision,
 } from './sqlite/fileChangeMonitor';
 import { clearHandle, saveHandle, tryRestoreForUser } from './sqlite/filePersistence';
 import { openReadonlySqlite, warmupSqliteRuntime } from './sqlite/sqliteRuntime';
+import {
+  hasEligibleSupportPreviewRow,
+  querySupportBuffCandidates,
+} from './sqlite/supportBuffQuery';
+import {
+  buildPugSupportGroups,
+  collectRegisteredCharacterNameSet,
+  normalizeNameKey,
+} from './supportEvaluator';
 
 const STATUS_PILLS = [
   { id: 'actionable', label: 'Cần xử lý' },
@@ -45,6 +70,7 @@ const STATUS_PILLS = [
 const VIEW_TABS = [
   { id: 'member', label: 'Theo Member', Icon: Users },
   { id: 'encounter', label: 'Theo Trận Party', Icon: Swords },
+  { id: 'support', label: 'Support PUG', Icon: ShieldCheck },
 ];
 
 const APPLY_BATCH_CHUNK_SIZE = 100;
@@ -102,6 +128,7 @@ export default function LocalSyncPage() {
   const managerDiscordId =
     outletContext?.manager?.sub || outletContext?.manager?.discordId || '';
 
+  const queryClient = useQueryClient();
   const {
     data: snapshotRes,
     isLoading: snapshotLoading,
@@ -110,9 +137,12 @@ export default function LocalSyncPage() {
     error: snapshotErrObj,
     refetch: refetchSnapshot,
   } = useLocalSyncSnapshot();
+  const { data: autoListRes } = useAutoListOverview();
   const { mutateAsync: applyBatchAsync, isPending: isApplying } = useLocalSyncApplyMutation();
 
   const snapshot = snapshotRes?.data || null;
+  const whitelistConfig = autoListRes?.data?.whitelistConfig || null;
+  const blacklistConfig = autoListRes?.data?.blacklistConfig || null;
   const resetKey = snapshotRes?.meta?.resetKey || '';
   const weekStartMs = snapshotRes?.meta?.weekStartMs || computeWeeklyResetStartMs();
 
@@ -151,6 +181,13 @@ export default function LocalSyncPage() {
   const [sessionHistory, setSessionHistory] = useState([]);
   const [liveScanSeq, setLiveScanSeq] = useState(0);
 
+  // Lazy PUG Support buff extraction state (runs only when tab "Support PUG" is opened)
+  const [supportCandidates, setSupportCandidates] = useState([]);
+  const [isSupportScanning, setIsSupportScanning] = useState(false);
+  const [supportScanError, setSupportScanError] = useState('');
+  const [supportUnsupportedReason, setSupportUnsupportedReason] = useState('');
+  const [supportHasEligible, setSupportHasEligible] = useState(false);
+
   const monitorRef = useRef(null);
   const fileHandleRef = useRef(null);
   const fileRef = useRef(null);
@@ -159,14 +196,20 @@ export default function LocalSyncPage() {
   const weekStartMsRef = useRef(weekStartMs);
   const prevWeekStartMsRef = useRef(weekStartMs);
   const bossNamesRef = useRef(DEFAULT_ENDGAME_BOSS_NAMES);
+  const catalogRef = useRef(snapshot?.catalog || null);
   const lastLiveRefetchRef = useRef(0);
   const prevNewCountRef = useRef(null);
   const lastNotifiedScanSeqRef = useRef(0);
+  const lastSupportScanKeyRef = useRef('');
   const statusPillRefs = useRef([]);
 
   useEffect(() => {
     weekStartMsRef.current = weekStartMs;
   }, [weekStartMs]);
+
+  useEffect(() => {
+    catalogRef.current = snapshot?.catalog || null;
+  }, [snapshot?.catalog]);
 
   useEffect(() => {
     const pairs = snapshot?.catalog?.bossToRaidGate;
@@ -219,6 +262,89 @@ export default function LocalSyncPage() {
       return { queryResult, file, rev };
     });
   }
+
+  const supportScanRunnerRef = useRef(null);
+  if (!supportScanRunnerRef.current) {
+    supportScanRunnerRef.current = createLatestOnlyRunner(async ({ file, weekFloor }, context) => {
+      const checkSuperseded = () => {
+        if (context?.signal?.aborted || !context.isCurrent() || !isMountedRef.current) {
+          const err = new Error('support scan superseded');
+          err.name = 'AbortError';
+          throw err;
+        }
+      };
+
+      checkSuperseded();
+      const indexes = buildCatalogIndexes(catalogRef.current || {});
+      const resolveRaidGate = (boss, difficulty) => {
+        const gateInfo = getRaidGateForBoss(boss, indexes);
+        if (!gateInfo) return null;
+        const modeKey = normalizeDifficulty(difficulty, indexes);
+        if (!modeKey) return null;
+        return { raidKey: gateInfo.raidKey, difficulty: modeKey, gate: gateInfo.gate };
+      };
+
+      return openReadonlySqlite(
+        file,
+        (sqlite3, db) =>
+          querySupportBuffCandidates(sqlite3, db, {
+            weekStartMs: weekFloor,
+            resolveRaidGate,
+            checkSuperseded,
+          }),
+        { checkSuperseded },
+      );
+    });
+  }
+
+  const runSupportScan = useCallback(
+    async ({ force = false } = {}) => {
+      const file = fileRef.current;
+      if (!file || !revision?.sqlite || !isMountedRef.current) return;
+
+      const scanKey = `${file.name}:${fileRevisionKey(revision)}:${weekStartMs}:${rawRows.length}:${lastScanAt || 0}`;
+      if (!force && lastSupportScanKeyRef.current === scanKey) return;
+
+      const hasEligible = hasEligibleSupportPreviewRow(rawRows, snapshot?.catalog);
+      if (lastScanAt !== null && !hasEligible) {
+        lastSupportScanKeyRef.current = scanKey;
+        setSupportHasEligible(false);
+        setSupportCandidates([]);
+        setSupportScanError('');
+        setSupportUnsupportedReason('');
+        return;
+      }
+
+      setIsSupportScanning(true);
+      setSupportScanError('');
+      setSupportUnsupportedReason('');
+      setSupportHasEligible(true);
+      try {
+        const outcome = await supportScanRunnerRef.current.request({
+          file,
+          weekFloor: weekStartMs,
+        });
+        if (!isMountedRef.current || outcome?.status !== 'completed') return;
+        const res = outcome.result;
+        lastSupportScanKeyRef.current = scanKey;
+        if (res?.supported === false) {
+          setSupportCandidates([]);
+          setSupportUnsupportedReason(res.reason || 'unsupported_schema');
+        } else {
+          setSupportCandidates(Array.isArray(res?.candidates) ? res.candidates : []);
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError' || !isMountedRef.current) return;
+        console.error('[admin/local-sync] support buff scan failed:', err);
+        setSupportScanError(err?.message || 'Lỗi khi giải nén buff Support.');
+      } finally {
+        if (isMountedRef.current && supportScanRunnerRef.current?.isIdle()) {
+          setIsSupportScanning(false);
+        }
+      }
+    },
+    [lastScanAt, rawRows, revision, snapshot?.catalog, weekStartMs],
+  );
 
   const runScan = useCallback(async (file, handle, knownRev = null, { fromLiveWatch = false } = {}) => {
     if (!file || !isMountedRef.current) return;
@@ -340,6 +466,7 @@ export default function LocalSyncPage() {
       isMountedRef.current = false;
       stopMonitor();
       scanRunnerRef.current?.invalidate();
+      supportScanRunnerRef.current?.invalidate();
     };
   }, [managerDiscordId, runScan, stopMonitor]);
 
@@ -381,6 +508,12 @@ export default function LocalSyncPage() {
       prevNewCountRef.current = null;
       lastNotifiedScanSeqRef.current = 0;
       setLiveScanSeq(0);
+      supportScanRunnerRef.current?.invalidate();
+      lastSupportScanKeyRef.current = '';
+      setSupportCandidates([]);
+      setSupportScanError('');
+      setSupportUnsupportedReason('');
+      setSupportHasEligible(false);
       if (handle && managerDiscordId) {
         await saveHandle({ discordId: managerDiscordId, handle, fileName: file.name });
       }
@@ -465,8 +598,88 @@ export default function LocalSyncPage() {
     prevNewCountRef.current = null;
     lastNotifiedScanSeqRef.current = 0;
     setLiveScanSeq(0);
+    supportScanRunnerRef.current?.invalidate();
+    lastSupportScanKeyRef.current = '';
+    setSupportCandidates([]);
+    setSupportScanError('');
+    setSupportUnsupportedReason('');
+    setSupportHasEligible(false);
+    setIsSupportScanning(false);
     await clearHandle();
   }, [stopMonitor]);
+
+  // Trigger lazy PUG Support buff extraction only when Tab 3 is active
+  useEffect(() => {
+    if (activeTab !== 'support' || !selectedFile || !revision?.sqlite || isScanning) return;
+    if (!snapshot?.catalog) return;
+    void runSupportScan();
+  }, [activeTab, isScanning, revision, runSupportScan, selectedFile, snapshot?.catalog]);
+
+  // Unique PUG support names (guild members excluded) for MongoDB list cross-check
+  const pugSupportLookupNames = useMemo(() => {
+    if (supportCandidates.length === 0) return [];
+    const registered = collectRegisteredCharacterNameSet(snapshot);
+    const seen = new Set();
+    const out = [];
+    for (const c of supportCandidates) {
+      const name = String(c?.support?.name || '').trim();
+      const key = normalizeNameKey(name);
+      if (!key || seen.has(key) || registered.has(key)) continue;
+      seen.add(key);
+      out.push(name);
+    }
+    return out;
+  }, [snapshot, supportCandidates]);
+
+  const {
+    data: supportLookupRes,
+    isFetching: supportLookupFetching,
+  } = useSupportEntriesLookup(activeTab === 'support' ? pugSupportLookupNames : []);
+
+  const pugSupportView = useMemo(
+    () =>
+      buildPugSupportGroups({
+        candidates: supportCandidates,
+        snapshot,
+        whitelistConfig,
+        blacklistConfig,
+        existingByName: supportLookupRes?.data?.byName || {},
+      }),
+    [blacklistConfig, snapshot, supportCandidates, supportLookupRes?.data?.byName, whitelistConfig],
+  );
+
+  const filteredPugSupport = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const groups = pugSupportView.groups.filter((g) => {
+      if (raidFilter && g.raidKey !== raidFilter) return false;
+      if (q) {
+        const haystack = [g.supportName, g.className, g.spec, g.raidLabel].join(' ').toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+    const summary = {
+      total: groups.length,
+      actionable: 0,
+      whitelist: 0,
+      near: 0,
+      blacklist: 0,
+      partial: 0,
+      neutral: 0,
+      listed: 0,
+      skippedGuildCount: pugSupportView.summary.skippedGuildCount,
+    };
+    for (const g of groups) {
+      if (g.isActionable) summary.actionable += 1;
+      if (g.existing) summary.listed += 1;
+      if (g.verdict === 'whitelist') summary.whitelist += 1;
+      else if (g.verdict === 'near') summary.near += 1;
+      else if (g.verdict === 'blacklist') summary.blacklist += 1;
+      else if (g.verdict === 'partial') summary.partial += 1;
+      else summary.neutral += 1;
+    }
+    return { groups, summary };
+  }, [pugSupportView, raidFilter, searchQuery]);
 
   // Compute diff & both views
   const view = useMemo(
@@ -1100,8 +1313,12 @@ export default function LocalSyncPage() {
     }
   };
 
-  const getTabCount = (id) =>
-    id === 'member' ? filteredMemberGroups.length : filteredEncounters.length;
+  const getTabCount = (id) => {
+    if (id === 'member') return filteredMemberGroups.length;
+    if (id === 'encounter') return filteredEncounters.length;
+    if (filteredPugSupport.summary.actionable > 0) return filteredPugSupport.summary.actionable;
+    return filteredPugSupport.summary.total;
+  };
 
   const getStatusPillCount = (id) => {
     if (activeTab === 'encounter') {
@@ -1228,42 +1445,46 @@ export default function LocalSyncPage() {
                   })}
                 </div>
 
-                <div aria-hidden="true" className="hidden h-5 border-l border-white/10 sm:block" />
+                {activeTab !== 'support' && (
+                  <>
+                    <div aria-hidden="true" className="hidden h-5 border-l border-white/10 sm:block" />
 
-                {/* Status Filter Pills */}
-                <div
-                  role="radiogroup"
-                  aria-label="Lọc theo trạng thái"
-                  className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-white/10 bg-zinc-950/75 p-0.5"
-                >
-                  {STATUS_PILLS.map((pill, idx) => {
-                    const active = statusFilter === pill.id;
-                    return (
-                      <button
-                        key={pill.id}
-                        ref={(el) => {
-                          statusPillRefs.current[idx] = el;
-                        }}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        tabIndex={active ? 0 : -1}
-                        onClick={() => setStatusFilter(pill.id)}
-                        onKeyDown={(e) => handleStatusPillKeyDown(e, pill.id)}
-                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition ${
-                          active
-                            ? 'bg-violet-600/25 text-violet-100 ring-1 ring-violet-500/40'
-                            : 'text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        <span>{pill.label}</span>
-                        <span className="font-mono text-[10px] tabular-nums opacity-75">
-                          {getStatusPillCount(pill.id)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                    {/* Status Filter Pills */}
+                    <div
+                      role="radiogroup"
+                      aria-label="Lọc theo trạng thái"
+                      className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-white/10 bg-zinc-950/75 p-0.5"
+                    >
+                      {STATUS_PILLS.map((pill, idx) => {
+                        const active = statusFilter === pill.id;
+                        return (
+                          <button
+                            key={pill.id}
+                            ref={(el) => {
+                              statusPillRefs.current[idx] = el;
+                            }}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            tabIndex={active ? 0 : -1}
+                            onClick={() => setStatusFilter(pill.id)}
+                            onKeyDown={(e) => handleStatusPillKeyDown(e, pill.id)}
+                            className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition ${
+                              active
+                                ? 'bg-violet-600/25 text-violet-100 ring-1 ring-violet-500/40'
+                                : 'text-zinc-400 hover:text-zinc-200'
+                            }`}
+                          >
+                            <span>{pill.label}</span>
+                            <span className="font-mono text-[10px] tabular-nums opacity-75">
+                              {getStatusPillCount(pill.id)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -1321,19 +1542,21 @@ export default function LocalSyncPage() {
                   </PopoverContent>
                 </Popover>
 
-                <button
-                  type="button"
-                  aria-pressed={coRaidOnly}
-                  onClick={() => setCoRaidOnly((prev) => !prev)}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
-                    coRaidOnly
-                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
-                      : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
-                  }`}
-                >
-                  <Users className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">Đi cùng member</span>
-                </button>
+                {activeTab !== 'support' && (
+                  <button
+                    type="button"
+                    aria-pressed={coRaidOnly}
+                    onClick={() => setCoRaidOnly((prev) => !prev)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                      coRaidOnly
+                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+                        : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
+                    }`}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span className="hidden md:inline">Đi cùng member</span>
+                  </button>
+                )}
 
                 {activeTab === 'encounter' && (
                   <button
@@ -1391,7 +1614,11 @@ export default function LocalSyncPage() {
                   <Input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Tìm member, char, boss..."
+                    placeholder={
+                      activeTab === 'support'
+                        ? 'Tìm support, class, raid...'
+                        : 'Tìm member, char, boss...'
+                    }
                     className="h-9 w-44 rounded-lg border-white/10 bg-zinc-950/75 pl-8 pr-7 text-xs text-white placeholder-zinc-500 sm:w-52"
                   />
                   {searchQuery && (
@@ -1425,7 +1652,7 @@ export default function LocalSyncPage() {
               onShowAll={() => setStatusFilter('all')}
               onResetFilters={handleResetFilters}
             />
-          ) : (
+          ) : activeTab === 'encounter' ? (
             <EncounterTimelineList
               encounters={filteredEncounters}
               itemsByKey={view.itemsByKey}
@@ -1443,10 +1670,26 @@ export default function LocalSyncPage() {
               onShowAll={() => setStatusFilter('all')}
               onResetFilters={handleResetFilters}
             />
+          ) : (
+            <SupportPugPanel
+              groups={filteredPugSupport.groups}
+              summary={filteredPugSupport.summary}
+              isScanning={isSupportScanning}
+              scanError={supportScanError}
+              unsupportedReason={supportUnsupportedReason}
+              hasEligibleEncounters={supportHasEligible}
+              whitelistConfig={whitelistConfig}
+              blacklistConfig={blacklistConfig}
+              lookupLoading={supportLookupFetching}
+              onRescan={() => void runSupportScan({ force: true })}
+              onEntryCreated={() => {
+                queryClient.invalidateQueries({ queryKey: LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY });
+              }}
+            />
           )}
 
           {/* Sticky Floating Apply Footer (centered inside main, shown only when actionable/selected) */}
-          {showStickyBar && (
+          {activeTab !== 'support' && showStickyBar && (
             <div className="sticky bottom-4 z-30 mx-auto max-w-4xl">
               <div
                 data-has-selection={selectionStats.total > 0 ? 'true' : 'false'}

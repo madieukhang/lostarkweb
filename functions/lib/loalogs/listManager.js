@@ -2,6 +2,26 @@ export function normalizeNameKey(name) {
   return String(name || '').trim().normalize('NFC').toLowerCase();
 }
 
+export const MAX_LOOKUP_NAMES = 100;
+export const MAX_LOOKUP_NAME_LENGTH = 64;
+
+export function normalizeLookupNames(rawNames) {
+  if (!Array.isArray(rawNames)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of rawNames) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || trimmed.length > MAX_LOOKUP_NAME_LENGTH) continue;
+    const key = normalizeNameKey(trimmed);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name: trimmed, key });
+    if (out.length >= MAX_LOOKUP_NAMES) break;
+  }
+  return out;
+}
+
 export const LIST_REASON_MAX_LENGTH = 1000;
 export const MAX_ALTS_COUNT = 60;
 export const SNOWFLAKE_RE = /^\d{17,20}$/;

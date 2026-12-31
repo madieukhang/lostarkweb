@@ -337,11 +337,23 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .bg-violet-600 *,
 .admin-root[data-admin-theme="light"] .bg-violet-500,
 .admin-root[data-admin-theme="light"] .bg-emerald-600,
+.admin-root[data-admin-theme="light"] .bg-emerald-600 *,
+.admin-root[data-admin-theme="light"] .hover\:bg-emerald-600:hover,
+.admin-root[data-admin-theme="light"] .hover\:bg-emerald-600:hover *,
 .admin-root[data-admin-theme="light"] .bg-amber-600,
 .admin-root[data-admin-theme="light"] .bg-amber-600 *,
-.admin-root[data-admin-theme="light"] .bg-red-600 {
+.admin-root[data-admin-theme="light"] .bg-red-600,
+.admin-root[data-admin-theme="light"] .bg-red-600 *,
+.admin-root[data-admin-theme="light"] .hover\:bg-red-600:hover,
+.admin-root[data-admin-theme="light"] .hover\:bg-red-600:hover * {
   color: #ffffff;
 }
+.admin-root[data-admin-theme="light"] .hover\:bg-emerald-600:hover { background-color: #059669; }
+.admin-root[data-admin-theme="light"] .hover\:bg-red-600:hover { background-color: #dc2626; }
+.admin-root[data-admin-theme="light"] .hover\:bg-emerald-500:hover { background-color: #10b981; }
+.admin-root[data-admin-theme="light"] .hover\:bg-amber-500:hover { background-color: #f59e0b; }
+.admin-root[data-admin-theme="light"] .hover\:bg-red-500:hover { background-color: #ef4444; }
+.admin-root[data-admin-theme="light"] .ring-violet-500\/40 { --tw-ring-color: rgba(139, 92, 246, 0.4); }
 .admin-root[data-admin-theme="light"] .placeholder-zinc-500::placeholder { color: #94a3b8; }
 
 /* High-contrast status & accent colors on Clean Light surfaces */
@@ -356,6 +368,7 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .border-emerald-500\/35,
 .admin-root[data-admin-theme="light"] .border-emerald-500\/40 { border-color: #a7f3d0; }
 .admin-root[data-admin-theme="light"] .border-l-emerald-500 { border-left-color: #10b981; }
+.admin-root[data-admin-theme="light"] .border-l-amber-500 { border-left-color: #f59e0b; }
 .admin-root[data-admin-theme="light"] .border-l-red-500 { border-left-color: #ef4444; }
 
 .admin-root[data-admin-theme="light"] .text-amber-200,

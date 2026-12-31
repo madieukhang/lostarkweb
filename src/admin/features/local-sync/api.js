@@ -10,3 +10,11 @@ export function postLocalSyncApply(payload) {
     body: payload,
   });
 }
+
+export function postLoaLogsEntriesLookup(names, signal) {
+  return adminFetch('/api/admin/loalogs/entries/lookup', {
+    method: 'POST',
+    body: { names },
+    signal,
+  });
+}
