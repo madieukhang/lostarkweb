@@ -13,6 +13,7 @@ import {
   patchGoldEarners,
   postPreviewBibleRoster,
   postRaidSet,
+  postRaidSetBatch,
   postSaveBibleRoster,
 } from './api';
 
@@ -74,6 +75,26 @@ export function useRaidSetMutation() {
     mutationFn: (payload) => postRaidSet(payload),
     onSuccess: (_res, variables) => {
       invalidateAdminRaidQueries(queryClient, variables?.discordId);
+    },
+  });
+}
+
+export function useRaidSetBatchMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => postRaidSetBatch(payload),
+    onSuccess: (res, variables) => {
+      const touchedIds = new Set();
+      for (const item of variables?.items || []) {
+        if (item?.discordId) touchedIds.add(item.discordId);
+      }
+      for (const entry of res?.data?.applied || []) {
+        if (entry?.discordId) touchedIds.add(entry.discordId);
+      }
+      invalidateAdminRaidQueries(queryClient, null);
+      for (const id of touchedIds) {
+        queryClient.invalidateQueries({ queryKey: memberRosterDetailQueryKey(id) });
+      }
     },
   });
 }

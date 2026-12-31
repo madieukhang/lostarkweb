@@ -1,6 +1,7 @@
 import {
   ArrowUpDown,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -70,6 +71,9 @@ export default function RaidCheckFilters({
   memberSort = 'pending_desc',
   charSort = 'cp_desc',
   onChangeSort,
+  quickTickMode = false,
+  quickTickCount = 0,
+  onToggleQuickTick,
 }) {
   const [memberOpen, setMemberOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -581,6 +585,43 @@ export default function RaidCheckFilters({
             </Popover>
           )}
 
+          {typeof onToggleQuickTick === 'function' && viewMode !== 'team' && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={quickTickMode}
+              onClick={onToggleQuickTick}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${
+                quickTickMode
+                  ? 'border-violet-400/60 bg-violet-500/20 text-violet-100 ring-1 ring-violet-500/35'
+                  : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 hover:text-white'
+              }`}
+              title="Bật chế độ bấm chọn hàng loạt raid rồi lưu 1 lần"
+            >
+              <CheckCheck
+                className={`h-3.5 w-3.5 shrink-0 ${quickTickMode ? 'text-violet-300' : 'text-zinc-400'}`}
+              />
+              <span>Tick nhanh</span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                  quickTickMode ? 'bg-violet-500' : 'bg-zinc-700'
+                }`}
+              >
+                <span
+                  className={`h-3 w-3 rounded-full bg-white shadow transition-transform ${
+                    quickTickMode ? 'translate-x-3.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              {quickTickCount > 0 && (
+                <Badge className="ml-0.5 border-violet-400/40 bg-violet-500/30 px-1.5 py-0 font-mono text-[10px] tabular-nums text-violet-100">
+                  {quickTickCount}
+                </Badge>
+              )}
+            </button>
+          )}
+
           {typeof onChangeViewMode === 'function' && !showHidden && (
             <div
               role="radiogroup"
@@ -678,6 +719,31 @@ export default function RaidCheckFilters({
           </Button>
         </div>
       </div>
+
+      {/* Quick Tick Mode hint strip */}
+      {quickTickMode && viewMode !== 'team' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px] text-zinc-300">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 font-medium text-violet-300">
+              <CheckCheck className="h-3.5 w-3.5" />
+              <span>Chế độ Tick nhanh:</span>
+            </span>
+            <span className="text-zinc-400">
+              Click thẳng từng raid để đánh dấu nháp, hoặc bấm{' '}
+              <strong className="text-zinc-200">Tick cả 3</strong> trên mỗi nhân vật rồi nhấn{' '}
+              <strong className="text-zinc-200">Lưu thay đổi</strong>.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 font-medium">
+            <span className="inline-flex items-center gap-1 rounded border border-dashed border-violet-400/70 bg-violet-500/20 px-1.5 py-0.5 text-[10px] text-violet-200">
+              +✓ Chờ Complete
+            </span>
+            <span className="inline-flex items-center gap-1 rounded border border-dashed border-amber-400/70 bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-200">
+              ↺ Chờ Reset
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Removable Active Filter Chips */}
       {hasActiveFilter && (

@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  CheckCheck,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -11,6 +12,7 @@ import {
   Lock,
   MoreVertical,
   PanelRightOpen,
+  RotateCcw,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -18,6 +20,7 @@ import ClassIcon from '@/components/ClassIcon';
 import { Badge } from '@/components/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { getCharacterQuickTickState, makeQuickTickKey } from '../quickTick';
 import { copyTextToClipboard } from '../reminder';
 import { formatCombatPower, formatRelativeTimeVi, isTimestampStale } from '../selectors';
 import RaidSetPopover from './RaidSetPopover';
@@ -97,6 +100,12 @@ export default function MemberRaidCard({
   busyRaidKey = null,
   defaultRosterExpanded = false,
   rosterResetKey = '',
+  quickTickMode = false,
+  stagedMap = null,
+  stagedMemberCount = 0,
+  stagedByAccount = null,
+  onQuickToggleRaid,
+  onQuickToggleCharacter,
 }) {
   const [toggledAccounts, setToggledAccounts] = useState(() => new Set());
   const [menuOpen, setMenuOpen] = useState(false);
@@ -193,6 +202,12 @@ export default function MemberRaidCard({
                 {member.inGuild === false && (
                   <Badge variant="destructive" className="text-[11px]">
                     Rời server
+                  </Badge>
+                )}
+
+                {stagedMemberCount > 0 && (
+                  <Badge className="border-violet-400/45 bg-violet-500/20 font-mono text-[10px] tabular-nums text-violet-200">
+                    +{stagedMemberCount} chờ lưu
                   </Badge>
                 )}
               </div>
@@ -356,6 +371,9 @@ export default function MemberRaidCard({
                 ? !defaultRosterExpanded
                 : defaultRosterExpanded;
             const accStats = multiRoster ? computeAccountProgress(account) : null;
+            const accStagedCount = stagedByAccount
+              ? stagedByAccount.get(`${member.discordId}:${account.accountKey}`) || 0
+              : 0;
 
             return (
               <div key={account.accountKey} className={multiRoster ? 'px-4 py-3' : 'p-4'}>
@@ -383,6 +401,11 @@ export default function MemberRaidCard({
                       <span className="font-mono text-[11px] text-zinc-500">
                         ({account.characters.length} char)
                       </span>
+                      {accStagedCount > 0 && (
+                        <Badge className="border-violet-400/45 bg-violet-500/20 px-1.5 py-0 font-mono text-[10px] tabular-nums text-violet-200">
+                          +{accStagedCount}
+                        </Badge>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
@@ -428,6 +451,11 @@ export default function MemberRaidCard({
                       <span className="font-mono text-[11px] text-zinc-500">
                         ({account.characters.length} char)
                       </span>
+                      {accStagedCount > 0 && (
+                        <Badge className="border-violet-400/45 bg-violet-500/20 px-1.5 py-0 font-mono text-[10px] tabular-nums text-violet-200">
+                          +{accStagedCount}
+                        </Badge>
+                      )}
                     </div>
 
                     <div
@@ -447,10 +475,27 @@ export default function MemberRaidCard({
                   <div className={`grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 ${multiRoster ? 'mt-2.5' : ''}`}>
                     {account.characters.map((character) => {
                       const cpText = formatCombatPower(character);
+                      const charRaids = character.raids || [];
+                      const charTickState = stagedMap
+                        ? getCharacterQuickTickState(stagedMap, {
+                            discordId: member.discordId,
+                            accountKey: account.accountKey,
+                            character,
+                            raids: charRaids,
+                          })
+                        : {
+                            totalRaids: charRaids.length,
+                            effectiveDoneCount: charRaids.filter((r) => r.status === 'done').length,
+                            stagedCount: 0,
+                            allEffectiveDone: false,
+                            nextIntent: 'none',
+                          };
                       return (
                       <div
                         key={character.id}
-                        className="space-y-2.5 rounded-xl border border-zinc-800/90 bg-zinc-900/75 p-3 transition hover:border-zinc-700/90"
+                        className={`space-y-2.5 rounded-xl border border-zinc-800/90 bg-zinc-900/75 p-3 transition hover:border-zinc-700/90 ${
+                          charTickState.stagedCount > 0 ? 'admin-quick-card-staged' : ''
+                        }`}
                       >
                         {/* Top row: Character + CP/Role/iLvl */}
                         <div className="flex items-start justify-between gap-2">
@@ -507,31 +552,153 @@ export default function MemberRaidCard({
                           </div>
                         </div>
 
+                        {/* Per-character Quick Tick bar */}
+                        {quickTickMode &&
+                          charRaids.length > 0 &&
+                          typeof onQuickToggleCharacter === 'function' && (
+                            <div className="flex items-center justify-between gap-2 border-t border-zinc-800/70 pt-2">
+                              <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+                                {charTickState.effectiveDoneCount}/{charTickState.totalRaids} raid
+                                {charTickState.stagedCount > 0 && (
+                                  <span className="ml-1.5 text-violet-300">
+                                    ({charTickState.stagedCount} chờ lưu)
+                                  </span>
+                                )}
+                              </span>
+                              <button
+                                type="button"
+                                data-intent={charTickState.nextIntent}
+                                aria-pressed={charTickState.allEffectiveDone}
+                                onClick={() =>
+                                  onQuickToggleCharacter({
+                                    member,
+                                    account,
+                                    character,
+                                    raids: charRaids,
+                                  })
+                                }
+                                className="admin-quick-char-btn inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium"
+                              >
+                                {charTickState.nextIntent === 'complete_all' && (
+                                  <>
+                                    <CheckCheck className="h-3 w-3" />
+                                    <span>Tick cả {charTickState.totalRaids}</span>
+                                  </>
+                                )}
+                                {charTickState.nextIntent === 'undo_staged' && (
+                                  <>
+                                    <CheckCheck className="h-3 w-3" />
+                                    <span>
+                                      {charTickState.effectiveDoneCount}/{charTickState.totalRaids} · Bỏ nháp
+                                    </span>
+                                  </>
+                                )}
+                                {charTickState.nextIntent === 'reset_all' && (
+                                  <>
+                                    <RotateCcw className="h-3 w-3" />
+                                    <span>Reset cả {charTickState.totalRaids}</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
+
                         {/* Bottom row: Color-coded Raid Pills */}
                         <div className="flex flex-wrap gap-1.5">
-                          {(character.raids || []).map((raid) => {
+                          {charRaids.map((raid) => {
                             const gates = raid.gates || [];
                             const doneGates = gates.filter((g) => g.done).length;
                             const active = selectedRaidSet.has(raid.raidId);
-                            const pillStyle =
+                            const rowKey = makeQuickTickKey(
+                              member.discordId,
+                              account.accountKey,
+                              character.id,
+                              raid.raidKey,
+                            );
+                            const staged = stagedMap ? stagedMap.get(rowKey) : undefined;
+                            const basePillStyle =
                               RAID_PILL_STYLES[raid.status] || RAID_PILL_STYLES.pending;
-                            const rowKey = `${member.discordId}:${account.accountKey}:${character.id}:${raid.raidKey}`;
+                            const pillStyle =
+                              staged?.action === 'complete'
+                                ? 'admin-quick-pill-complete'
+                                : staged?.action === 'reset'
+                                  ? 'admin-quick-pill-reset'
+                                  : basePillStyle;
                             const isBusy = busyRaidKey === rowKey;
+
+                            if (quickTickMode && typeof onQuickToggleRaid === 'function') {
+                              return (
+                                <button
+                                  key={raid.raidId}
+                                  type="button"
+                                  aria-pressed={Boolean(staged)}
+                                  onClick={() =>
+                                    onQuickToggleRaid({
+                                      member,
+                                      account,
+                                      character,
+                                      raid,
+                                    })
+                                  }
+                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition ${pillStyle} ${
+                                    active ? 'ring-1 ring-violet-500/60' : ''
+                                  }`}
+                                >
+                                  {staged?.action === 'complete' ? (
+                                    <span className="font-mono text-[10px] font-bold">+✓</span>
+                                  ) : staged?.action === 'reset' ? (
+                                    <span className="font-mono text-[10px] font-bold">↺</span>
+                                  ) : raid.status === 'done' ? (
+                                    <span>✓</span>
+                                  ) : null}
+                                  <span className={staged?.action === 'reset' ? 'line-through' : ''}>
+                                    {raid.label}
+                                    {raid.retired ? ' (retired)' : ''}
+                                  </span>
+                                  {!staged && raid.status === 'partial' && (
+                                    <span className="rounded bg-amber-400/20 px-1 font-mono text-[10px] tabular-nums text-amber-200">
+                                      {doneGates}/{gates.length}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            }
 
                             const pillButton = (
                               <button
                                 type="button"
                                 disabled={isBusy}
+                                onClick={(e) => {
+                                  if (
+                                    (e.ctrlKey || e.metaKey) &&
+                                    typeof onQuickToggleRaid === 'function'
+                                  ) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    onQuickToggleRaid({
+                                      member,
+                                      account,
+                                      character,
+                                      raid,
+                                    });
+                                  }
+                                }}
                                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition disabled:opacity-60 ${pillStyle} ${
                                   active ? 'ring-1 ring-violet-500/60' : ''
                                 }`}
                               >
-                                {raid.status === 'done' && <span>✓</span>}
-                                <span>
+                                {staged?.action === 'complete' ? (
+                                  <span className="font-mono text-[10px] font-bold">+✓</span>
+                                ) : staged?.action === 'reset' ? (
+                                  <span className="font-mono text-[10px] font-bold">↺</span>
+                                ) : raid.status === 'done' ? (
+                                  <span>✓</span>
+                                ) : null}
+                                <span className={staged?.action === 'reset' ? 'line-through' : ''}>
                                   {raid.label}
                                   {raid.retired ? ' (retired)' : ''}
                                 </span>
-                                {raid.status === 'partial' && (
+                                {!staged && raid.status === 'partial' && (
                                   <span className="rounded bg-amber-400/20 px-1 font-mono text-[10px] tabular-nums text-amber-200">
                                     {doneGates}/{gates.length}
                                   </span>

@@ -7,6 +7,7 @@ import {
   applyAdminGoldEarners,
   applyAdminQuickRosterRefresh,
   applyAdminRaidSet,
+  applyAdminRaidSetBatch,
   applyAdminRemoveAccount,
   applyAdminRemoveCharacter,
   buildBibleRosterPreview,
@@ -632,4 +633,68 @@ test('applyAdminQuickRosterRefresh preserves valid combatScore when Bible return
   assert.equal(doc.accounts[0].characters[0].itemLevel, 1755);
   assert.equal(doc.accounts[0].characters[0].combatScore, '≈4375.47');
   assert.equal(doc.accounts[0].characters[1].combatScore, '1500.5');
+});
+
+test('applyAdminRaidSetBatch updates multiple raids in one pass, skips no-ops, isolates failures, and guards week reset', () => {
+  const doc = makeSampleUserDoc();
+  doc.accounts[0].characters[0].assignedRaids.serca = {
+    modeKey: 'nightmare',
+    pendingModeKey: 'hard',
+    pendingModeAuto: true,
+    G1: { difficulty: 'Nightmare', completedDate: NOW_MS - 5000 },
+    G2: { difficulty: 'Nightmare', completedDate: NOW_MS - 4000 },
+  };
+
+  // Week rollover guard rejects whole batch
+  const rolled = applyAdminRaidSetBatch(
+    doc,
+    [{ key: 'k1', accountName: 'MainChar', characterId: 'c1', raidKey: 'armoche', action: 'complete' }],
+    { expectedResetKey: '2026-W01', now: NOW },
+  );
+  assert.equal(rolled.ok, false);
+  assert.equal(rolled.code, 'WEEK_ROLLED_OVER');
+
+  const res = applyAdminRaidSetBatch(
+    doc,
+    [
+      { key: 'dup-old', accountName: 'MainChar', characterId: 'c1', raidKey: 'armoche', action: 'reset' },
+      { key: 'k-armoche', accountName: 'MainChar', characterId: 'c1', raidKey: 'armoche', action: 'complete' },
+      { key: 'k-kazeros', accountName: 'MainChar', characterId: 'c1', raidKey: 'kazeros', action: 'complete' },
+      { key: 'k-serca-reset', accountName: 'MainChar', characterId: 'c1', raidKey: 'serca', action: 'reset' },
+      { key: 'k-bad', accountName: 'MainChar', characterId: 'missing', raidKey: 'armoche', action: 'complete' },
+      { key: 'k-low', accountName: 'MainChar', characterId: 'c2', raidKey: 'kazeros', modeKey: 'hard', action: 'complete' },
+    ],
+    { expectedResetKey: RESET_KEY, now: NOW },
+  );
+
+  assert.equal(res.ok, true);
+  assert.equal(res.changed, true);
+  assert.equal(res.applied.length, 3);
+  assert.equal(res.skipped.length, 0);
+  assert.equal(res.failed.length, 2);
+  assert.deepEqual(
+    res.failed.map((f) => f.key),
+    ['k-bad', 'k-low'],
+  );
+
+  // pendingModeAuto restores on reset inside batch
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.modeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeKey, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeAuto, undefined);
+
+  // Re-running same complete becomes ALREADY_IN_STATE skip
+  const second = applyAdminRaidSetBatch(
+    doc,
+    [{ key: 'k-armoche', accountName: 'MainChar', characterId: 'c1', raidKey: 'armoche', action: 'complete' }],
+    { expectedResetKey: RESET_KEY, now: NOW },
+  );
+  assert.equal(second.ok, true);
+  assert.equal(second.changed, false);
+  assert.equal(second.skipped.length, 1);
+  assert.equal(second.skipped[0].reason, 'ALREADY_IN_STATE');
+
+  // Private fields remain untouched
+  assert.equal(doc.lastLocalSyncToken, 'SECRET_DO_NOT_LEAK');
+  assert.equal(doc.accounts[0].sharedTasks[0].name, 'PRIVATE_SHARED');
+  assert.equal(doc.accounts[0].characters[0].sideTasks[0].name, 'PRIVATE_SIDE');
 });

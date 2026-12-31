@@ -7,12 +7,19 @@ import { Skeleton } from '@/components/ui/skeleton';
 import BibleRosterModal from './components/BibleRosterModal';
 import MemberDetailDrawer from './components/MemberDetailDrawer';
 import MemberRaidCard from './components/MemberRaidCard';
+import QuickTickDock from './components/QuickTickDock';
 import RaidCheckFilters from './components/RaidCheckFilters';
 import RaidKpiBar from './components/RaidKpiBar';
 import RaidMatrixView from './components/RaidMatrixView';
 import TeamBuilderView from './components/TeamBuilderView';
 import { loadHiddenMemberIds, saveHiddenMemberIds } from './hiddenMembers';
-import { useRaidCheckOverview, useRaidSetMutation } from './queries';
+import { useRaidCheckOverview, useRaidSetBatchMutation, useRaidSetMutation } from './queries';
+import {
+  reconcileQuickTickDraft,
+  summarizeQuickTickDraft,
+  toggleQuickTickCharacter,
+  toggleQuickTickRaid,
+} from './quickTick';
 import { buildDiscordRaidReminder, copyTextToClipboard } from './reminder';
 import {
   computeMemberFilterOptions,
@@ -28,6 +35,7 @@ import {
 
 const VIEW_MODE_STORAGE_KEY = 'lostark_admin_raid_view_mode_v3';
 const SORT_PREF_STORAGE_KEY = 'lostark_admin_raid_sort_v1';
+const QUICK_TICK_CHUNK_SIZE = 100;
 
 function loadInitialViewMode() {
   if (typeof window === 'undefined') return 'cards';
@@ -72,9 +80,13 @@ export default function RaidCheckPage() {
   const [detailMemberId, setDetailMemberId] = useState(null);
   const [busyRaidKey, setBusyRaidKey] = useState(null);
   const [addRosterOpen, setAddRosterOpen] = useState(false);
+  const [quickTickMode, setQuickTickMode] = useState(false);
+  const [stagedMap, setStagedMap] = useState(() => new Map());
+  const [isBatchSaving, setIsBatchSaving] = useState(false);
 
   const { data: response, isLoading, isFetching, isError, error, refetch } = useRaidCheckOverview();
   const raidSetMutation = useRaidSetMutation();
+  const raidSetBatchMutation = useRaidSetBatchMutation();
 
   const filters = useMemo(
     () => ({
@@ -160,6 +172,151 @@ export default function RaidCheckPage() {
   const allMembers = response?.data?.members || [];
   const raidOptions = response?.data?.raidOptions || [];
   const meta = response?.meta || {};
+
+  useEffect(() => {
+    setStagedMap((prev) => reconcileQuickTickDraft(prev, allMembers));
+  }, [allMembers]);
+
+  const quickTickSummary = useMemo(() => summarizeQuickTickDraft(stagedMap), [stagedMap]);
+
+  useEffect(() => {
+    if (quickTickSummary.total === 0) return undefined;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [quickTickSummary.total]);
+
+  const handleToggleQuickTickMode = () => {
+    setQuickTickMode((prev) => !prev);
+  };
+
+  const handleQuickToggleRaid = ({ member, account, character, raid }) => {
+    if (!quickTickMode) setQuickTickMode(true);
+    setStagedMap((prev) => toggleQuickTickRaid(prev, { member, account, character, raid }));
+  };
+
+  const handleQuickToggleCharacter = ({ member, account, character, raids }) => {
+    if (!quickTickMode) setQuickTickMode(true);
+    setStagedMap((prev) =>
+      toggleQuickTickCharacter(prev, { member, account, character, raids }),
+    );
+  };
+
+  const handleRemoveStagedItem = (key) => {
+    setStagedMap((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Map(prev);
+      next.delete(key);
+      return next;
+    });
+  };
+
+  const handleClearStaged = () => {
+    setStagedMap(new Map());
+  };
+
+  const handleSaveQuickTickBatch = async () => {
+    if (quickTickSummary.total === 0 || isBatchSaving) return;
+    setIsBatchSaving(true);
+
+    const payloadItems = quickTickSummary.items.map((item) => ({
+      key: item.key,
+      discordId: item.discordId,
+      accountKey: item.accountKey,
+      accountName: item.accountName,
+      characterId: item.characterId,
+      characterName: item.characterName,
+      raidKey: item.raidKey,
+      modeKey: item.modeKey,
+      action: item.action,
+    }));
+
+    const chunks = [];
+    for (let i = 0; i < payloadItems.length; i += QUICK_TICK_CHUNK_SIZE) {
+      chunks.push(payloadItems.slice(i, i + QUICK_TICK_CHUNK_SIZE));
+    }
+
+    let appliedCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    let weekRolledOver = false;
+    const touchedMembers = new Set();
+    const removableKeys = new Set();
+    let chunkErrMessage = '';
+
+    try {
+      for (const chunk of chunks) {
+        try {
+          const res = await raidSetBatchMutation.mutateAsync({
+            items: chunk,
+            expectedResetKey: meta.resetKey || undefined,
+          });
+          const data = res?.data || {};
+          const appliedList = Array.isArray(data.applied) ? data.applied : [];
+          const skippedList = Array.isArray(data.skipped) ? data.skipped : [];
+          const failedList = Array.isArray(data.failed) ? data.failed : [];
+
+          appliedCount += appliedList.length;
+          skippedCount += skippedList.length;
+          failedCount += failedList.length;
+
+          for (const a of appliedList) {
+            if (a.discordId) touchedMembers.add(a.discordId);
+            if (a.key) removableKeys.add(a.key);
+          }
+          for (const sk of skippedList) {
+            if (sk.key) removableKeys.add(sk.key);
+          }
+          for (const fl of failedList) {
+            if (fl.reason === 'WEEK_ROLLED_OVER') weekRolledOver = true;
+          }
+          if (weekRolledOver) break;
+        } catch (err) {
+          if (err?.code === 'WEEK_ROLLED_OVER') {
+            weekRolledOver = true;
+          }
+          chunkErrMessage = err?.message || 'Lỗi khi lưu thay đổi hàng loạt.';
+          break;
+        }
+      }
+
+      if (removableKeys.size > 0) {
+        setStagedMap((prev) => {
+          const next = new Map(prev);
+          for (const k of removableKeys) next.delete(k);
+          return next;
+        });
+      }
+
+      if (weekRolledOver) {
+        toast.error('Đã sang tuần reset mới — đang tải lại dữ liệu trước khi lưu tiếp.');
+        refetch();
+      } else if (chunkErrMessage && appliedCount === 0 && skippedCount === 0) {
+        toast.error(chunkErrMessage);
+      } else if (failedCount > 0 || chunkErrMessage) {
+        toast.warning(
+          `Đã lưu ${appliedCount} raid (${touchedMembers.size} member)${
+            skippedCount > 0 ? ` · bỏ qua ${skippedCount} đã khớp` : ''
+          }${failedCount > 0 ? ` · ${failedCount} mục lỗi được giữ lại` : ''}${
+            chunkErrMessage ? ` · ${chunkErrMessage}` : ''
+          }`,
+        );
+      } else if (appliedCount > 0) {
+        toast.success(
+          `Đã lưu ${appliedCount} thay đổi raid cho ${touchedMembers.size} member${
+            skippedCount > 0 ? ` (bỏ qua ${skippedCount} đã khớp)` : ''
+          }.`,
+        );
+      } else if (skippedCount > 0) {
+        toast.info(`Cả ${skippedCount} mục đã ở trạng thái tương ứng trong DB.`);
+      }
+    } finally {
+      setIsBatchSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (!detailMemberId) return;
@@ -459,6 +616,9 @@ export default function RaidCheckPage() {
         memberSort={sortPrefs.memberSort}
         charSort={sortPrefs.charSort}
         onChangeSort={handleChangeSort}
+        quickTickMode={quickTickMode}
+        quickTickCount={quickTickSummary.total}
+        onToggleQuickTick={handleToggleQuickTickMode}
       />
 
       {viewingHidden ? (
@@ -510,6 +670,12 @@ export default function RaidCheckPage() {
                 busyRaidKey={busyRaidKey}
                 defaultRosterExpanded={defaultRosterExpanded}
                 rosterResetKey={rosterResetKey}
+                quickTickMode={quickTickMode}
+                stagedMap={stagedMap}
+                stagedMemberCount={quickTickSummary.stagedByMember.get(member.discordId) || 0}
+                stagedByAccount={quickTickSummary.stagedByAccount}
+                onQuickToggleRaid={handleQuickToggleRaid}
+                onQuickToggleCharacter={handleQuickToggleCharacter}
               />
             ))}
           </div>
@@ -590,6 +756,10 @@ export default function RaidCheckPage() {
           onOpenMemberDetail={(discordId) => setDetailMemberId(discordId)}
           onRaidSet={handleRaidSet}
           busyRaidKey={busyRaidKey}
+          quickTickMode={quickTickMode}
+          stagedMap={stagedMap}
+          onQuickToggleRaid={handleQuickToggleRaid}
+          onQuickToggleCharacter={handleQuickToggleCharacter}
         />
       ) : (
         <div className="space-y-3">
@@ -630,9 +800,26 @@ export default function RaidCheckPage() {
               busyRaidKey={busyRaidKey}
               defaultRosterExpanded={defaultRosterExpanded}
               rosterResetKey={rosterResetKey}
+              quickTickMode={quickTickMode}
+              stagedMap={stagedMap}
+              stagedMemberCount={quickTickSummary.stagedByMember.get(member.discordId) || 0}
+              stagedByAccount={quickTickSummary.stagedByAccount}
+              onQuickToggleRaid={handleQuickToggleRaid}
+              onQuickToggleCharacter={handleQuickToggleCharacter}
             />
           ))}
         </div>
+      )}
+
+      {(quickTickMode || quickTickSummary.total > 0) && viewMode !== 'team' && (
+        <QuickTickDock
+          summary={quickTickSummary}
+          isSaving={isBatchSaving}
+          onRemoveItem={handleRemoveStagedItem}
+          onClearAll={handleClearStaged}
+          onExitMode={() => setQuickTickMode(false)}
+          onSave={handleSaveQuickTickBatch}
+        />
       )}
 
       <MemberDetailDrawer

@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Crown, Lock } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Crown, Lock, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import ClassIcon from '@/components/ClassIcon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { getCharacterQuickTickState, makeQuickTickKey } from '../quickTick';
 import { formatCombatPower, sortMatrixRows } from '../selectors';
 import RaidSetPopover from './RaidSetPopover';
 
@@ -54,6 +55,10 @@ export default function RaidMatrixView({
   onOpenMemberDetail,
   onRaidSet,
   busyRaidKey = null,
+  quickTickMode = false,
+  stagedMap = null,
+  onQuickToggleRaid,
+  onQuickToggleCharacter,
 }) {
   const [sortPrefs, setSortPrefs] = useState(() => loadMatrixSortPrefs());
   const { sortBy, pendingFirst } = sortPrefs;
@@ -269,46 +274,115 @@ export default function RaidMatrixView({
               const multiRoster = (member.accounts || []).length > 1;
               const raidMap = new Map((character.raids || []).map((r) => [r.raidId, r]));
               const cpText = formatCombatPower(character);
+              const visibleCharRaids = visibleColumns
+                .map((col) => raidMap.get(col.raidId))
+                .filter(Boolean);
+              const charTickState = stagedMap
+                ? getCharacterQuickTickState(stagedMap, {
+                    discordId: member.discordId,
+                    accountKey: account.accountKey,
+                    character,
+                    raids: visibleCharRaids,
+                  })
+                : {
+                    totalRaids: visibleCharRaids.length,
+                    effectiveDoneCount: 0,
+                    stagedCount: 0,
+                    allEffectiveDone: false,
+                    nextIntent: 'none',
+                  };
 
               return (
                 <tr
                   key={`${member.discordId}-${account.accountKey}-${character.id}`}
-                  className="group transition-colors hover:bg-zinc-900/60"
+                  className={`group transition-colors hover:bg-zinc-900/60 ${
+                    charTickState.stagedCount > 0 ? 'admin-sync-row-selected' : ''
+                  }`}
                 >
-                  <td className="sticky left-0 z-10 border-r border-zinc-800/80 bg-[#111114] px-4 py-2.5 transition-colors group-hover:bg-zinc-900">
-                    <div className="flex items-center gap-2.5">
-                      <ClassIcon classId={character.classId} size="md" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate font-medium text-white">{character.name}</span>
-                          {character.publicLogDisabled && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className="inline-flex text-amber-300">
-                                  <Lock className="h-3 w-3" />
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent side="bottom">Private Log</TooltipContent>
-                            </Tooltip>
-                          )}
+                  <td
+                    className={`sticky left-0 z-10 border-r border-zinc-800/80 bg-[#111114] px-4 py-2.5 transition-colors group-hover:bg-zinc-900 ${
+                      charTickState.stagedCount > 0 ? 'admin-sync-row-selected' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <ClassIcon classId={character.classId} size="md" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-medium text-white">{character.name}</span>
+                            {character.publicLogDisabled && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="inline-flex text-amber-300">
+                                    <Lock className="h-3 w-3" />
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent side="bottom">Private Log</TooltipContent>
+                              </Tooltip>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              typeof onOpenMemberDetail === 'function' &&
+                              onOpenMemberDetail(member.discordId)
+                            }
+                            className="inline-flex max-w-full items-center gap-1 truncate text-[11px] text-zinc-400 transition hover:text-violet-300 hover:underline"
+                          >
+                            {member.isManagerRoster && (
+                              <Crown className="h-3 w-3 shrink-0 text-amber-400" aria-label="Raid Manager" />
+                            )}
+                            <span className="truncate">
+                              {member.displayName}
+                              {multiRoster ? ` · ${account.accountName}` : ''}
+                            </span>
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            typeof onOpenMemberDetail === 'function' &&
-                            onOpenMemberDetail(member.discordId)
-                          }
-                          className="inline-flex max-w-full items-center gap-1 truncate text-[11px] text-zinc-400 transition hover:text-violet-300 hover:underline"
-                        >
-                          {member.isManagerRoster && (
-                            <Crown className="h-3 w-3 shrink-0 text-amber-400" aria-label="Raid Manager" />
-                          )}
-                          <span className="truncate">
-                            {member.displayName}
-                            {multiRoster ? ` · ${account.accountName}` : ''}
-                          </span>
-                        </button>
                       </div>
+
+                      {quickTickMode &&
+                        visibleCharRaids.length > 0 &&
+                        typeof onQuickToggleCharacter === 'function' && (
+                          <button
+                            type="button"
+                            data-intent={charTickState.nextIntent}
+                            aria-pressed={charTickState.allEffectiveDone}
+                            onClick={() =>
+                              onQuickToggleCharacter({
+                                member,
+                                account,
+                                character,
+                                raids: visibleCharRaids,
+                              })
+                            }
+                            title={
+                              charTickState.nextIntent === 'complete_all'
+                                ? `Tick Complete cả ${charTickState.totalRaids} raid đang hiển thị`
+                                : charTickState.nextIntent === 'undo_staged'
+                                  ? 'Bỏ nháp Complete cho nhân vật này'
+                                  : `Reset cả ${charTickState.totalRaids} raid đang hiển thị`
+                            }
+                            className="admin-quick-char-btn inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                          >
+                            {charTickState.nextIntent === 'complete_all' && (
+                              <>
+                                <CheckCheck className="h-3 w-3" />
+                                <span>Cả {charTickState.totalRaids}</span>
+                              </>
+                            )}
+                            {charTickState.nextIntent === 'undo_staged' && (
+                              <span>
+                                {charTickState.effectiveDoneCount}/{charTickState.totalRaids}
+                              </span>
+                            )}
+                            {charTickState.nextIntent === 'reset_all' && (
+                              <>
+                                <RotateCcw className="h-3 w-3" />
+                                <span>RS {charTickState.totalRaids}</span>
+                              </>
+                            )}
+                          </button>
+                        )}
                     </div>
                   </td>
 
@@ -346,28 +420,107 @@ export default function RaidMatrixView({
                       );
                     }
 
-                    const rowKey = `${member.discordId}:${account.accountKey}:${character.id}:${raid.raidKey}`;
+                    const rowKey = makeQuickTickKey(
+                      member.discordId,
+                      account.accountKey,
+                      character.id,
+                      raid.raidKey,
+                    );
+                    const staged = stagedMap ? stagedMap.get(rowKey) : undefined;
                     const isBusy = busyRaidKey === rowKey;
+
+                    if (quickTickMode && typeof onQuickToggleRaid === 'function') {
+                      return (
+                        <td key={col.raidId} className="border-l border-zinc-800/70 px-2.5 py-2.5">
+                          <button
+                            type="button"
+                            aria-pressed={Boolean(staged)}
+                            onClick={() =>
+                              onQuickToggleRaid({
+                                member,
+                                account,
+                                character,
+                                raid,
+                              })
+                            }
+                            className={`flex w-full items-center justify-center gap-1 rounded-md border px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition ${
+                              staged?.action === 'complete'
+                                ? 'admin-quick-pill-complete'
+                                : staged?.action === 'reset'
+                                  ? 'admin-quick-pill-reset'
+                                  : 'border-transparent hover:border-violet-500/40 hover:bg-violet-500/10'
+                            }`}
+                          >
+                            {staged?.action === 'complete' ? (
+                              <span>+✓ Complete</span>
+                            ) : staged?.action === 'reset' ? (
+                              <span>↺ Reset</span>
+                            ) : (
+                              (raid.gates || []).map((gate) => (
+                                <span
+                                  key={gate.key}
+                                  className={`flex-1 rounded border px-1.5 py-0.5 text-center font-medium ${
+                                    gate.done
+                                      ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-200'
+                                      : raid.status === 'partial'
+                                        ? 'border-amber-400/30 bg-amber-400/15 text-amber-200'
+                                        : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                                  }`}
+                                >
+                                  {gate.key}
+                                </span>
+                              ))
+                            )}
+                          </button>
+                        </td>
+                      );
+                    }
+
                     const cellContent = (
                       <button
                         type="button"
                         disabled={isBusy}
+                        onClick={(e) => {
+                          if (
+                            (e.ctrlKey || e.metaKey) &&
+                            typeof onQuickToggleRaid === 'function'
+                          ) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onQuickToggleRaid({
+                              member,
+                              account,
+                              character,
+                              raid,
+                            });
+                          }
+                        }}
                         className="flex w-full items-center gap-1 rounded-md font-mono text-[11px] tabular-nums transition hover:opacity-90 disabled:opacity-60"
                       >
-                        {(raid.gates || []).map((gate) => (
-                          <span
-                            key={gate.key}
-                            className={`flex-1 rounded border px-1.5 py-1 text-center font-medium ${
-                              gate.done
-                                ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-200'
-                                : raid.status === 'partial'
-                                  ? 'border-amber-400/30 bg-amber-400/15 text-amber-200'
-                                  : 'border-zinc-800 bg-zinc-900 text-zinc-400'
-                            }`}
-                          >
-                            {gate.key}
+                        {staged?.action === 'complete' ? (
+                          <span className="admin-quick-pill-complete w-full rounded border px-1.5 py-1 text-center">
+                            +✓ Complete
                           </span>
-                        ))}
+                        ) : staged?.action === 'reset' ? (
+                          <span className="admin-quick-pill-reset w-full rounded border px-1.5 py-1 text-center">
+                            ↺ Reset
+                          </span>
+                        ) : (
+                          (raid.gates || []).map((gate) => (
+                            <span
+                              key={gate.key}
+                              className={`flex-1 rounded border px-1.5 py-1 text-center font-medium ${
+                                gate.done
+                                  ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-200'
+                                  : raid.status === 'partial'
+                                    ? 'border-amber-400/30 bg-amber-400/15 text-amber-200'
+                                    : 'border-zinc-800 bg-zinc-900 text-zinc-400'
+                              }`}
+                            >
+                              {gate.key}
+                            </span>
+                          ))
+                        )}
                       </button>
                     );
 

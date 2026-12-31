@@ -11,6 +11,13 @@ export function postRaidSet(payload) {
   });
 }
 
+export function postRaidSetBatch(payload) {
+  return adminFetch('/api/admin/raid-check/raid-set-batch', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
 export function fetchMemberRosterDetail(discordId, signal) {
   return adminFetch(`/api/admin/roster/member?discordId=${encodeURIComponent(discordId)}`, {
     signal,

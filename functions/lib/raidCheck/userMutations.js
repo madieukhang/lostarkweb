@@ -21,6 +21,7 @@ import { ensureFreshWeekInMemory, getTargetResetKey } from './weeklyReset.js';
 
 export const GOLD_EARNER_CAP_PER_ACCOUNT = 6;
 export const MAX_CHARACTERS_PER_ACCOUNT = 20;
+export const MAX_RAID_SET_BATCH_ITEMS = 120;
 const VALID_RAID_KEYS = new Set(RAID_ORDER);
 const VALID_ACTIONS = new Set(['complete', 'process', 'reset']);
 const RAID_REQUIREMENT_MAP = getRaidRequirementMap();
@@ -467,6 +468,101 @@ export function applyAdminRaidSet(
       characterName: getCharacterName(character),
       gate: cleanAction === 'process' ? officialGates[targetGateIndex] : null,
     },
+  };
+}
+
+/**
+ * Pure batch mutation applying multiple `/raid-set` actions onto one user
+ * document under a single optimistic lock cycle. Deduplicates targets keeping
+ * the last requested action per (account, character, raid).
+ */
+export function applyAdminRaidSetBatch(
+  userDoc,
+  items = [],
+  { expectedResetKey = '', now = new Date() } = {},
+) {
+  const nowDate = now instanceof Date ? now : new Date(now);
+  const currentResetKey = getTargetResetKey(nowDate);
+
+  if (expectedResetKey && cleanStr(expectedResetKey) !== currentResetKey) {
+    return fail(
+      'WEEK_ROLLED_OVER',
+      409,
+      `Đã sang tuần reset mới (${currentResetKey}). Vui lòng tải lại dữ liệu trước khi lưu.`,
+      { expectedResetKey: cleanStr(expectedResetKey), currentResetKey },
+    );
+  }
+
+  const deduped = new Map();
+  const order = [];
+  for (const rawItem of Array.isArray(items) ? items : []) {
+    const accountToken = normalizeName(rawItem?.accountKey || rawItem?.accountName);
+    const charToken = normalizeName(rawItem?.characterId || rawItem?.characterName);
+    const raidToken = normalizeName(rawItem?.raidKey);
+    const dedupeKey = `${accountToken}|${charToken}|${raidToken}`;
+    if (!deduped.has(dedupeKey)) {
+      order.push(dedupeKey);
+    }
+    deduped.set(dedupeKey, rawItem);
+  }
+
+  const applied = [];
+  const skipped = [];
+  const failed = [];
+  const discordId = cleanStr(userDoc?.discordId);
+
+  for (const dedupeKey of order) {
+    const item = deduped.get(dedupeKey);
+    const itemKey = cleanStr(item?.key || item?.clientKey);
+    const outcome = applyAdminRaidSet(userDoc, {
+      accountKey: item?.accountKey,
+      accountName: item?.accountName,
+      characterId: item?.characterId,
+      characterName: item?.characterName,
+      raidKey: item?.raidKey,
+      modeKey: item?.modeKey,
+      action: item?.action,
+      gate: item?.gate,
+      expectedResetKey,
+      now: nowDate,
+    });
+
+    if (!outcome.ok) {
+      failed.push({
+        key: itemKey,
+        discordId,
+        characterName: cleanStr(item?.characterName),
+        raidKey: cleanStr(item?.raidKey),
+        reason: outcome.code || 'WRITE_ERROR',
+        message: outcome.message || 'Không thể cập nhật raid này.',
+      });
+      continue;
+    }
+
+    if (outcome.changed) {
+      applied.push({
+        key: itemKey,
+        discordId,
+        ...outcome.actionResult,
+      });
+    } else {
+      skipped.push({
+        key: itemKey,
+        discordId,
+        characterName: outcome.actionResult?.characterName || cleanStr(item?.characterName),
+        raidKey: outcome.actionResult?.raidKey || cleanStr(item?.raidKey),
+        raidLabel: outcome.actionResult?.raidLabel || '',
+        reason: 'ALREADY_IN_STATE',
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    changed: applied.length > 0,
+    applied,
+    skipped,
+    failed,
   };
 }
 
