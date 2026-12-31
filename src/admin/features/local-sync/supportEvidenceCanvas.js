@@ -170,12 +170,13 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   const bodyH = tblHeadH + Math.max(1, gates.length) * rowH;
   const totalH = headerH + bodyH + footerH;
 
-  const [classImg, brandImg, atkImg, idImg, z2Img] = await Promise.all([
+  const [classImg, brandImg, atkImg, idImg, z2Img, logoImg] = await Promise.all([
     loadImage(group.classId ? `/class-icons/${group.classId}.png` : ''),
     loadImage('/support-icons/brand.png'),
     loadImage('/support-icons/atk.png'),
     loadImage('/support-icons/identity.png'),
     isBard ? loadImage('/support-icons/identity_z2.png') : Promise.resolve(null),
+    loadImage('/icon-192.png'),
   ]);
 
   const canvas = document.createElement('canvas');
@@ -219,13 +220,6 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ctx.font = `700 17px ${FONT_SANS}`;
   const displayName = String(group.supportName || 'Support').slice(0, 28);
   ctx.fillText(displayName, cursorX, 30);
-  const nameW = ctx.measureText(displayName).width;
-
-  if (typeof group.itemLevel === 'number' && group.itemLevel > 0) {
-    ctx.fillStyle = '#a1a1aa';
-    ctx.font = `500 12px ${FONT_MONO}`;
-    ctx.fillText(String(group.itemLevel), cursorX + nameW + 8, 30);
-  }
 
   ctx.fillStyle = '#a1a1aa';
   ctx.font = `400 11.5px ${FONT_SANS}`;
@@ -341,9 +335,12 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   const footerMidY = headerH + bodyH + footerH / 2;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#71717a';
-  ctx.font = `500 10.5px ${FONT_SANS}`;
-  ctx.fillText('LA General', 18, footerMidY + 0.5);
+  if (logoImg) {
+    ctx.drawImage(logoImg, 18, footerMidY - 8, 16, 16);
+  }
+  ctx.fillStyle = '#a1a1aa';
+  ctx.font = `600 10.5px ${FONT_SANS}`;
+  ctx.fillText('LA General', logoImg ? 40 : 18, footerMidY + 0.5);
 
   const notesText = collectFooterNotes(group);
   if (notesText) {
