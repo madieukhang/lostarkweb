@@ -10,8 +10,8 @@ export const ALLOWED_IMAGE_TYPES = new Set([
   'image/gif',
 ]);
 
-const CARD_WIDTH_STANDARD = 520;
-const CARD_WIDTH_BARD = 580;
+const CARD_WIDTH_STANDARD = 440;
+const CARD_WIDTH_BARD = 510;
 const CARD_DPI = 2;
 const ICON_LOAD_TIMEOUT_MS = 2_500;
 
@@ -22,12 +22,6 @@ const ACCENT_COLORS = {
   white: { bar: '#10b981' },
   watch: { bar: '#f59e0b' },
   black: { bar: '#ef4444' },
-};
-
-const LOW_BUFF_LABELS = {
-  brand: 'B',
-  buffAtk: 'A',
-  identity: 'ID',
 };
 
 export function formatByteSize(bytes) {
@@ -104,26 +98,14 @@ function metricHexColor(valueTenths, wlBarTenths, blBarTenths) {
   return '#fcd34d';
 }
 
-function collectFooterNotes(group) {
-  const parts = [];
-  for (const g of Array.isArray(group?.gates) ? group.gates : []) {
-    if (g.wlTier === 'pass' && g.wlBranch === 'alt') {
-      parts.push(`${g.gate} Alt`);
-    }
-    if (
-      g.wlTier === 'near' &&
-      typeof g.shortfallHundredths === 'number' &&
-      g.shortfallHundredths > 0
-    ) {
-      const gap = (g.shortfallHundredths / 100).toFixed(2).replace(/\.?0+$/, '');
-      parts.push(`${g.gate} -${gap}pt`);
-    }
-    if (g.blQualified && Array.isArray(g.lowBuffs) && g.lowBuffs.length > 0) {
-      const keys = g.lowBuffs.map((k) => LOW_BUFF_LABELS[k] || k).join(',');
-      parts.push(`${g.gate} thấp: ${keys}`);
-    }
+function fitTextWithEllipsis(ctx, text, maxWidth) {
+  const raw = String(text || '');
+  if (maxWidth <= 0 || ctx.measureText(raw).width <= maxWidth) return raw;
+  let end = raw.length;
+  while (end > 1 && ctx.measureText(`${raw.slice(0, end)}…`).width > maxWidth) {
+    end -= 1;
   }
-  return parts.join(' · ');
+  return `${raw.slice(0, end)}…`;
 }
 
 function canvasToBlob(canvas) {
@@ -163,12 +145,12 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   const isBard = group.className === 'Bard';
   const cardWidth = isBard ? CARD_WIDTH_BARD : CARD_WIDTH_STANDARD;
   const accent = ACCENT_COLORS[targetType] || ACCENT_COLORS.white;
-  const headerH = 66;
-  const tblHeadH = 34;
-  const rowH = 34;
-  const footerH = 34;
-  const bodyH = tblHeadH + Math.max(1, gates.length) * rowH;
-  const totalH = headerH + bodyH + footerH;
+  const headerH = 58;
+  const tblHeadH = 28;
+  const rowH = 29;
+  const bottomPad = 4;
+  const bodyH = tblHeadH + Math.max(1, gates.length) * rowH + bottomPad;
+  const totalH = headerH + bodyH;
 
   const [classImg, brandImg, atkImg, idImg, z2Img, logoImg] = await Promise.all([
     loadImage(group.classId ? `/class-icons/${group.classId}.png` : ''),
@@ -205,56 +187,75 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ctx.lineTo(cardWidth, headerH + 0.5);
   ctx.moveTo(0, headerH + tblHeadH + 0.5);
   ctx.lineTo(cardWidth, headerH + tblHeadH + 0.5);
-  ctx.moveTo(0, headerH + bodyH + 0.5);
-  ctx.lineTo(cardWidth, headerH + bodyH + 0.5);
   ctx.stroke();
 
-  // Header left: class icon + character name + iLvl + spec
-  let cursorX = 18;
-  if (classImg) {
-    ctx.drawImage(classImg, cursorX, 17, 32, 32);
-    cursorX += 42;
-  }
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#f4f4f5';
-  ctx.font = `700 17px ${FONT_SANS}`;
-  const displayName = String(group.supportName || 'Support').slice(0, 28);
-  ctx.fillText(displayName, cursorX, 30);
-
-  ctx.fillStyle = '#a1a1aa';
-  ctx.font = `400 11.5px ${FONT_SANS}`;
-  const specLine = `${group.spec || group.className || 'Support'}${group.className && group.spec ? ` · ${group.className}` : ''}`;
-  ctx.fillText(specLine, cursorX, 48);
-
-  // Header right: Raid pill only
+  // Header right line 1: Raid pill
   const raidText = String(group.raidLabel || '').slice(0, 24);
+  let raidStartX = cardWidth - 16;
   if (raidText) {
-    ctx.font = `600 11px ${FONT_SANS}`;
-    const raidW = Math.ceil(ctx.measureText(raidText).width) + 16;
-    drawPill(ctx, raidText, cardWidth - 18 - raidW, 22, {
+    ctx.font = `600 10.5px ${FONT_SANS}`;
+    const raidW = Math.ceil(ctx.measureText(raidText).width) + 14;
+    raidStartX = cardWidth - 16 - raidW;
+    drawPill(ctx, raidText, raidStartX, 11, {
       bg: 'rgba(139,92,246,0.16)',
       bd: 'rgba(139,92,246,0.40)',
       tx: '#ddd6fe',
-      font: `600 11px ${FONT_SANS}`,
-      px: 8,
-      h: 22,
+      font: `600 10.5px ${FONT_SANS}`,
+      px: 7,
+      h: 20,
     });
   }
 
-  // Table column positions (balanced without CLEAR TIME column)
+  // Header right line 2: [LA] LA General brand mark (right-aligned under Raid pill)
+  const brandLabel = 'LA General';
+  ctx.font = `600 10px ${FONT_SANS}`;
+  const brandLabelW = Math.ceil(ctx.measureText(brandLabel).width);
+  const logoSize = 13;
+  const brandTotalW = (logoImg ? logoSize + 4 : 0) + brandLabelW;
+  const brandStartX = cardWidth - 16 - brandTotalW;
+  const brandMidY = 42;
+  if (logoImg) {
+    ctx.drawImage(logoImg, brandStartX, brandMidY - logoSize / 2, logoSize, logoSize);
+  }
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#71717a';
+  ctx.fillText(brandLabel, brandStartX + (logoImg ? logoSize + 4 : 0), brandMidY + 0.5);
+
+  // Header left: class icon + character name + spec
+  let cursorX = 16;
+  if (classImg) {
+    ctx.drawImage(classImg, cursorX, 15, 28, 28);
+    cursorX += 36;
+  }
+  const maxNameW = Math.max(80, raidStartX - cursorX - 10);
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f4f4f5';
+  ctx.font = `700 16px ${FONT_SANS}`;
+  const displayName = fitTextWithEllipsis(ctx, group.supportName || 'Support', maxNameW);
+  ctx.fillText(displayName, cursorX, 26);
+
+  const maxSpecW = Math.max(80, brandStartX - cursorX - 10);
+  ctx.fillStyle = '#a1a1aa';
+  ctx.font = `400 11px ${FONT_SANS}`;
+  const specLine = `${group.spec || group.className || 'Support'}${group.className && group.spec ? ` · ${group.className}` : ''}`;
+  ctx.fillText(fitTextWithEllipsis(ctx, specLine, maxSpecW), cursorX, 44);
+
+  // Table column positions (tight & balanced)
   const cols = isBard
     ? [
-        { key: 'gate', x: 24, align: 'left', label: 'GATE' },
-        { key: 'brand', x: 165, align: 'center', label: 'Brand', img: brandImg },
-        { key: 'atk', x: 275, align: 'center', label: 'Atk', img: atkImg },
-        { key: 'id', x: 385, align: 'center', label: 'Z1', img: idImg },
-        { key: 'z2', x: 495, align: 'center', label: 'Z2', img: z2Img },
+        { key: 'gate', x: 20, align: 'left', label: 'GATE' },
+        { key: 'brand', x: 140, align: 'center', label: 'Brand', img: brandImg },
+        { key: 'atk', x: 238, align: 'center', label: 'Atk', img: atkImg },
+        { key: 'id', x: 336, align: 'center', label: 'Z1', img: idImg },
+        { key: 'z2', x: 440, align: 'center', label: 'Z2', img: z2Img },
       ]
     : [
-        { key: 'gate', x: 24, align: 'left', label: 'GATE' },
-        { key: 'brand', x: 175, align: 'center', label: 'Brand', img: brandImg },
-        { key: 'atk', x: 305, align: 'center', label: 'Atk', img: atkImg },
-        { key: 'id', x: 435, align: 'center', label: 'Identity', img: idImg },
+        { key: 'gate', x: 20, align: 'left', label: 'GATE' },
+        { key: 'brand', x: 148, align: 'center', label: 'Brand', img: brandImg },
+        { key: 'atk', x: 258, align: 'center', label: 'Atk', img: atkImg },
+        { key: 'id', x: 372, align: 'center', label: 'Identity', img: idImg },
       ];
 
   // Table header
@@ -262,18 +263,18 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ctx.textBaseline = 'middle';
   for (const col of cols) {
     if (col.img) {
-      const iconSize = 16;
+      const iconSize = 15;
       ctx.font = `600 10.5px ${FONT_SANS}`;
       const lblW = ctx.measureText(col.label).width;
-      const totalColW = iconSize + 5 + lblW;
+      const totalColW = iconSize + 4 + lblW;
       const startX = col.x - totalColW / 2;
       ctx.drawImage(col.img, startX, headMidY - iconSize / 2, iconSize, iconSize);
       ctx.fillStyle = '#a1a1aa';
       ctx.textAlign = 'left';
-      ctx.fillText(col.label, startX + iconSize + 5, headMidY + 0.5);
+      ctx.fillText(col.label, startX + iconSize + 4, headMidY + 0.5);
     } else {
       ctx.fillStyle = '#71717a';
-      ctx.font = `600 10.5px ${FONT_SANS}`;
+      ctx.font = `600 10px ${FONT_SANS}`;
       ctx.textAlign = col.align;
       ctx.fillText(col.label, col.x, headMidY + 0.5);
     }
@@ -294,11 +295,11 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f4f4f5';
-    ctx.font = `700 13px ${FONT_MONO}`;
+    ctx.font = `700 12.5px ${FONT_MONO}`;
     ctx.fillText(String(g.gate || ''), cols[0].x, midY + 0.5);
 
     ctx.textAlign = 'center';
-    ctx.font = `700 13.5px ${FONT_MONO}`;
+    ctx.font = `700 13px ${FONT_MONO}`;
 
     ctx.fillStyle = metricHexColor(
       g.metrics?.brandTenths,
@@ -330,25 +331,6 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
       ctx.fillText(g.formatted?.identityZ2 || '—', cols[4].x, midY + 0.5);
     }
   });
-
-  // Footer
-  const footerMidY = headerH + bodyH + footerH / 2;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  if (logoImg) {
-    ctx.drawImage(logoImg, 18, footerMidY - 8, 16, 16);
-  }
-  ctx.fillStyle = '#a1a1aa';
-  ctx.font = `600 10.5px ${FONT_SANS}`;
-  ctx.fillText('LA General', logoImg ? 40 : 18, footerMidY + 0.5);
-
-  const notesText = collectFooterNotes(group);
-  if (notesText) {
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#d4d4d8';
-    ctx.font = `500 10.5px ${FONT_MONO}`;
-    ctx.fillText(notesText, cardWidth - 18, footerMidY + 0.5);
-  }
 
   // Outer subtle square border (consumers apply border-radius if desired)
   ctx.strokeStyle = 'rgba(255,255,255,0.10)';
