@@ -10,7 +10,8 @@ export const ALLOWED_IMAGE_TYPES = new Set([
   'image/gif',
 ]);
 
-const CARD_WIDTH = 680;
+const CARD_WIDTH_STANDARD = 520;
+const CARD_WIDTH_BARD = 580;
 const CARD_DPI = 2;
 const ICON_LOAD_TIMEOUT_MS = 2_500;
 
@@ -18,9 +19,9 @@ const FONT_SANS = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
 const FONT_MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 const ACCENT_COLORS = {
-  white: { bar: '#10b981', bg: 'rgba(16,185,129,0.16)', bd: 'rgba(16,185,129,0.40)', tx: '#6ee7b7', label: 'WHITELIST' },
-  watch: { bar: '#f59e0b', bg: 'rgba(245,158,11,0.16)', bd: 'rgba(245,158,11,0.40)', tx: '#fcd34d', label: 'WATCHLIST' },
-  black: { bar: '#ef4444', bg: 'rgba(239,68,68,0.16)', bd: 'rgba(239,68,68,0.40)', tx: '#fca5a5', label: 'BLACKLIST' },
+  white: { bar: '#10b981' },
+  watch: { bar: '#f59e0b' },
+  black: { bar: '#ef4444' },
 };
 
 const LOW_BUFF_LABELS = {
@@ -96,17 +97,6 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function formatClearedTime(ms) {
-  if (!Number.isFinite(ms) || ms <= 0) return '—';
-  const d = new Date(ms);
-  if (Number.isNaN(d.getTime())) return '—';
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mo = String(d.getMonth() + 1).padStart(2, '0');
-  return `${hh}:${mm} ${dd}-${mo}`;
-}
-
 function metricHexColor(valueTenths, wlBarTenths, blBarTenths) {
   if (typeof valueTenths !== 'number' || !Number.isFinite(valueTenths)) return '#a1a1aa';
   if (typeof wlBarTenths === 'number' && valueTenths >= wlBarTenths) return '#6ee7b7';
@@ -171,6 +161,7 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
 
   const gates = Array.isArray(group.gates) ? group.gates : [];
   const isBard = group.className === 'Bard';
+  const cardWidth = isBard ? CARD_WIDTH_BARD : CARD_WIDTH_STANDARD;
   const accent = ACCENT_COLORS[targetType] || ACCENT_COLORS.white;
   const headerH = 66;
   const tblHeadH = 34;
@@ -188,21 +179,18 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ]);
 
   const canvas = document.createElement('canvas');
-  canvas.width = CARD_WIDTH * CARD_DPI;
+  canvas.width = cardWidth * CARD_DPI;
   canvas.height = totalH * CARD_DPI;
   const ctx = canvas.getContext('2d');
   ctx.scale(CARD_DPI, CARD_DPI);
 
-  // Outer rounded card background
-  ctx.save();
-  roundRectPath(ctx, 0.5, 0.5, CARD_WIDTH - 1, totalH - 1, 12);
+  // Full-bleed opaque background (prevents transparent white corners on light viewers)
   ctx.fillStyle = '#111114';
-  ctx.fill();
-  ctx.clip();
+  ctx.fillRect(0, 0, cardWidth, totalH);
 
   // Table dark band
   ctx.fillStyle = '#09090b';
-  ctx.fillRect(0, headerH, CARD_WIDTH, bodyH);
+  ctx.fillRect(0, headerH, cardWidth, bodyH);
 
   // Left accent bar
   ctx.fillStyle = accent.bar;
@@ -213,11 +201,11 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(0, headerH + 0.5);
-  ctx.lineTo(CARD_WIDTH, headerH + 0.5);
+  ctx.lineTo(cardWidth, headerH + 0.5);
   ctx.moveTo(0, headerH + tblHeadH + 0.5);
-  ctx.lineTo(CARD_WIDTH, headerH + tblHeadH + 0.5);
+  ctx.lineTo(cardWidth, headerH + tblHeadH + 0.5);
   ctx.moveTo(0, headerH + bodyH + 0.5);
-  ctx.lineTo(CARD_WIDTH, headerH + bodyH + 0.5);
+  ctx.lineTo(cardWidth, headerH + bodyH + 0.5);
   ctx.stroke();
 
   // Header left: class icon + character name + iLvl + spec
@@ -244,28 +232,12 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   const specLine = `${group.spec || group.className || 'Support'}${group.className && group.spec ? ` · ${group.className}` : ''}`;
   ctx.fillText(specLine, cursorX, 48);
 
-  // Header right: Raid pill + Target pill
-  const targetLabel =
-    targetType === 'white' && group.verdict === 'near' ? 'NEAR-MISS → WL' : accent.label;
-  ctx.font = `700 10.5px ${FONT_SANS}`;
-  const targetW = Math.ceil(ctx.measureText(targetLabel).width) + 18;
+  // Header right: Raid pill only
   const raidText = String(group.raidLabel || '').slice(0, 24);
-  ctx.font = `600 11px ${FONT_SANS}`;
-  const raidW = raidText ? Math.ceil(ctx.measureText(raidText).width) + 16 : 0;
-
-  let rightX = CARD_WIDTH - 16;
-  rightX -= targetW;
-  drawPill(ctx, targetLabel, rightX, 22, {
-    bg: accent.bg,
-    bd: accent.bd,
-    tx: accent.tx,
-    font: `700 10.5px ${FONT_SANS}`,
-    px: 9,
-    h: 22,
-  });
   if (raidText) {
-    rightX -= raidW + 8;
-    drawPill(ctx, raidText, rightX, 22, {
+    ctx.font = `600 11px ${FONT_SANS}`;
+    const raidW = Math.ceil(ctx.measureText(raidText).width) + 16;
+    drawPill(ctx, raidText, cardWidth - 18 - raidW, 22, {
       bg: 'rgba(139,92,246,0.16)',
       bd: 'rgba(139,92,246,0.40)',
       tx: '#ddd6fe',
@@ -275,22 +247,20 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
     });
   }
 
-  // Table column positions
+  // Table column positions (balanced without CLEAR TIME column)
   const cols = isBard
     ? [
-        { key: 'gate', x: 20, align: 'left', label: 'GATE' },
-        { key: 'brand', x: 145, align: 'center', label: 'Brand', img: brandImg },
-        { key: 'atk', x: 245, align: 'center', label: 'Atk', img: atkImg },
-        { key: 'id', x: 345, align: 'center', label: 'Z1', img: idImg },
-        { key: 'z2', x: 445, align: 'center', label: 'Z2', img: z2Img },
-        { key: 'time', x: CARD_WIDTH - 20, align: 'right', label: 'CLEAR TIME' },
+        { key: 'gate', x: 24, align: 'left', label: 'GATE' },
+        { key: 'brand', x: 165, align: 'center', label: 'Brand', img: brandImg },
+        { key: 'atk', x: 275, align: 'center', label: 'Atk', img: atkImg },
+        { key: 'id', x: 385, align: 'center', label: 'Z1', img: idImg },
+        { key: 'z2', x: 495, align: 'center', label: 'Z2', img: z2Img },
       ]
     : [
-        { key: 'gate', x: 20, align: 'left', label: 'GATE' },
-        { key: 'brand', x: 170, align: 'center', label: 'Brand', img: brandImg },
-        { key: 'atk', x: 290, align: 'center', label: 'Atk', img: atkImg },
-        { key: 'id', x: 410, align: 'center', label: 'Identity', img: idImg },
-        { key: 'time', x: CARD_WIDTH - 20, align: 'right', label: 'CLEAR TIME' },
+        { key: 'gate', x: 24, align: 'left', label: 'GATE' },
+        { key: 'brand', x: 175, align: 'center', label: 'Brand', img: brandImg },
+        { key: 'atk', x: 305, align: 'center', label: 'Atk', img: atkImg },
+        { key: 'id', x: 435, align: 'center', label: 'Identity', img: idImg },
       ];
 
   // Table header
@@ -323,7 +293,7 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
       ctx.strokeStyle = 'rgba(255,255,255,0.05)';
       ctx.beginPath();
       ctx.moveTo(16, rowTop + 0.5);
-      ctx.lineTo(CARD_WIDTH - 16, rowTop + 0.5);
+      ctx.lineTo(cardWidth - 16, rowTop + 0.5);
       ctx.stroke();
     }
 
@@ -365,12 +335,6 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
       );
       ctx.fillText(g.formatted?.identityZ2 || '—', cols[4].x, midY + 0.5);
     }
-
-    const timeCol = cols[cols.length - 1];
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#a1a1aa';
-    ctx.font = `500 11.5px ${FONT_MONO}`;
-    ctx.fillText(formatClearedTime(g.clearedAtMs), timeCol.x, midY + 0.5);
   });
 
   // Footer
@@ -379,23 +343,20 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#71717a';
   ctx.font = `500 10.5px ${FONT_SANS}`;
-  ctx.fillText('LA General · Local Log Evidence', 18, footerMidY + 0.5);
+  ctx.fillText('LA General', 18, footerMidY + 0.5);
 
   const notesText = collectFooterNotes(group);
-  const stamp = formatClearedTime(Date.now());
-  const rightMeta = notesText ? `${notesText}  ·  ${stamp}` : stamp;
-  ctx.textAlign = 'right';
-  ctx.fillStyle = notesText ? '#d4d4d8' : '#71717a';
-  ctx.font = `500 10.5px ${FONT_MONO}`;
-  ctx.fillText(rightMeta, CARD_WIDTH - 16, footerMidY + 0.5);
+  if (notesText) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#d4d4d8';
+    ctx.font = `500 10.5px ${FONT_MONO}`;
+    ctx.fillText(notesText, cardWidth - 18, footerMidY + 0.5);
+  }
 
-  ctx.restore();
-
-  // Outer subtle border
-  roundRectPath(ctx, 0.5, 0.5, CARD_WIDTH - 1, totalH - 1, 12);
-  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  // Outer subtle square border (consumers apply border-radius if desired)
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
   ctx.lineWidth = 1;
-  ctx.stroke();
+  ctx.strokeRect(0.5, 0.5, cardWidth - 1, totalH - 1);
 
   const blob = await canvasToBlob(canvas);
   const safeBase = String(group.supportName || 'support')
