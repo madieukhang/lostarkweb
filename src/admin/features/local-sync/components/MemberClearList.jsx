@@ -57,27 +57,72 @@ function StatusBadge({ item }) {
   );
 }
 
+function formatShortModeLabel(modeKey, modeLabel) {
+  if (modeKey === 'hard') return 'HM';
+  if (modeKey === 'normal') return 'NM';
+  if (modeKey === 'nightmare') return 'Nightmare';
+  if (modeKey === 'solo') return 'Solo';
+  return modeLabel || modeKey || '';
+}
+
+function groupHasAttention(group) {
+  return group.items.some(
+    (item) =>
+      item.status === 'conflict' ||
+      item.duplicateNameWarning ||
+      Boolean(item.supersededByModeLabel) ||
+      (item.status === 'new' && item.isFullClear === false),
+  );
+}
+
+function buildRaidSummaryPills(items) {
+  const actionable = items.filter((item) => item.status === 'new' || item.status === 'conflict');
+  const muted = actionable.length === 0;
+  const source = muted ? items : actionable;
+  const counts = new Map();
+  for (const item of source) {
+    const shortMode = formatShortModeLabel(item.modeKey, item.modeLabel);
+    const label = shortMode ? `${item.raidLabel} ${shortMode}` : item.raidLabel;
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  const entries = [...counts.entries()];
+  return {
+    pills: entries.slice(0, 3),
+    overflowCount: Math.max(0, entries.length - 3),
+    muted,
+  };
+}
+
 export default function MemberClearList({
   memberGroups,
   selectedKeys,
   onToggleKey,
   onSelectMemberNew,
   onClearMember,
+  collapsedMap: controlledCollapsedMap,
+  autoCollapseSafe = false,
+  onToggleExpand,
   totalCounts,
   statusFilter = 'actionable',
   hasExtraFilters = false,
   onShowAll,
   onResetFilters,
 }) {
-  const [collapsedMap, setCollapsedMap] = useState(() => new Map());
+  const [internalCollapsedMap, setInternalCollapsedMap] = useState(() => new Map());
+  const collapsedMap = controlledCollapsedMap || internalCollapsedMap;
 
   const isExpanded = (group) => {
     if (collapsedMap.has(group.discordId)) return !collapsedMap.get(group.discordId);
+    if (autoCollapseSafe && !groupHasAttention(group)) return false;
     return group.newCount > 0 || group.conflictCount > 0;
   };
 
   const toggleExpand = (discordId, currentlyExpanded) => {
-    setCollapsedMap((prev) => {
+    if (typeof onToggleExpand === 'function') {
+      onToggleExpand(discordId, currentlyExpanded);
+      return;
+    }
+    setInternalCollapsedMap((prev) => {
       const next = new Map(prev);
       next.set(discordId, currentlyExpanded);
       return next;
@@ -198,10 +243,15 @@ export default function MemberClearList({
           }
         };
 
+        const hasAttention = groupHasAttention(group);
+        const raidSummary = buildRaidSummaryPills(group.items);
+
         return (
           <div
             key={group.discordId}
-            className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#111114]"
+            className={`overflow-hidden rounded-2xl border bg-[#111114] ${
+              !expanded && hasAttention ? 'border-amber-500/40' : 'border-zinc-800/90'
+            }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 transition hover:bg-zinc-900/60">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -289,8 +339,30 @@ export default function MemberClearList({
                 </button>
               </div>
 
-              {unselectedSafeNewKeys.length > 1 && (
-                <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                {raidSummary.pills.map(([label, count]) => (
+                  <span
+                    key={label}
+                    className={`hidden items-center gap-1 whitespace-nowrap rounded-md border border-zinc-800 bg-zinc-950/75 px-2 py-0.5 text-[10px] font-medium tabular-nums sm:inline-flex ${
+                      raidSummary.muted ? 'text-zinc-500' : 'text-zinc-400'
+                    }`}
+                  >
+                    <span
+                      className={`font-mono font-semibold ${
+                        raidSummary.muted ? 'text-zinc-400' : 'text-white'
+                      }`}
+                    >
+                      {count}×
+                    </span>
+                    <span>{label}</span>
+                  </span>
+                ))}
+                {raidSummary.overflowCount > 0 && (
+                  <span className="hidden items-center rounded-md border border-zinc-800 bg-zinc-950/75 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-zinc-400 sm:inline-flex">
+                    +{raidSummary.overflowCount}
+                  </span>
+                )}
+                {unselectedSafeNewKeys.length > 1 && (
                   <Button
                     type="button"
                     variant="outline"
@@ -300,12 +372,12 @@ export default function MemberClearList({
                   >
                     Chọn mới ({unselectedSafeNewKeys.length})
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {expanded && (
-              <div className="divide-y divide-zinc-800/70 border-t border-zinc-800 bg-zinc-950/60">
+              <div className="grid grid-cols-1 gap-1.5 border-t border-zinc-800 bg-zinc-950/60 p-2.5 xl:grid-cols-2">
                 {group.items.map((item) => {
                   const selectable = item.status === 'new' || item.status === 'conflict';
                   const checked = selectedKeys.has(item.clientKey);
@@ -314,121 +386,126 @@ export default function MemberClearList({
                     item.hasMultipleAccounts &&
                     item.accountName &&
                     item.accountName.toLowerCase() !== String(item.characterName || '').toLowerCase();
-                  const hasNote =
-                    item.modeKey === 'solo' ||
+                  const hasWarningOrNote =
                     (item.status === 'new' && item.isFullClear === false) ||
                     item.duplicateNameWarning ||
                     Boolean(item.supersededByModeLabel) ||
                     (item.willPreserveBaselineMode && item.baselineModeLabel) ||
                     (isConflictRow && checked);
+                  const isFullWidth = isConflictRow || hasWarningOrNote;
 
                   return (
                     <label
                       key={item.clientKey}
-                      className={`flex flex-col gap-2 px-4 py-2.5 transition sm:flex-row sm:items-center sm:justify-between ${
+                      className={`relative flex items-start gap-2.5 overflow-hidden rounded-xl border px-3 py-2.5 transition ${
+                        isFullWidth ? 'xl:col-span-2' : ''
+                      } ${
                         selectable
                           ? checked
                             ? isConflictRow
-                              ? 'group cursor-pointer admin-sync-row-conflict'
-                              : 'group cursor-pointer admin-sync-row-selected'
-                            : 'group cursor-pointer hover:bg-zinc-900/60'
-                          : 'opacity-65'
+                              ? 'group cursor-pointer border-amber-500/40 admin-sync-row-conflict'
+                              : 'group cursor-pointer border-violet-500/35 admin-sync-row-selected'
+                            : isConflictRow
+                              ? 'group cursor-pointer border-amber-500/30 bg-[#111114] hover:border-amber-500/40 hover:bg-zinc-900/60'
+                              : 'group cursor-pointer border-zinc-800/80 bg-[#111114] hover:border-zinc-700 hover:bg-zinc-900/60'
+                          : 'border-zinc-800/80 bg-[#111114] opacity-65'
                       }`}
                     >
-                      {/* Left column: Identity + Raid */}
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <SyncCheckbox
-                          disabled={!selectable}
-                          checked={checked}
-                          tone={isConflictRow ? 'amber' : 'violet'}
-                          onChange={() => onToggleKey(item)}
-                          ariaLabel={`Chọn ${item.characterName} - ${item.raidLabel} ${item.modeLabel}`}
+                      <SyncCheckbox
+                        disabled={!selectable}
+                        checked={checked}
+                        tone={isConflictRow ? 'amber' : 'violet'}
+                        onChange={() => onToggleKey(item)}
+                        ariaLabel={`Chọn ${item.characterName} - ${item.raidLabel} ${item.modeLabel}`}
+                        className="mt-0.5 shrink-0"
+                      />
+
+                      {item.iconUrl ? (
+                        <img
+                          src={item.iconUrl}
+                          alt={item.className}
+                          title={item.className}
+                          className="mt-0.5 h-6 w-6 shrink-0 rounded-md border border-zinc-800 bg-zinc-900 object-contain p-0.5"
                         />
+                      ) : (
+                        <span className="mt-0.5 h-6 w-6 shrink-0 rounded-md border border-zinc-800 bg-zinc-900" />
+                      )}
 
-                        {item.iconUrl ? (
-                          <img
-                            src={item.iconUrl}
-                            alt={item.className}
-                            title={item.className}
-                            className="h-7 w-7 shrink-0 rounded-md border border-zinc-800 bg-zinc-900 object-contain p-0.5"
-                          />
-                        ) : (
-                          <span className="h-7 w-7 shrink-0 rounded-md border border-zinc-800 bg-zinc-900" />
-                        )}
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        {/* Line 1: Identity + Raid + StatusBadge */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
                             <span className="truncate text-xs font-semibold text-white">
                               {item.characterName}
                             </span>
                             <span className="font-mono text-[11px] tabular-nums text-zinc-400">
                               {item.itemLevel.toFixed(0)}
                             </span>
+                            <span className="rounded border border-violet-500/30 bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-200">
+                              {item.raidLabel} {item.modeLabel} · {item.gates.join('-')}
+                            </span>
+                          </div>
+                          <div className="shrink-0">
+                            <StatusBadge item={item} />
+                          </div>
+                        </div>
+
+                        {/* Line 2: Co-raid / solo / account + timestamp */}
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-zinc-400">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            {item.isCoRaid ? (
+                              <span className="inline-flex items-center gap-1 text-sky-300">
+                                <Users className="h-3 w-3" />
+                                <span>{item.sourceCharName}</span>
+                              </span>
+                            ) : item.modeKey === 'solo' ? (
+                              <span className="text-zinc-500">Solo (không lan party)</span>
+                            ) : null}
                             {showAccountBadge && (
                               <span className="rounded bg-zinc-900/80 px-1.5 py-0.5 text-[10px] text-zinc-400">
                                 {item.accountName}
                               </span>
                             )}
-                            <span className="rounded border border-violet-500/30 bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-200">
-                              {item.raidLabel} {item.modeLabel} · {item.gates.join('-')}
-                            </span>
                           </div>
-
-                          {hasNote && (
-                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-400">
-                              {item.status === 'new' && item.isFullClear === false && (
-                                <span className="inline-flex items-center gap-1 text-zinc-400">
-                                  <Clock className="h-3 w-3" />
-                                  Chưa đủ gate ({item.gates.length}/{item.totalGates}) — chờ đủ gate mới tự tick &amp; tự ghi
-                                </span>
-                              )}
-                              {item.duplicateNameWarning && (
-                                <span className="inline-flex items-center gap-1 font-medium text-amber-300">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  Trùng tên giữa nhiều roster — hãy tự chọn đúng chủ char
-                                </span>
-                              )}
-                              {item.supersededByModeLabel && (
-                                <span className="inline-flex items-center gap-1 text-amber-300">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  Cùng raid có bản {item.supersededByModeLabel} mới hơn (mặc định bỏ tick)
-                                </span>
-                              )}
-                              {item.modeKey === 'solo' && (
-                                <span className="text-zinc-500">Solo (không lan party)</span>
-                              )}
-                              {item.willPreserveBaselineMode && item.baselineModeLabel && (
-                                <span className="inline-flex items-center gap-1 text-amber-300">
-                                  <RotateCcw className="h-3 w-3" />
-                                  Tuần sau tự hoàn về {item.baselineModeLabel}
-                                </span>
-                              )}
-                              {isConflictRow && checked && (
-                                <span className="font-medium text-amber-300">
-                                  Sẽ ghi đè {item.existingModeLabel} ({item.existingClearedGates.join('-')}) → {item.modeLabel}
-                                </span>
-                              )}
-                            </div>
-                          )}
+                          <span className="whitespace-nowrap font-mono tabular-nums text-zinc-400">
+                            {formatEncounterTime(item.clearedAt)}
+                          </span>
                         </div>
-                      </div>
 
-                      {/* Right column: Co-raid metadata + time + single status badge */}
-                      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 pl-7 text-[11px] sm:justify-end sm:pl-0">
-                        <span
-                          className={`${item.isCoRaid ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 text-sky-300 sm:min-w-[96px] sm:justify-end`}
-                        >
-                          {item.isCoRaid ? (
-                            <>
-                              <Users className="h-3 w-3" />
-                              <span>{item.sourceCharName}</span>
-                            </>
-                          ) : null}
-                        </span>
-                        <span className="whitespace-nowrap font-mono tabular-nums text-zinc-400 sm:min-w-[96px] sm:text-right">
-                          {formatEncounterTime(item.clearedAt)}
-                        </span>
-                        <StatusBadge item={item} />
+                        {/* Line 3: Warnings / notes (full width) */}
+                        {hasWarningOrNote && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-zinc-400">
+                            {item.status === 'new' && item.isFullClear === false && (
+                              <span className="inline-flex items-center gap-1 text-zinc-400">
+                                <Clock className="h-3 w-3" />
+                                Chưa đủ gate ({item.gates.length}/{item.totalGates}) — chờ đủ gate mới tự tick &amp; tự ghi
+                              </span>
+                            )}
+                            {item.duplicateNameWarning && (
+                              <span className="inline-flex items-center gap-1 font-medium text-amber-300">
+                                <AlertTriangle className="h-3 w-3" />
+                                Trùng tên giữa nhiều roster — hãy tự chọn đúng chủ char
+                              </span>
+                            )}
+                            {item.supersededByModeLabel && (
+                              <span className="inline-flex items-center gap-1 text-amber-300">
+                                <AlertTriangle className="h-3 w-3" />
+                                Cùng raid có bản {item.supersededByModeLabel} mới hơn (mặc định bỏ tick)
+                              </span>
+                            )}
+                            {item.willPreserveBaselineMode && item.baselineModeLabel && (
+                              <span className="inline-flex items-center gap-1 text-amber-300">
+                                <RotateCcw className="h-3 w-3" />
+                                Tuần sau tự hoàn về {item.baselineModeLabel}
+                              </span>
+                            )}
+                            {isConflictRow && checked && (
+                              <span className="font-medium text-amber-300">
+                                Sẽ ghi đè {item.existingModeLabel} ({item.existingClearedGates.join('-')}) → {item.modeLabel}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </label>
                   );

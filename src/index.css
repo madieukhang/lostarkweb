@@ -298,7 +298,8 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 }
 .admin-root[data-admin-theme="light"] .border-zinc-700,
 .admin-root[data-admin-theme="light"] .border-zinc-700\/80,
-.admin-root[data-admin-theme="light"] .border-zinc-700\/90 {
+.admin-root[data-admin-theme="light"] .border-zinc-700\/90,
+.admin-root[data-admin-theme="light"] .hover\:border-zinc-700:hover {
   border-color: #cbd5e1;
 }
 .admin-root[data-admin-theme="light"] .divide-zinc-800\/80 > :not([hidden]) ~ :not([hidden]),

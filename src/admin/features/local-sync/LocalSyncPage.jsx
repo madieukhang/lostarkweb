@@ -2,6 +2,10 @@ import {
   AlertCircle,
   Check,
   ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Eye,
+  EyeOff,
   Loader2,
   Search,
   Swords,
@@ -46,6 +50,29 @@ const VIEW_TABS = [
 const APPLY_BATCH_CHUNK_SIZE = 100;
 const AUTO_APPLY_DEBOUNCE_MS = 2_000;
 const MAX_SESSION_HISTORY = 60;
+const AUTO_COLLAPSE_ITEM_THRESHOLD = 15;
+const AUTO_COLLAPSE_MIN_MEMBERS = 3;
+
+function memberGroupHasAttention(group) {
+  return group.items.some(
+    (item) =>
+      item.status === 'conflict' ||
+      item.duplicateNameWarning ||
+      Boolean(item.supersededByModeLabel) ||
+      (item.status === 'new' && item.isFullClear === false),
+  );
+}
+
+function isMemberGroupExpanded(group, collapsedMap, autoCollapseSafe) {
+  if (collapsedMap.has(group.discordId)) return !collapsedMap.get(group.discordId);
+  if (autoCollapseSafe && !memberGroupHasAttention(group)) return false;
+  return group.newCount > 0 || group.conflictCount > 0;
+}
+
+function isEncounterCardExpanded(enc, collapsedMap) {
+  if (collapsedMap.has(enc.id)) return !collapsedMap.get(enc.id);
+  return true;
+}
 
 function makeAutoSuppressionKey(clientKey, gate) {
   return `${clientKey}:${gate || ''}`;
@@ -110,6 +137,9 @@ export default function LocalSyncPage() {
   const [raidPopoverOpen, setRaidPopoverOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [coRaidOnly, setCoRaidOnly] = useState(false);
+  const [memberCollapsedMap, setMemberCollapsedMap] = useState(() => new Map());
+  const [partyCollapsedMap, setPartyCollapsedMap] = useState(() => new Map());
+  const [hidePugs, setHidePugs] = useState(true);
 
   // Non-destructive manual overrides so Live Watch refreshes auto-pick newly
   // arriving defaultSelected=true clears without resetting Admin's manual toggles.
@@ -344,6 +374,8 @@ export default function LocalSyncPage() {
       setIsWatching(Boolean(handle));
       setUserUncheckedNewKeys(new Set());
       setUserCheckedOverrideKeys(new Set());
+      setMemberCollapsedMap(new Map());
+      setPartyCollapsedMap(new Map());
       setAutoSuppressedKeys(new Set());
       setAutoScheduled(false);
       prevNewCountRef.current = null;
@@ -424,6 +456,8 @@ export default function LocalSyncPage() {
     setPendingRestore(null);
     setUserUncheckedNewKeys(new Set());
     setUserCheckedOverrideKeys(new Set());
+    setMemberCollapsedMap(new Map());
+    setPartyCollapsedMap(new Map());
     setAutoApplyEnabled(false);
     setAutoSuppressedKeys(new Set());
     setAutoScheduled(false);
@@ -617,6 +651,74 @@ export default function LocalSyncPage() {
       return true;
     });
   }, [coRaidOnly, raidFilter, searchQuery, statusFilter, view.encounters]);
+
+  const visibleActionableItemCount = useMemo(() => {
+    let count = 0;
+    for (const group of filteredMemberGroups) {
+      for (const item of group.items) {
+        if (item.status === 'new' || item.status === 'conflict') count += 1;
+      }
+    }
+    return count;
+  }, [filteredMemberGroups]);
+
+  const autoCollapseSafe =
+    filteredMemberGroups.length >= AUTO_COLLAPSE_MIN_MEMBERS &&
+    visibleActionableItemCount > AUTO_COLLAPSE_ITEM_THRESHOLD;
+
+  const allMembersCollapsed = useMemo(
+    () =>
+      filteredMemberGroups.length > 0 &&
+      filteredMemberGroups.every(
+        (group) => !isMemberGroupExpanded(group, memberCollapsedMap, autoCollapseSafe),
+      ),
+    [autoCollapseSafe, filteredMemberGroups, memberCollapsedMap],
+  );
+
+  const allPartiesCollapsed = useMemo(
+    () =>
+      filteredEncounters.length > 0 &&
+      filteredEncounters.every((enc) => !isEncounterCardExpanded(enc, partyCollapsedMap)),
+    [filteredEncounters, partyCollapsedMap],
+  );
+
+  const handleToggleMemberExpand = useCallback((discordId, currentlyExpanded) => {
+    setMemberCollapsedMap((prev) => {
+      const next = new Map(prev);
+      next.set(discordId, currentlyExpanded);
+      return next;
+    });
+  }, []);
+
+  const handleToggleAllMembers = useCallback(() => {
+    const collapseTarget = !allMembersCollapsed;
+    setMemberCollapsedMap((prev) => {
+      const next = new Map(prev);
+      for (const group of filteredMemberGroups) {
+        next.set(group.discordId, collapseTarget);
+      }
+      return next;
+    });
+  }, [allMembersCollapsed, filteredMemberGroups]);
+
+  const handleTogglePartyExpand = useCallback((encounterId, currentlyExpanded) => {
+    setPartyCollapsedMap((prev) => {
+      const next = new Map(prev);
+      next.set(encounterId, currentlyExpanded);
+      return next;
+    });
+  }, []);
+
+  const handleToggleAllParties = useCallback(() => {
+    const collapseTarget = !allPartiesCollapsed;
+    setPartyCollapsedMap((prev) => {
+      const next = new Map(prev);
+      for (const enc of filteredEncounters) {
+        next.set(enc.id, collapseTarget);
+      }
+      return next;
+    });
+  }, [allPartiesCollapsed, filteredEncounters]);
 
   // Summary of selected items for the sticky apply footer
   const selectionStats = useMemo(() => {
@@ -1225,13 +1327,64 @@ export default function LocalSyncPage() {
                   onClick={() => setCoRaidOnly((prev) => !prev)}
                   className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
                     coRaidOnly
-                      ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
+                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
                       : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
                   }`}
                 >
                   <Users className="h-3.5 w-3.5" />
                   <span className="hidden md:inline">Đi cùng member</span>
                 </button>
+
+                {activeTab === 'encounter' && (
+                  <button
+                    type="button"
+                    aria-pressed={hidePugs}
+                    aria-label={
+                      hidePugs
+                        ? 'Đang ẩn người chơi PUG — bấm để hiện'
+                        : 'Ẩn người chơi PUG'
+                    }
+                    title={
+                      hidePugs
+                        ? 'Đang ẩn người chơi PUG — bấm để hiện'
+                        : 'Ẩn người chơi PUG'
+                    }
+                    onClick={() => setHidePugs((prev) => !prev)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
+                      hidePugs
+                        ? 'border-violet-500/40 bg-violet-500/15 text-violet-200'
+                        : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
+                    }`}
+                  >
+                    {hidePugs ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    <span className="hidden md:inline">Ẩn PUG</span>
+                  </button>
+                )}
+
+                {((activeTab === 'member' && filteredMemberGroups.length > 1) ||
+                  (activeTab === 'encounter' && filteredEncounters.length > 1)) && (() => {
+                  const allCollapsed =
+                    activeTab === 'member' ? allMembersCollapsed : allPartiesCollapsed;
+                  const label = allCollapsed ? 'Mở hết' : 'Thu gọn hết';
+                  return (
+                    <button
+                      type="button"
+                      aria-label={label}
+                      title={label}
+                      onClick={
+                        activeTab === 'member' ? handleToggleAllMembers : handleToggleAllParties
+                      }
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-zinc-900/80 px-2.5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
+                    >
+                      {allCollapsed ? (
+                        <ChevronsUpDown className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronsDownUp className="h-3.5 w-3.5" />
+                      )}
+                      <span className="hidden md:inline">{label}</span>
+                    </button>
+                  );
+                })()}
 
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
@@ -1263,6 +1416,9 @@ export default function LocalSyncPage() {
               onToggleKey={handleToggleKey}
               onSelectMemberNew={handleSelectMemberNew}
               onClearMember={handleClearMember}
+              collapsedMap={memberCollapsedMap}
+              autoCollapseSafe={autoCollapseSafe}
+              onToggleExpand={handleToggleMemberExpand}
               totalCounts={totalCounts}
               statusFilter={statusFilter}
               hasExtraFilters={hasExtraFilters}
@@ -1277,6 +1433,10 @@ export default function LocalSyncPage() {
               onToggleKey={handleToggleKey}
               onSelectEncounterNew={handleSelectMemberNew}
               onClearEncounter={handleClearMember}
+              hidePugs={hidePugs}
+              onToggleHidePugs={() => setHidePugs((prev) => !prev)}
+              collapsedMap={partyCollapsedMap}
+              onToggleExpand={handleTogglePartyExpand}
               totalCounts={totalCounts}
               statusFilter={statusFilter}
               hasExtraFilters={hasExtraFilters}
