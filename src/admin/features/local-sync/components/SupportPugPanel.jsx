@@ -4,6 +4,7 @@ import {
   Check,
   ExternalLink,
   Eye,
+  ImagePlus,
   Info,
   Loader2,
   Plus,
@@ -14,7 +15,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import ClassIcon from '@/components/ClassIcon';
@@ -22,6 +23,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCreateEntryMutation } from '../../list-manager/queries';
 import { buildDefaultSupportListReason } from '../supportEvaluator';
+import {
+  extractClipboardImageFile,
+  formatByteSize,
+  renderSupportEvidenceCardPng,
+  validateManualImageFile,
+} from '../supportEvidenceCanvas';
 
 const FILTER_OPTIONS = [
   { id: 'actionable', label: 'Đề xuất' },
@@ -228,8 +235,86 @@ export default function SupportPugPanel({
 }) {
   const [filter, setFilter] = useState('actionable');
   const [activeForm, setActiveForm] = useState(null); // { groupId, targetType, reason, raid, logsUrl }
+  const [evidenceState, setEvidenceState] = useState({
+    file: null,
+    previewUrl: '',
+    source: 'auto', // 'auto' | 'manual'
+    generating: false,
+  });
   const pillRefs = useRef([]);
+  const fileInputRef = useRef(null);
+  const evidenceRenderSeqRef = useRef(0);
+  const evidencePreviewUrlRef = useRef('');
   const createMutation = useCreateEntryMutation();
+
+  const replaceEvidencePreview = useCallback((nextState) => {
+    const prevUrl = evidencePreviewUrlRef.current;
+    if (prevUrl && prevUrl !== nextState.previewUrl) {
+      URL.revokeObjectURL(prevUrl);
+    }
+    evidencePreviewUrlRef.current = nextState.previewUrl || '';
+    setEvidenceState(nextState);
+  }, []);
+
+  const clearEvidence = useCallback(() => {
+    evidenceRenderSeqRef.current += 1;
+    replaceEvidencePreview({ file: null, previewUrl: '', source: 'auto', generating: false });
+  }, [replaceEvidencePreview]);
+
+  useEffect(
+    () => () => {
+      evidenceRenderSeqRef.current += 1;
+      if (evidencePreviewUrlRef.current) {
+        URL.revokeObjectURL(evidencePreviewUrlRef.current);
+        evidencePreviewUrlRef.current = '';
+      }
+    },
+    [],
+  );
+
+  const generateAutoEvidence = useCallback(
+    async (group, targetType) => {
+      const seq = evidenceRenderSeqRef.current + 1;
+      evidenceRenderSeqRef.current = seq;
+      replaceEvidencePreview({ file: null, previewUrl: '', source: 'auto', generating: true });
+      try {
+        const { file } = await renderSupportEvidenceCardPng(group, targetType);
+        if (evidenceRenderSeqRef.current !== seq) return;
+        const previewUrl = URL.createObjectURL(file);
+        replaceEvidencePreview({ file, previewUrl, source: 'auto', generating: false });
+      } catch (err) {
+        if (evidenceRenderSeqRef.current !== seq) return;
+        console.warn('[local-sync/support] auto evidence render failed:', err);
+        replaceEvidencePreview({ file: null, previewUrl: '', source: 'auto', generating: false });
+      }
+    },
+    [replaceEvidencePreview],
+  );
+
+  const attachManualEvidenceFile = useCallback(
+    (file) => {
+      const check = validateManualImageFile(file);
+      if (!check.ok) {
+        toast.error(check.message);
+        return;
+      }
+      evidenceRenderSeqRef.current += 1;
+      const previewUrl = URL.createObjectURL(file);
+      replaceEvidencePreview({ file, previewUrl, source: 'manual', generating: false });
+    },
+    [replaceEvidencePreview],
+  );
+
+  const handleFormPaste = useCallback(
+    (e) => {
+      const imgFile = extractClipboardImageFile(e.clipboardData);
+      if (!imgFile) return;
+      e.preventDefault();
+      attachManualEvidenceFile(imgFile);
+      toast.info('Đã dán ảnh bằng chứng từ clipboard.');
+    },
+    [attachManualEvidenceFile],
+  );
 
   const botAutoPaused =
     (whitelistConfig && whitelistConfig.enabled === false) ||
@@ -271,9 +356,14 @@ export default function SupportPugPanel({
     }
   };
 
+  const closeQuickAdd = () => {
+    setActiveForm(null);
+    clearEvidence();
+  };
+
   const openQuickAdd = (group, targetType) => {
     if (activeForm?.groupId === group.id && activeForm?.targetType === targetType) {
-      setActiveForm(null);
+      closeQuickAdd();
       return;
     }
     setActiveForm({
@@ -283,6 +373,7 @@ export default function SupportPugPanel({
       raid: group.raidLabel || '',
       logsUrl: group.primaryLogsUrl || '',
     });
+    void generateAutoEvidence(group, targetType);
   };
 
   const handleSubmitQuickAdd = async (e, group) => {
@@ -300,13 +391,14 @@ export default function SupportPugPanel({
       raid: activeForm.raid.trim(),
       logsUrl: activeForm.logsUrl.trim(),
       ...(activeForm.targetType === 'black' ? { scope: 'global' } : {}),
+      ...(evidenceState.file ? { imageFile: evidenceState.file } : {}),
     };
     try {
       await createMutation.mutateAsync(payload);
       toast.success(
-        `Đã thêm ${group.supportName} vào ${LIST_LABELS[activeForm.targetType] || activeForm.targetType}.`,
+        `Đã thêm ${group.supportName} vào ${LIST_LABELS[activeForm.targetType] || activeForm.targetType}${evidenceState.file ? ' (kèm ảnh bằng chứng)' : ''}.`,
       );
-      setActiveForm(null);
+      closeQuickAdd();
       onEntryCreated?.();
     } catch (err) {
       toast.error(err?.message || 'Không thể thêm vào danh sách lúc này.');
@@ -794,6 +886,7 @@ export default function SupportPugPanel({
                           <td colSpan={9} className="px-3.5 py-3">
                             <form
                               onSubmit={(e) => handleSubmitQuickAdd(e, group)}
+                              onPaste={handleFormPaste}
                               className="space-y-2.5"
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -809,7 +902,7 @@ export default function SupportPugPanel({
                                 <button
                                   type="button"
                                   aria-label="Đóng biểu mẫu thêm nhanh"
-                                  onClick={() => setActiveForm(null)}
+                                  onClick={closeQuickAdd}
                                   className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
                                 >
                                   <X className="h-3.5 w-3.5" />
@@ -846,6 +939,103 @@ export default function SupportPugPanel({
                                 </label>
                               </div>
 
+                              {/* Auto-generated + editable Evidence Image */}
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-zinc-950/75 px-2.5 py-2">
+                                <input
+                                  ref={fileInputRef}
+                                  type="file"
+                                  accept="image/png,image/jpeg,image/webp,image/gif"
+                                  className="sr-only"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (file) attachManualEvidenceFile(file);
+                                  }}
+                                />
+
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  {evidenceState.generating ? (
+                                    <div className="flex h-11 w-20 shrink-0 items-center justify-center rounded-md border border-white/10 bg-zinc-900/80">
+                                      <Loader2 className="h-4 w-4 animate-spin text-violet-300" />
+                                    </div>
+                                  ) : evidenceState.previewUrl ? (
+                                    <a
+                                      href={evidenceState.previewUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      title="Mở ảnh bằng chứng kích thước đầy đủ"
+                                      className="block h-11 w-28 shrink-0 overflow-hidden rounded-md border border-white/10 bg-zinc-900/80"
+                                    >
+                                      <img
+                                        src={evidenceState.previewUrl}
+                                        alt="Ảnh bằng chứng"
+                                        className="h-full w-full object-cover object-left"
+                                      />
+                                    </a>
+                                  ) : (
+                                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-dashed border-white/10 bg-zinc-900/80 text-zinc-500">
+                                      <ImagePlus className="h-4 w-4" />
+                                    </div>
+                                  )}
+
+                                  <div className="min-w-0">
+                                    <p className="truncate text-[11px] font-medium text-zinc-200">
+                                      {evidenceState.generating
+                                        ? 'Đang tự tạo ảnh bằng chứng từ bảng...'
+                                        : evidenceState.file
+                                          ? `${
+                                              evidenceState.source === 'auto'
+                                                ? 'Ảnh tự tạo từ bảng'
+                                                : 'Ảnh tải lên'
+                                            } · ${formatByteSize(evidenceState.file.size)}`
+                                          : 'Chưa đính kèm ảnh bằng chứng'}
+                                    </p>
+                                    <p className="text-[10px] text-zinc-500">
+                                      Lưu vào MongoDB (evidence_images) · tối đa 4 MB · hỗ trợ Ctrl+V dán ảnh
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={evidenceState.generating || createMutation.isPending}
+                                    onClick={() => fileInputRef.current?.click()}
+                                    className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-white/10 bg-zinc-900/80 px-2 text-[11px] font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
+                                  >
+                                    <ImagePlus className="h-3 w-3" />
+                                    {evidenceState.file ? 'Đổi ảnh' : 'Chọn ảnh'}
+                                  </button>
+
+                                  {(!evidenceState.file || evidenceState.source === 'manual') && (
+                                    <button
+                                      type="button"
+                                      disabled={evidenceState.generating || createMutation.isPending}
+                                      onClick={() =>
+                                        void generateAutoEvidence(group, activeForm.targetType)
+                                      }
+                                      className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-violet-500/40 bg-violet-500/15 px-2 text-[11px] font-medium text-violet-200 transition hover:bg-zinc-800 disabled:opacity-50"
+                                    >
+                                      <RefreshCw className="h-3 w-3" />
+                                      Tạo lại từ bảng
+                                    </button>
+                                  )}
+
+                                  {evidenceState.file && (
+                                    <button
+                                      type="button"
+                                      aria-label="Gỡ ảnh bằng chứng"
+                                      title="Gỡ ảnh bằng chứng"
+                                      disabled={createMutation.isPending}
+                                      onClick={clearEvidence}
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-zinc-900/80 text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:opacity-50"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="min-w-0 flex-1">
                                   <Input
@@ -865,7 +1055,7 @@ export default function SupportPugPanel({
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => setActiveForm(null)}
+                                    onClick={closeQuickAdd}
                                     className="h-8 rounded-lg border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800"
                                   >
                                     Hủy
@@ -873,7 +1063,7 @@ export default function SupportPugPanel({
                                   <Button
                                     type="submit"
                                     size="sm"
-                                    disabled={createMutation.isPending}
+                                    disabled={createMutation.isPending || evidenceState.generating}
                                     className={`h-8 gap-1.5 rounded-lg px-3 text-xs font-semibold text-white ${
                                       activeForm.targetType === 'black'
                                         ? 'bg-red-600 hover:bg-red-500'

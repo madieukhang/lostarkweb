@@ -1,9 +1,14 @@
-import { Loader2, Save, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ImagePlus, Loader2, Save, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { SELECTABLE_RAIDS } from '@/lib/raids';
 import { lockBodyScroll } from '@/lib/scrollLock';
+import {
+  extractClipboardImageFile,
+  formatByteSize,
+  validateManualImageFile,
+} from '../../local-sync/supportEvidenceCanvas';
 import { useCreateEntryMutation, useUpdateEntryMutation } from '../queries';
 
 const LIST_TYPES = [
@@ -27,10 +32,73 @@ export default function EntryFormModal({ open, mode = 'create', defaultType = 'b
   const [altsText, setAltsText] = useState('');
   const [noteMode, setNoteMode] = useState('overwrite');
   const [formError, setFormError] = useState('');
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState('');
+  const fileInputRef = useRef(null);
+  const imagePreviewUrlRef = useRef('');
 
   const createMutation = useCreateEntryMutation();
   const updateMutation = useUpdateEntryMutation();
   const isSubmitting = createMutation.isPending || updateMutation.isPending;
+  const isTrusted = targetType === 'trusted';
+
+  const replaceImage = useCallback((file) => {
+    if (imagePreviewUrlRef.current) {
+      URL.revokeObjectURL(imagePreviewUrlRef.current);
+      imagePreviewUrlRef.current = '';
+    }
+    if (!file) {
+      setImageFile(null);
+      setImagePreviewUrl('');
+      return;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    imagePreviewUrlRef.current = nextUrl;
+    setImageFile(file);
+    setImagePreviewUrl(nextUrl);
+  }, []);
+
+  const handleAttachFile = useCallback(
+    (file) => {
+      const check = validateManualImageFile(file);
+      if (!check.ok) {
+        setFormError(check.message);
+        return;
+      }
+      setFormError('');
+      replaceImage(file);
+    },
+    [replaceImage],
+  );
+
+  useEffect(
+    () => () => {
+      if (imagePreviewUrlRef.current) {
+        URL.revokeObjectURL(imagePreviewUrlRef.current);
+        imagePreviewUrlRef.current = '';
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!open || mode !== 'create' || isTrusted) return undefined;
+    const handlePaste = (e) => {
+      const pasted = extractClipboardImageFile(e.clipboardData);
+      if (!pasted) return;
+      e.preventDefault();
+      handleAttachFile(pasted);
+      toast.info('Đã dán ảnh bằng chứng từ clipboard.');
+    };
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [open, mode, isTrusted, handleAttachFile]);
+
+  useEffect(() => {
+    if (isTrusted && imageFile) {
+      replaceImage(null);
+    }
+  }, [isTrusted, imageFile, replaceImage]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -46,9 +114,13 @@ export default function EntryFormModal({ open, mode = 'create', defaultType = 'b
   }, [open, onClose, isSubmitting]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      replaceImage(null);
+      return;
+    }
     setFormError('');
     setNoteMode('overwrite');
+    replaceImage(null);
 
     if (mode === 'edit' && entry) {
       setTargetType(entry.listType);
@@ -84,7 +156,6 @@ export default function EntryFormModal({ open, mode = 'create', defaultType = 'b
 
   if (!open) return null;
 
-  const isTrusted = targetType === 'trusted';
   const effectiveTypeOptions =
     mode === 'edit'
       ? entry?.listType === 'trusted'
@@ -136,6 +207,7 @@ export default function EntryFormModal({ open, mode = 'create', defaultType = 'b
             guildId: scope === 'server' ? guildId.trim() : '',
           }
         : {}),
+      ...(mode === 'create' && !isTrusted && imageFile ? { imageFile } : {}),
     };
 
     try {
@@ -336,6 +408,87 @@ export default function EntryFormModal({ open, mode = 'create', defaultType = 'b
                   Thêm vào lịch sử notes
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Evidence Image (create mode, non-trusted) */}
+          {mode === 'create' && !isTrusted && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="font-medium text-zinc-300">Ảnh bằng chứng (tùy chọn)</label>
+                <span className="text-[10px] text-zinc-500">PNG/JPG/WEBP/GIF ≤ 4 MB</span>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) handleAttachFile(file);
+                }}
+              />
+              {imagePreviewUrl && imageFile ? (
+                <div className="flex items-center justify-between gap-2.5 rounded-lg border border-zinc-800 bg-zinc-950 p-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <a
+                      href={imagePreviewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Mở ảnh kích thước đầy đủ"
+                      className="block h-12 w-20 shrink-0 overflow-hidden rounded border border-zinc-800 bg-zinc-900"
+                    >
+                      <img
+                        src={imagePreviewUrl}
+                        alt="Xem trước bằng chứng"
+                        className="h-full w-full object-cover"
+                      />
+                    </a>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-zinc-200">{imageFile.name}</p>
+                      <p className="font-mono text-[10px] text-zinc-500">
+                        {formatByteSize(imageFile.size)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border border-zinc-700 bg-zinc-900 px-2 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
+                    >
+                      Đổi ảnh
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      aria-label="Gỡ ảnh bằng chứng"
+                      onClick={() => replaceImage(null)}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-zinc-700 bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-white disabled:opacity-50"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const dropped = e.dataTransfer?.files?.[0];
+                    if (dropped) handleAttachFile(dropped);
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-zinc-700 bg-zinc-950 px-3 py-3 text-xs text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200 disabled:opacity-50"
+                >
+                  <ImagePlus className="h-4 w-4" />
+                  <span>Chọn ảnh, kéo thả, hoặc Ctrl+V dán screenshot</span>
+                </button>
+              )}
             </div>
           )}
 

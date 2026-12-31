@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import { Binary } from 'bson';
 import { adminError, adminOk } from '../../../../lib/adminAuth.js';
 import {
   CI_COLLATION,
@@ -6,8 +8,11 @@ import {
 } from '../../../../lib/characterLookup.js';
 import {
   LIST_COLLECTIONS,
+  MAX_EVIDENCE_IMAGE_BYTES,
   VALID_LIST_TYPES,
+  detectImageType,
   sanitizeAlts,
+  sanitizeEvidenceFilename,
   serializeAdminEntry,
   validateEntryPayload,
 } from '../../../../lib/loalogs/listManager.js';
@@ -311,11 +316,46 @@ export async function onRequestGet({ request, env, waitUntil }) {
 }
 
 export async function onRequestPost({ request, env, waitUntil, data }) {
+  const contentType = (request.headers.get('content-type') || '').toLowerCase();
   let body;
-  try {
-    body = await request.json();
-  } catch {
-    return adminError('INVALID_JSON', 'Body JSON không hợp lệ.', 400);
+  let imageFile = null;
+
+  if (contentType.includes('multipart/form-data')) {
+    let form;
+    try {
+      form = await request.formData();
+    } catch {
+      return adminError('INVALID_MULTIPART', 'Dữ liệu form tải lên không hợp lệ.', 400);
+    }
+    const readText = (key) => {
+      const value = form.get(key);
+      return typeof value === 'string' ? value : undefined;
+    };
+    body = {
+      type: readText('type'),
+      name: readText('name'),
+      reason: readText('reason'),
+      raid: readText('raid'),
+      logsUrl: readText('logsUrl'),
+      scope: readText('scope'),
+      guildId: readText('guildId'),
+      allCharacters: readText('allCharacters'),
+    };
+    const fileEntry = form.get('image');
+    if (
+      fileEntry &&
+      typeof fileEntry === 'object' &&
+      typeof fileEntry.arrayBuffer === 'function' &&
+      fileEntry.size > 0
+    ) {
+      imageFile = fileEntry;
+    }
+  } else {
+    try {
+      body = await request.json();
+    } catch {
+      return adminError('INVALID_JSON', 'Body JSON không hợp lệ.', 400);
+    }
   }
 
   const validated = validateEntryPayload(body, { mode: 'create' });
@@ -324,6 +364,30 @@ export async function onRequestPost({ request, env, waitUntil, data }) {
   }
 
   const { listType, name, reason, raid, logsUrl, scope, guildId, rawAlts } = validated.data;
+
+  let imagePayload = null;
+  if (imageFile && listType !== 'trusted') {
+    if (imageFile.size > MAX_EVIDENCE_IMAGE_BYTES) {
+      return adminError('IMAGE_TOO_LARGE', 'Ảnh bằng chứng vượt quá giới hạn 4 MB.', 400);
+    }
+    const bytes = new Uint8Array(await imageFile.arrayBuffer());
+    const detected = detectImageType(bytes);
+    if (!detected) {
+      return adminError(
+        'INVALID_IMAGE_TYPE',
+        'Định dạng ảnh không hợp lệ (chỉ hỗ trợ PNG, JPG, WEBP, GIF).',
+        400,
+      );
+    }
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    imagePayload = {
+      sha256,
+      bytes,
+      contentType: detected.mime,
+      filename: sanitizeEvidenceFilename(imageFile.name, detected.ext),
+    };
+  }
+
   const meta = LIST_COLLECTIONS[listType];
   const allCharacters = sanitizeAlts(rawAlts, name);
   const now = new Date();
@@ -356,6 +420,40 @@ export async function onRequestPost({ request, env, waitUntil, data }) {
         }
       }
 
+      const col = db.collection(meta.collection);
+      const queryFilter = meta.scoped
+        ? { name, scope: scope || 'global', guildId: scope === 'server' ? guildId : '' }
+        : { name };
+
+      // Pre-check duplicate entry before writing evidence_images so 409 never leaves orphan blobs.
+      const existingDup = await col.findOne(queryFilter, {
+        collation: CI_COLLATION,
+        projection: { _id: 1 },
+      });
+      if (existingDup) {
+        const dupErr = new Error(`Nhân vật "${name}" đã tồn tại trong danh sách này.`);
+        dupErr.code = 11000;
+        throw dupErr;
+      }
+
+      if (imagePayload) {
+        await db.collection('evidence_images').updateOne(
+          { _id: imagePayload.sha256 },
+          {
+            $setOnInsert: {
+              data: new Binary(imagePayload.bytes),
+              contentType: imagePayload.contentType,
+              size: imagePayload.bytes.byteLength,
+              filename: imagePayload.filename,
+              createdAt: now,
+            },
+            $set: { lastStoredAt: now },
+            $unset: { pending: '' },
+          },
+          { upsert: true },
+        );
+      }
+
       const doc =
         listType === 'trusted'
           ? {
@@ -386,7 +484,7 @@ export async function onRequestPost({ request, env, waitUntil, data }) {
               imageUrl: '',
               imageMessageId: '',
               imageChannelId: '',
-              imageSha256: '',
+              imageSha256: imagePayload ? imagePayload.sha256 : '',
               allCharacters,
               enrichmentSource: 'manual',
               enrichedAt: allCharacters.length > 1 ? now : null,
@@ -398,12 +496,8 @@ export async function onRequestPost({ request, env, waitUntil, data }) {
               ...(meta.scoped ? { scope: scope || 'global', guildId: scope === 'server' ? guildId : '' } : {}),
             };
 
-      const col = db.collection(meta.collection);
       await col.insertOne(doc);
 
-      const queryFilter = meta.scoped
-        ? { name, scope: doc.scope, guildId: doc.guildId }
-        : { name };
       const saved = await col.findOne(queryFilter, { collation: CI_COLLATION });
       return saved ? serializeAdminEntry(saved, listType) : null;
     });

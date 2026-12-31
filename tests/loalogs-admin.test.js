@@ -11,8 +11,10 @@ import {
 } from '../functions/lib/loalogs/autoList.js';
 import {
   applyEditToNotes,
+  detectImageType,
   isSafeHttpUrl,
   sanitizeAlts,
+  sanitizeEvidenceFilename,
   serializeAdminEntry,
   validateEntryPayload,
 } from '../functions/lib/loalogs/listManager.js';
@@ -377,4 +379,25 @@ test('applyEditToNotes handles overwrite and append modes and serializes admin e
   assert.equal(serialized.imageUrl, '');
   assert.equal(serialized.evidenceStatus, 'archived');
   assert.equal(serialized.evidenceUrl, `/api/admin/loalogs/evidence?id=${'a'.repeat(64)}`);
+});
+
+test('detectImageType validates magic bytes and sanitizeEvidenceFilename normalizes names', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  assert.deepEqual(detectImageType(png), { mime: 'image/png', ext: 'png' });
+
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(detectImageType(jpg), { mime: 'image/jpeg', ext: 'jpg' });
+
+  const gif = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(detectImageType(gif), { mime: 'image/gif', ext: 'gif' });
+
+  const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
+  assert.deepEqual(detectImageType(webp), { mime: 'image/webp', ext: 'webp' });
+
+  assert.equal(detectImageType(new Uint8Array([0x3c, 0x73, 0x76, 0x67, 0, 0, 0, 0, 0, 0, 0, 0])), null);
+  assert.equal(detectImageType(new Uint8Array([0x89, 0x50])), null);
+
+  assert.equal(sanitizeEvidenceFilename('My Shot (1).PNG', 'png'), 'My-Shot-1.png');
+  assert.equal(sanitizeEvidenceFilename('***', 'webp'), 'evidence.webp');
+  assert.equal(sanitizeEvidenceFilename('', 'jpg'), 'evidence.jpg');
 });

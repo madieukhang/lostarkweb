@@ -13,9 +13,22 @@ export function fetchListEntries(params = {}, signal) {
 }
 
 export function createListEntry(payload) {
+  if (typeof Blob !== 'undefined' && payload?.imageFile instanceof Blob) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(payload)) {
+      if (key === 'imageFile' || value === undefined || value === null) continue;
+      form.append(key, String(value));
+    }
+    form.append('image', payload.imageFile, payload.imageFile.name || 'evidence.png');
+    return adminFetch('/api/admin/loalogs/entries', {
+      method: 'POST',
+      body: form,
+    });
+  }
+  const { imageFile: _unused, ...jsonBody } = payload || {};
   return adminFetch('/api/admin/loalogs/entries', {
     method: 'POST',
-    body: payload,
+    body: jsonBody,
   });
 }
 

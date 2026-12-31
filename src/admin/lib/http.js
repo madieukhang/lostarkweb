@@ -11,7 +11,8 @@ export class AdminApiError extends Error {
 export async function adminFetch(path, options = {}) {
   const { headers = {}, body, ...rest } = options;
   const finalHeaders = new Headers(headers);
-  if (body !== undefined && !finalHeaders.has('Content-Type')) {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !isFormData && !finalHeaders.has('Content-Type')) {
     finalHeaders.set('Content-Type', 'application/json');
   }
 
@@ -20,7 +21,10 @@ export async function adminFetch(path, options = {}) {
     response = await fetch(path, {
       credentials: 'same-origin',
       headers: finalHeaders,
-      body: body !== undefined && typeof body !== 'string' ? JSON.stringify(body) : body,
+      body:
+        body !== undefined && !isFormData && typeof body !== 'string'
+          ? JSON.stringify(body)
+          : body,
       ...rest,
     });
   } catch (err) {

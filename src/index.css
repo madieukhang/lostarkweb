@@ -303,6 +303,9 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .hover\:border-zinc-700:hover {
   border-color: #cbd5e1;
 }
+.admin-root[data-admin-theme="light"] .hover\:border-zinc-500:hover {
+  border-color: #94a3b8;
+}
 .admin-root[data-admin-theme="light"] .divide-zinc-800\/80 > :not([hidden]) ~ :not([hidden]),
 .admin-root[data-admin-theme="light"] .divide-zinc-800\/70 > :not([hidden]) ~ :not([hidden]),
 .admin-root[data-admin-theme="light"] .divide-zinc-800\/60 > :not([hidden]) ~ :not([hidden]),
@@ -354,6 +357,7 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .hover\:bg-emerald-500:hover { background-color: #10b981; }
 .admin-root[data-admin-theme="light"] .hover\:bg-amber-500:hover { background-color: #f59e0b; }
 .admin-root[data-admin-theme="light"] .hover\:bg-red-500:hover { background-color: #ef4444; }
+.admin-root[data-admin-theme="light"] .hover\:bg-violet-500:hover { background-color: #8b5cf6; }
 .admin-root[data-admin-theme="light"] .ring-violet-500\/40 { --tw-ring-color: rgba(139, 92, 246, 0.4); }
 .admin-root[data-admin-theme="light"] .placeholder-zinc-500::placeholder { color: #94a3b8; }
 
