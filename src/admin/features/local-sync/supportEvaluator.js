@@ -829,32 +829,100 @@ export function buildPugSupportGroups({
   };
 }
 
-/**
- * Generate an editable default reason string containing per-gate buff numbers,
- * optional deaths count, and Near-Miss shortfall note.
- */
-export function buildDefaultSupportListReason(group, targetType = 'white') {
-  if (!group) return '';
-  const isBard = group.className === 'Bard';
-  const gateParts = (Array.isArray(group.gates) ? group.gates : []).map((g) => {
-    const base = isBard && g.formatted?.identityZ2
-      ? `${g.formatted.brand}/${g.formatted.buffAtk}/${g.formatted.identity}/${g.formatted.identityZ2}`
-      : `${g.formatted.brand}/${g.formatted.buffAtk}/${g.formatted.identity}`;
-    const extras = [];
-    if (targetType === 'white' && g.wlTier === 'near' && typeof g.shortfallHundredths === 'number' && g.shortfallHundredths > 0) {
-      extras.push(`-${(g.shortfallHundredths / 100).toFixed(2).replace(/\.?0+$/, '')}pt`);
-    }
-    if (typeof g.deaths === 'number' && g.deaths > 0) {
-      extras.push(`${g.deaths} chết`);
-    }
-    return `${g.gate} ${base}${extras.length > 0 ? ` (${extras.join(', ')})` : ''}`;
-  });
+const ARTIST_WHITELIST_REASONS = Object.freeze([
+  'Artist soi log thấy buff phủ đều tăm tắp luôn~',
+  'Nuôi DPS mát tay ghê, Artist chấm điểm cộng liền~',
+  'Buff mượt quá trời, Artist lén ghi tên vào sổ ngoan rồi nha~',
+  'Gặp support giữ buff thế này là Artist không nỡ bỏ qua đâu~',
+  'Artist lượn một vòng log nhặt được support giữ buff cực chắc tay~',
+  'Hì, party có người này buff là DPS cứ yên tâm đánh nha~',
+  'Buff qua ngưỡng gọn ơ, Artist tặng ngay một dấu sao nha~',
+]);
 
-  const prefix = 'Local log';
-  const label = targetType === 'black'
-    ? 'Buff thấp'
-    : targetType === 'watch'
-      ? (group.verdict === 'near' ? 'Near-Miss' : 'Theo dõi')
-      : (group.verdict === 'near' ? 'Near-Miss' : 'Support tốt');
-  return `${prefix} (${label}) · ${gateParts.join(' · ')}`.slice(0, 950);
+const ARTIST_NEAR_MISS_REASONS = Object.freeze([
+  'Artist soi log thấy hụt đúng một tẹo thôi nè: {details}~',
+  'Suýt chạm ngưỡng luôn rồi đó, Artist thấy chỉ thiếu xíu ở {details}~',
+  'Buff giữ khá chắc tay, tiếc là hụt nhẹ {details} nên Artist gửi cậu ngắm thử nha~',
+  'Artist lượn log gặp kèo sát nút quá chừng: {details}~',
+  'Chỉ thiếu đúng một nhịp nhỏ ở {details}, Artist nhờ cậu cân nhắc giúp nha~',
+  'Gần qua ngưỡng lắm luôn, hụt mỗi {details} thôi nè~',
+  'Artist chấm kỹ rồi, chỉ vướng nhẹ {details} nên đưa lên cho cậu chốt nha~',
+]);
+
+const ARTIST_WATCHLIST_REASONS = Object.freeze([
+  'Artist đánh dấu lại để theo dõi thêm vài trận nữa nha~',
+  'Ghi chú nhẹ vào sổ theo dõi, gặp lại Artist soi kỹ hơn nè~',
+  'Buff tạm ổn thôi nên Artist để chế độ ngắm thêm nhé~',
+  'Cứ ghim tạm vào danh sách theo dõi cho chắc ăn nha~',
+]);
+
+const ARTIST_BLACKLIST_REASONS = Object.freeze([
+  'Artist soi log thấy buff thấp ở mọi gate',
+  'Gate nào buff cũng tụt dưới mức tối thiểu theo log Artist rà được',
+  'Cả trận buff phủ thưa, gate nào cũng dưới mức tối thiểu',
+  'Artist kiểm lại từng gate mà buff vẫn hụt dưới ngưỡng',
+  'DPS chờ buff hơi lâu, gate nào cũng hụt mức tối thiểu',
+  'Artist rà cả raid mà không thấy gate nào giữ buff ổn',
+  'Buff lúc có lúc không, gate nào cũng thấp',
+]);
+
+const NEAR_MISS_METRIC_LABELS = Object.freeze([
+  ['brand', 'brandTenths', 'Brand'],
+  ['buffAtk', 'buffAtkTenths', 'Atk'],
+  ['identity', 'identityTenths', 'Iden'],
+  ['identityZ2', 'identityZ2Tenths', 'Z2'],
+]);
+
+function pickVariant(variants, index) {
+  if (!Array.isArray(variants) || variants.length === 0) return '';
+  if (Number.isInteger(index)) {
+    const safe = ((index % variants.length) + variants.length) % variants.length;
+    return variants[safe];
+  }
+  return variants[Math.floor(Math.random() * variants.length)];
+}
+
+function formatNearMissDetails(group) {
+  const gates = Array.isArray(group?.gates)
+    ? [...group.gates].sort((a, b) => String(a?.gate || '').localeCompare(String(b?.gate || '')))
+    : [];
+  const details = [];
+  for (const g of gates) {
+    const bars = g?.wlThresholdsTenths;
+    const metrics = g?.metrics;
+    if (!bars || !metrics) continue;
+    const misses = [];
+    for (const [barKey, metricKey, label] of NEAR_MISS_METRIC_LABELS) {
+      const value = metrics[metricKey];
+      const bar = bars[barKey];
+      if (typeof value !== 'number' || typeof bar !== 'number' || value >= bar) continue;
+      misses.push(`${label} (-${formatTenthsNumber(bar - value)}pt)`);
+    }
+    if (misses.length > 0) {
+      details.push(`${g.gate} ${misses.join(', ')}`);
+    }
+  }
+  if (details.length > 0) return details.join('; ');
+  return gates.map((g) => g?.gate).filter(Boolean).join(' + ') || 'buff';
+}
+
+/**
+ * Generate an editable Artist-voice default reason matching LoaLogs Bot copy,
+ * without `(Local log)` or duplicated per-gate % tables (already in the PNG card).
+ */
+export function buildDefaultSupportListReason(group, targetType = 'white', options = {}) {
+  if (!group) return '';
+  const idx = options?.index;
+
+  if (targetType === 'black') {
+    return pickVariant(ARTIST_BLACKLIST_REASONS, idx);
+  }
+  if (group.verdict === 'near') {
+    const template = pickVariant(ARTIST_NEAR_MISS_REASONS, idx);
+    return template.replace('{details}', formatNearMissDetails(group)).slice(0, 950);
+  }
+  if (targetType === 'watch') {
+    return pickVariant(ARTIST_WATCHLIST_REASONS, idx);
+  }
+  return pickVariant(ARTIST_WHITELIST_REASONS, idx);
 }

@@ -2,6 +2,7 @@ import {
   AlertCircle,
   Ban,
   Check,
+  Dices,
   ExternalLink,
   Eye,
   ImagePlus,
@@ -366,14 +367,28 @@ export default function SupportPugPanel({
       closeQuickAdd();
       return;
     }
+    const reasonVariantIdx = Math.floor(Math.random() * 7);
     setActiveForm({
       groupId: group.id,
       targetType,
-      reason: buildDefaultSupportListReason(group, targetType),
+      reasonVariantIdx,
+      reason: buildDefaultSupportListReason(group, targetType, { index: reasonVariantIdx }),
       raid: group.raidLabel || '',
       logsUrl: group.primaryLogsUrl || '',
     });
     void generateAutoEvidence(group, targetType);
+  };
+
+  const rerollReason = (group) => {
+    setActiveForm((prev) => {
+      if (!prev || prev.groupId !== group.id) return prev;
+      const nextIdx = (Number.isInteger(prev.reasonVariantIdx) ? prev.reasonVariantIdx : 0) + 1;
+      return {
+        ...prev,
+        reasonVariantIdx: nextIdx,
+        reason: buildDefaultSupportListReason(group, prev.targetType, { index: nextIdx }),
+      };
+    });
   };
 
   const handleSubmitQuickAdd = async (e, group) => {
@@ -910,9 +925,25 @@ export default function SupportPugPanel({
                               </div>
 
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                <label className="block sm:col-span-2">
-                                  <span className="mb-1 block text-[11px] text-zinc-400">Lý do</span>
+                                <div className="block sm:col-span-2">
+                                  <div className="mb-1 flex items-center justify-between gap-2">
+                                    <label
+                                      htmlFor={`support-reason-${group.id}`}
+                                      className="text-[11px] text-zinc-400"
+                                    >
+                                      Lý do
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => rerollReason(group)}
+                                      className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition hover:text-zinc-200"
+                                    >
+                                      <Dices className="h-3 w-3" />
+                                      Đổi câu
+                                    </button>
+                                  </div>
                                   <Input
+                                    id={`support-reason-${group.id}`}
                                     value={activeForm.reason}
                                     onChange={(e) =>
                                       setActiveForm((prev) =>
@@ -923,7 +954,7 @@ export default function SupportPugPanel({
                                     autoFocus
                                     className="h-8 border-white/10 bg-zinc-950/75 text-xs text-white"
                                   />
-                                </label>
+                                </div>
                                 <label className="block">
                                   <span className="mb-1 block text-[11px] text-zinc-400">Raid</span>
                                   <Input

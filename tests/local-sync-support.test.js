@@ -357,7 +357,32 @@ test('buildPugSupportGroups strips guild members, groups G1+G2, handles partial 
   assert.equal(star.verdict, 'whitelist');
   assert.equal(star.isActionable, true);
   assert.equal(star.gates.length, 2);
-  assert.match(buildDefaultSupportListReason(star, 'white'), /G1 96\.0%\/96\.0%\/70\.0%/);
+
+  const wlReason = buildDefaultSupportListReason(star, 'white', { index: 0 });
+  assert.equal(wlReason, 'Artist soi log thấy buff phủ đều tăm tắp luôn~');
+  assert.doesNotMatch(wlReason, /Local log/i);
+  assert.doesNotMatch(wlReason, /96\.0%/);
+
+  const watchReason = buildDefaultSupportListReason(star, 'watch', { index: 0 });
+  assert.equal(watchReason, 'Artist đánh dấu lại để theo dõi thêm vài trận nữa nha~');
+
+  const blReason = buildDefaultSupportListReason(star, 'black', { index: 0 });
+  assert.equal(blReason, 'Artist soi log thấy buff thấp ở mọi gate');
+  assert.doesNotMatch(blReason, /Local log/i);
+
+  const nearGroup = {
+    verdict: 'near',
+    gates: [
+      {
+        gate: 'G1',
+        metrics: { brandTenths: 946, buffAtkTenths: 958, identityTenths: 662 },
+        wlThresholdsTenths: { brand: 950, buffAtk: 950, identity: 650 },
+      },
+    ],
+  };
+  const nearReason = buildDefaultSupportListReason(nearGroup, 'white', { index: 0 });
+  assert.equal(nearReason, 'Artist soi log thấy hụt đúng một tẹo thôi nè: G1 Brand (-0.4pt)~');
+  assert.doesNotMatch(nearReason, /Local log/i);
 
   const partial = result.groups.find((g) => g.supportName === 'OnlyG1');
   assert.equal(partial.verdict, 'partial');
