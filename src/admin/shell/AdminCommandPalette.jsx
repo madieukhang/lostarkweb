@@ -6,11 +6,14 @@ import {
   Compass,
   ExternalLink,
   HardDrive,
+  HeartPulse,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Swords,
   User,
 } from 'lucide-react';
@@ -18,7 +21,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { lockBodyScroll } from '@/lib/scrollLock';
+import { AUTO_LIST_QUERY_KEY } from '../features/auto-list/queries';
 import { GOLD_OVERVIEW_QUERY_KEY } from '../features/gold/queries';
+import { LIST_MANAGER_QUERY_KEY } from '../features/list-manager/queries';
+import { LOALOGS_HEALTH_QUERY_KEY } from '../features/loalogs-health/queries';
 import { RAID_CHECK_QUERY_KEY } from '../features/raid-check/queries';
 import { SYNC_HEALTH_QUERY_KEY } from '../features/sync-health/queries';
 import { ADMIN_ROUTES } from '../registry';
@@ -161,6 +167,78 @@ export default function AdminCommandPalette({ open, onClose }) {
         keywords: 'bot settings cau hinh kenh monitor thong bao announce',
         Icon: SlidersHorizontal,
         run: () => navigate('/admin/bot-settings'),
+      },
+      {
+        id: 'action-auto-list',
+        group: 'Hành động nhanh',
+        label: 'Cấu hình Auto-List Support (/la-autolist)',
+        hint: '/admin/auto-list',
+        keywords: 'auto list support whitelist blacklist threshold cooldown bard paladin artist valkyrie',
+        Icon: Sparkles,
+        run: () => navigate('/admin/auto-list'),
+      },
+      {
+        id: 'action-auto-list-refresh',
+        group: 'Hành động nhanh',
+        label: 'Làm mới dữ liệu Auto-List Support',
+        hint: 'Invalidate cache',
+        keywords: 'refresh lam moi auto list reload',
+        Icon: RefreshCw,
+        run: () => {
+          queryClient.invalidateQueries({ queryKey: AUTO_LIST_QUERY_KEY });
+          toast.success('Đang làm mới dữ liệu Auto-List...');
+        },
+      },
+      {
+        id: 'action-loalogs-health',
+        group: 'Hành động nhanh',
+        label: 'Xem LoaLogs System Health (Worker / Scrape / Monitor)',
+        hint: '/admin/loalogs-health',
+        keywords: 'health worker heartbeat scrape job monitor reset evidence archive',
+        Icon: HeartPulse,
+        run: () => navigate('/admin/loalogs-health'),
+      },
+      {
+        id: 'action-loalogs-health-refresh',
+        group: 'Hành động nhanh',
+        label: 'Làm mới dữ liệu LoaLogs Health',
+        hint: 'Invalidate cache',
+        keywords: 'refresh lam moi loalogs health reload',
+        Icon: RefreshCw,
+        run: () => {
+          queryClient.invalidateQueries({ queryKey: LOALOGS_HEALTH_QUERY_KEY });
+          toast.success('Đang làm mới LoaLogs Health...');
+        },
+      },
+      {
+        id: 'action-list-manager',
+        group: 'Hành động nhanh',
+        label: 'Quản lý Blacklist / Watchlist / Whitelist',
+        hint: '/admin/list-manager',
+        keywords: 'list manager blacklist watchlist whitelist crud edit delete add',
+        Icon: ShieldAlert,
+        run: () => navigate('/admin/list-manager'),
+      },
+      {
+        id: 'action-trusted-users',
+        group: 'Hành động nhanh',
+        label: 'Quản lý Trusted Users',
+        hint: 'List Manager',
+        keywords: 'trusted users bao ve trust list',
+        Icon: ShieldCheck,
+        run: () => navigate('/admin/list-manager?type=trusted'),
+      },
+      {
+        id: 'action-list-manager-legacy',
+        group: 'Hành động nhanh',
+        label: 'Lọc entry ảnh Legacy CDN (24h)',
+        hint: 'List Manager',
+        keywords: 'legacy url anh bang chung cdn het han',
+        Icon: RefreshCw,
+        run: () => {
+          queryClient.invalidateQueries({ queryKey: LIST_MANAGER_QUERY_KEY });
+          navigate('/admin/list-manager?evidence=legacy');
+        },
       },
     );
 

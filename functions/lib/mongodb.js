@@ -2,7 +2,9 @@ import { connect } from 'cloudflare:sockets';
 import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import dns from 'node:dns';
-import { BSON, Binary, Long } from 'bson';
+import { BSON, Binary, Long, ObjectId } from 'bson';
+
+export { ObjectId };
 
 const CONNECT_TIMEOUT_MS = 8000;
 const SOCKET_TIMEOUT_MS = 10000;
@@ -484,6 +486,9 @@ function createCollectionAdapter(
     if (options.sort) {
       cmd.sort = options.sort;
     }
+    if (typeof options.skip === 'number' && options.skip > 0) {
+      cmd.skip = options.skip;
+    }
     if (typeof options.batchSize === 'number' && options.batchSize > 0) {
       cmd.batchSize = options.batchSize;
     }
@@ -549,16 +554,19 @@ function createCollectionAdapter(
   }
 
   async function executeUpdateOne(filter = {}, update = {}, options = {}) {
+    const updateSpec = {
+      q: filter,
+      u: update,
+      upsert: Boolean(options.upsert),
+      multi: false,
+    };
+    if (options.collation) {
+      updateSpec.collation = options.collation;
+    }
+
     const cmd = {
       update: collectionName,
-      updates: [
-        {
-          q: filter,
-          u: update,
-          upsert: Boolean(options.upsert),
-          multi: false,
-        },
-      ],
+      updates: [updateSpec],
       ordered: true,
     };
 
@@ -570,9 +578,11 @@ function createCollectionAdapter(
     }
     if (Array.isArray(response.writeErrors) && response.writeErrors.length > 0) {
       const firstErr = response.writeErrors[0];
-      throw new Error(
+      const err = new Error(
         `MongoDB updateOne writeError (${firstErr.code || 'Error'}): ${firstErr.errmsg || 'Unknown write error'}`,
       );
+      err.code = firstErr.code;
+      throw err;
     }
 
     return {
@@ -581,6 +591,62 @@ function createCollectionAdapter(
       modifiedCount: Number(response.nModified) || 0,
       upsertedCount: Array.isArray(response.upserted) ? response.upserted.length : 0,
     };
+  }
+
+  async function executeDelete(filter = {}, { multi = false, collation } = {}) {
+    const deleteSpec = {
+      q: filter,
+      limit: multi ? 0 : 1,
+    };
+    if (collation) {
+      deleteSpec.collation = collation;
+    }
+
+    const cmd = {
+      delete: collectionName,
+      deletes: [deleteSpec],
+      ordered: true,
+    };
+
+    const response = await runCommand(cmd, dbName);
+    if (response.ok !== 1) {
+      throw new Error(
+        `MongoDB delete failed (${response.codeName || response.code || 'Error'}): ${response.errmsg || 'Unknown error'}`,
+      );
+    }
+    if (Array.isArray(response.writeErrors) && response.writeErrors.length > 0) {
+      const firstErr = response.writeErrors[0];
+      const err = new Error(
+        `MongoDB delete writeError (${firstErr.code || 'Error'}): ${firstErr.errmsg || 'Unknown write error'}`,
+      );
+      err.code = firstErr.code;
+      throw err;
+    }
+
+    return {
+      acknowledged: true,
+      deletedCount: Number(response.n) || 0,
+    };
+  }
+
+  async function executeCountDocuments(filter = {}, options = {}) {
+    const cmd = {
+      count: collectionName,
+      query: filter,
+      $readPreference: { mode: readPreferenceMode },
+    };
+    if (options.collation) {
+      cmd.collation = options.collation;
+    }
+
+    const response = await runCommand(cmd, dbName);
+    if (response.ok !== 1) {
+      throw new Error(
+        `MongoDB count failed (${response.codeName || response.code || 'Error'}): ${response.errmsg || 'Unknown error'}`,
+      );
+    }
+
+    return Number(response.n) || 0;
   }
 
   async function executeInsertOne(document) {
@@ -634,6 +700,15 @@ function createCollectionAdapter(
     },
     updateOne(filter = {}, update = {}, options = {}) {
       return executeUpdateOne(filter, update, options);
+    },
+    deleteOne(filter = {}, options = {}) {
+      return executeDelete(filter, { ...options, multi: false });
+    },
+    deleteMany(filter = {}, options = {}) {
+      return executeDelete(filter, { ...options, multi: true });
+    },
+    countDocuments(filter = {}, options = {}) {
+      return executeCountDocuments(filter, options);
     },
     aggregate(pipeline = [], options = {}) {
       return {
@@ -718,6 +793,17 @@ export async function withDatabase(env, waitUntil, callback) {
     throw new Error('Required MongoDB environment variables are missing.');
   }
   return withCustomDatabase({ uri: env.MONGODB_URI, dbName: env.MONGODB_DB }, waitUntil, callback);
+}
+
+export async function withLoaDatabase(env, waitUntil, callback) {
+  const uri = String(env.MONGODB_URI || '').trim();
+  const dbName = String(env.MONGODB_DB || '').trim();
+  if (!uri || !dbName) {
+    const err = new Error('Chưa cấu hình biến môi trường MONGODB_URI / MONGODB_DB trên Cloudflare Pages.');
+    err.code = 'CONFIG_ERROR';
+    throw err;
+  }
+  return withCustomDatabase({ uri, dbName, preferPrimary: true }, waitUntil, callback);
 }
 
 export async function withRaidDatabase(env, waitUntil, callback) {

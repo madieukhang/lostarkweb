@@ -370,7 +370,11 @@ export default function AdminLayout() {
             </Tooltip>
           )}
 
-          {ADMIN_ROUTES.map(({ path, label, Icon }) => {
+          {ADMIN_ROUTES.map((route, idx) => {
+            const { path, label, Icon, group } = route;
+            const prevGroup = idx > 0 ? ADMIN_ROUTES[idx - 1].group : null;
+            const showDivider = group && group !== prevGroup;
+            const groupTitle = group === 'loalogs' ? 'LoaLogs Bot' : 'Raid Manage';
             const badgeCount = getBadgeCount(path);
             const navElement = (
               <NavLink
@@ -429,15 +433,39 @@ export default function AdminLayout() {
               </NavLink>
             );
 
-            if (!sidebarCollapsed) return navElement;
+            const divider = showDivider ? (
+              sidebarCollapsed ? (
+                idx > 0 ? <div className="mx-1.5 my-2 h-px bg-zinc-800/80" /> : null
+              ) : (
+                <p
+                  className={`px-2.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 ${
+                    idx > 0 ? 'mt-3 border-t border-zinc-800/70 pt-3' : 'pb-1'
+                  }`}
+                >
+                  {groupTitle}
+                </p>
+              )
+            ) : null;
+
+            if (!sidebarCollapsed) {
+              return (
+                <div key={path} className="space-y-1">
+                  {divider}
+                  {navElement}
+                </div>
+              );
+            }
 
             return (
-              <Tooltip key={path}>
-                <TooltipTrigger asChild>{navElement}</TooltipTrigger>
-                <TooltipContent side="right">
-                  {badgeCount > 0 ? `${label} · ${badgeCount} lỗi` : label}
-                </TooltipContent>
-              </Tooltip>
+              <div key={path}>
+                {divider}
+                <Tooltip>
+                  <TooltipTrigger asChild>{navElement}</TooltipTrigger>
+                  <TooltipContent side="right">
+                    {badgeCount > 0 ? `${label} · ${badgeCount} lỗi` : label}
+                  </TooltipContent>
+                </Tooltip>
+              </div>
             );
           })}
         </nav>
@@ -678,41 +706,54 @@ export default function AdminLayout() {
             </div>
 
             <nav aria-label="Mobile admin navigation" className="flex-1 space-y-1 overflow-y-auto p-3">
-              {ADMIN_ROUTES.map(({ path, label, Icon }) => {
+              {ADMIN_ROUTES.map(({ path, label, Icon, group }, idx) => {
+                const prevGroup = idx > 0 ? ADMIN_ROUTES[idx - 1].group : null;
+                const showDivider = group && group !== prevGroup;
+                const groupTitle = group === 'loalogs' ? 'LoaLogs Bot' : 'Raid Manage';
                 const badgeCount = getBadgeCount(path);
                 return (
-                  <NavLink
-                    key={path}
-                    to={`/admin/${path}`}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) =>
-                      `flex h-10 items-center justify-between gap-2 rounded-lg px-3 text-sm font-medium transition ${
-                        isActive
-                          ? 'bg-zinc-800 text-white ring-1 ring-violet-500/35'
-                          : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'
-                      }`
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          {Icon && (
-                            <Icon
-                              className={`h-4 w-4 shrink-0 ${
-                                isActive ? 'text-violet-400' : 'text-zinc-400'
-                              }`}
-                            />
-                          )}
-                          <span className="truncate">{label}</span>
-                        </span>
-                        {badgeCount > 0 && (
-                          <span className="inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full border border-red-500/35 bg-red-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-red-200">
-                            {badgeCount > 99 ? '99+' : badgeCount}
-                          </span>
-                        )}
-                      </>
+                  <div key={path} className="space-y-1">
+                    {showDivider && (
+                      <p
+                        className={`px-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 ${
+                          idx > 0 ? 'mt-3 border-t border-zinc-800/70 pt-3' : 'pb-1'
+                        }`}
+                      >
+                        {groupTitle}
+                      </p>
                     )}
-                  </NavLink>
+                    <NavLink
+                      to={`/admin/${path}`}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={({ isActive }) =>
+                        `flex h-10 items-center justify-between gap-2 rounded-lg px-3 text-sm font-medium transition ${
+                          isActive
+                            ? 'bg-zinc-800 text-white ring-1 ring-violet-500/35'
+                            : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-white'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            {Icon && (
+                              <Icon
+                                className={`h-4 w-4 shrink-0 ${
+                                  isActive ? 'text-violet-400' : 'text-zinc-400'
+                                }`}
+                              />
+                            )}
+                            <span className="truncate">{label}</span>
+                          </span>
+                          {badgeCount > 0 && (
+                            <span className="inline-flex min-h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full border border-red-500/35 bg-red-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-red-200">
+                              {badgeCount > 99 ? '99+' : badgeCount}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </NavLink>
+                  </div>
                 );
               })}
             </nav>
