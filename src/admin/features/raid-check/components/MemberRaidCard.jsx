@@ -101,6 +101,7 @@ export default function MemberRaidCard({
   defaultRosterExpanded = false,
   rosterResetKey = '',
   quickTickMode = false,
+  isBatchSaving = false,
   stagedMap = null,
   stagedMemberCount = 0,
   stagedByAccount = null,
@@ -451,11 +452,6 @@ export default function MemberRaidCard({
                       <span className="font-mono text-[11px] text-zinc-500">
                         ({account.characters.length} char)
                       </span>
-                      {accStagedCount > 0 && (
-                        <Badge className="border-violet-400/45 bg-violet-500/20 px-1.5 py-0 font-mono text-[10px] tabular-nums text-violet-200">
-                          +{accStagedCount}
-                        </Badge>
-                      )}
                     </div>
 
                     <div
@@ -567,6 +563,7 @@ export default function MemberRaidCard({
                               </span>
                               <button
                                 type="button"
+                                disabled={isBatchSaving}
                                 data-intent={charTickState.nextIntent}
                                 aria-pressed={charTickState.allEffectiveDone}
                                 onClick={() =>
@@ -577,7 +574,7 @@ export default function MemberRaidCard({
                                     raids: charRaids,
                                   })
                                 }
-                                className="admin-quick-char-btn inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium"
+                                className="admin-quick-char-btn inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium disabled:opacity-55"
                               >
                                 {charTickState.nextIntent === 'complete_all' && (
                                   <>
@@ -627,11 +624,19 @@ export default function MemberRaidCard({
                             const isBusy = busyRaidKey === rowKey;
 
                             if (quickTickMode && typeof onQuickToggleRaid === 'function') {
+                              const nextActionLabel = staged
+                                ? `Bỏ nháp ${staged.action === 'complete' ? 'Complete' : 'Reset'} ${character.name} · ${raid.label}`
+                                : raid.status === 'done'
+                                  ? `Đánh dấu Reset ${character.name} · ${raid.label}`
+                                  : `Đánh dấu Complete ${character.name} · ${raid.label}`;
                               return (
                                 <button
                                   key={raid.raidId}
                                   type="button"
+                                  disabled={isBatchSaving}
                                   aria-pressed={Boolean(staged)}
+                                  aria-label={nextActionLabel}
+                                  title={nextActionLabel}
                                   onClick={() =>
                                     onQuickToggleRaid({
                                       member,
@@ -640,7 +645,7 @@ export default function MemberRaidCard({
                                       raid,
                                     })
                                   }
-                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition ${pillStyle} ${
+                                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-medium transition disabled:opacity-55 ${pillStyle} ${
                                     active ? 'ring-1 ring-violet-500/60' : ''
                                   }`}
                                 >
@@ -667,10 +672,11 @@ export default function MemberRaidCard({
                             const pillButton = (
                               <button
                                 type="button"
-                                disabled={isBusy}
+                                disabled={isBusy || isBatchSaving}
                                 onClick={(e) => {
                                   if (
                                     (e.ctrlKey || e.metaKey) &&
+                                    !isBatchSaving &&
                                     typeof onQuickToggleRaid === 'function'
                                   ) {
                                     e.preventDefault();
@@ -712,7 +718,7 @@ export default function MemberRaidCard({
                                   key={raid.raidId}
                                   raid={raid}
                                   characterName={character.name}
-                                  isBusy={isBusy}
+                                  isBusy={isBusy || isBatchSaving}
                                   isFiltered={active}
                                   onSelectAction={({ action, gate }) =>
                                     onRaidSet({

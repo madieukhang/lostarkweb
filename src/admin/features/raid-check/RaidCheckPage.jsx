@@ -1,5 +1,5 @@
 import { AlertCircle, Database, Eye, EyeOff, Plus, RefreshCw, SearchX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,14 @@ import RaidKpiBar from './components/RaidKpiBar';
 import RaidMatrixView from './components/RaidMatrixView';
 import TeamBuilderView from './components/TeamBuilderView';
 import { loadHiddenMemberIds, saveHiddenMemberIds } from './hiddenMembers';
-import { useRaidCheckOverview, useRaidSetBatchMutation, useRaidSetMutation } from './queries';
 import {
+  useInvalidateAdminRaidQueries,
+  useRaidCheckOverview,
+  useRaidSetBatchMutation,
+  useRaidSetMutation,
+} from './queries';
+import {
+  chunkQuickTickItemsByMember,
   reconcileQuickTickDraft,
   summarizeQuickTickDraft,
   toggleQuickTickCharacter,
@@ -83,10 +89,12 @@ export default function RaidCheckPage() {
   const [quickTickMode, setQuickTickMode] = useState(false);
   const [stagedMap, setStagedMap] = useState(() => new Map());
   const [isBatchSaving, setIsBatchSaving] = useState(false);
+  const batchSaveInFlightRef = useRef(false);
 
   const { data: response, isLoading, isFetching, isError, error, refetch } = useRaidCheckOverview();
   const raidSetMutation = useRaidSetMutation();
   const raidSetBatchMutation = useRaidSetBatchMutation();
+  const invalidateAdminRaidQueries = useInvalidateAdminRaidQueries();
 
   const filters = useMemo(
     () => ({
@@ -194,11 +202,13 @@ export default function RaidCheckPage() {
   };
 
   const handleQuickToggleRaid = ({ member, account, character, raid }) => {
+    if (batchSaveInFlightRef.current) return;
     if (!quickTickMode) setQuickTickMode(true);
     setStagedMap((prev) => toggleQuickTickRaid(prev, { member, account, character, raid }));
   };
 
   const handleQuickToggleCharacter = ({ member, account, character, raids }) => {
+    if (batchSaveInFlightRef.current) return;
     if (!quickTickMode) setQuickTickMode(true);
     setStagedMap((prev) =>
       toggleQuickTickCharacter(prev, { member, account, character, raids }),
@@ -206,6 +216,7 @@ export default function RaidCheckPage() {
   };
 
   const handleRemoveStagedItem = (key) => {
+    if (batchSaveInFlightRef.current) return;
     setStagedMap((prev) => {
       if (!prev.has(key)) return prev;
       const next = new Map(prev);
@@ -215,12 +226,31 @@ export default function RaidCheckPage() {
   };
 
   const handleClearStaged = () => {
+    if (batchSaveInFlightRef.current) return;
     setStagedMap(new Map());
   };
 
   const handleSaveQuickTickBatch = async () => {
-    if (quickTickSummary.total === 0 || isBatchSaving) return;
+    if (quickTickSummary.total === 0 || batchSaveInFlightRef.current) return;
+    batchSaveInFlightRef.current = true;
     setIsBatchSaving(true);
+
+    // Clear previous per-item errors before retrying
+    setStagedMap((prev) => {
+      let cleared = false;
+      const next = new Map();
+      for (const [k, item] of prev.entries()) {
+        if (item.lastError) {
+          cleared = true;
+          const rest = { ...item };
+          delete rest.lastError;
+          next.set(k, rest);
+        } else {
+          next.set(k, item);
+        }
+      }
+      return cleared ? next : prev;
+    });
 
     const payloadItems = quickTickSummary.items.map((item) => ({
       key: item.key,
@@ -234,10 +264,7 @@ export default function RaidCheckPage() {
       action: item.action,
     }));
 
-    const chunks = [];
-    for (let i = 0; i < payloadItems.length; i += QUICK_TICK_CHUNK_SIZE) {
-      chunks.push(payloadItems.slice(i, i + QUICK_TICK_CHUNK_SIZE));
-    }
+    const chunks = chunkQuickTickItemsByMember(payloadItems, QUICK_TICK_CHUNK_SIZE);
 
     let appliedCount = 0;
     let skippedCount = 0;
@@ -245,6 +272,7 @@ export default function RaidCheckPage() {
     let weekRolledOver = false;
     const touchedMembers = new Set();
     const removableKeys = new Set();
+    const failedMessageByKey = new Map();
     let chunkErrMessage = '';
 
     try {
@@ -272,35 +300,53 @@ export default function RaidCheckPage() {
           }
           for (const fl of failedList) {
             if (fl.reason === 'WEEK_ROLLED_OVER') weekRolledOver = true;
+            if (fl.key) {
+              failedMessageByKey.set(fl.key, fl.message || fl.reason || 'Lỗi khi lưu.');
+            }
           }
           if (weekRolledOver) break;
         } catch (err) {
           if (err?.code === 'WEEK_ROLLED_OVER') {
             weekRolledOver = true;
           }
-          chunkErrMessage = err?.message || 'Lỗi khi lưu thay đổi hàng loạt.';
+          const msg = err?.message || 'Lỗi khi lưu thay đổi hàng loạt.';
+          chunkErrMessage = msg;
+          for (const it of chunk) {
+            if (it?.key && !failedMessageByKey.has(it.key)) {
+              failedMessageByKey.set(it.key, msg);
+            }
+          }
           break;
         }
       }
 
-      if (removableKeys.size > 0) {
+      if (removableKeys.size > 0 || failedMessageByKey.size > 0) {
         setStagedMap((prev) => {
           const next = new Map(prev);
           for (const k of removableKeys) next.delete(k);
+          for (const [k, message] of failedMessageByKey.entries()) {
+            const current = next.get(k);
+            if (current) {
+              next.set(k, { ...current, lastError: message });
+            }
+          }
           return next;
         });
       }
 
+      if (appliedCount > 0 || skippedCount > 0 || weekRolledOver) {
+        invalidateAdminRaidQueries([...touchedMembers]);
+      }
+
       if (weekRolledOver) {
         toast.error('Đã sang tuần reset mới — đang tải lại dữ liệu trước khi lưu tiếp.');
-        refetch();
       } else if (chunkErrMessage && appliedCount === 0 && skippedCount === 0) {
         toast.error(chunkErrMessage);
       } else if (failedCount > 0 || chunkErrMessage) {
         toast.warning(
           `Đã lưu ${appliedCount} raid (${touchedMembers.size} member)${
             skippedCount > 0 ? ` · bỏ qua ${skippedCount} đã khớp` : ''
-          }${failedCount > 0 ? ` · ${failedCount} mục lỗi được giữ lại` : ''}${
+          }${failedCount > 0 ? ` · ${failedCount} mục lỗi (xem chi tiết trong nút Xem)` : ''}${
             chunkErrMessage ? ` · ${chunkErrMessage}` : ''
           }`,
         );
@@ -314,6 +360,7 @@ export default function RaidCheckPage() {
         toast.info(`Cả ${skippedCount} mục đã ở trạng thái tương ứng trong DB.`);
       }
     } finally {
+      batchSaveInFlightRef.current = false;
       setIsBatchSaving(false);
     }
   };
@@ -671,6 +718,7 @@ export default function RaidCheckPage() {
                 defaultRosterExpanded={defaultRosterExpanded}
                 rosterResetKey={rosterResetKey}
                 quickTickMode={quickTickMode}
+                isBatchSaving={isBatchSaving}
                 stagedMap={stagedMap}
                 stagedMemberCount={quickTickSummary.stagedByMember.get(member.discordId) || 0}
                 stagedByAccount={quickTickSummary.stagedByAccount}
@@ -757,6 +805,7 @@ export default function RaidCheckPage() {
           onRaidSet={handleRaidSet}
           busyRaidKey={busyRaidKey}
           quickTickMode={quickTickMode}
+          isBatchSaving={isBatchSaving}
           stagedMap={stagedMap}
           onQuickToggleRaid={handleQuickToggleRaid}
           onQuickToggleCharacter={handleQuickToggleCharacter}
@@ -801,6 +850,7 @@ export default function RaidCheckPage() {
               defaultRosterExpanded={defaultRosterExpanded}
               rosterResetKey={rosterResetKey}
               quickTickMode={quickTickMode}
+              isBatchSaving={isBatchSaving}
               stagedMap={stagedMap}
               stagedMemberCount={quickTickSummary.stagedByMember.get(member.discordId) || 0}
               stagedByAccount={quickTickSummary.stagedByAccount}
@@ -811,7 +861,7 @@ export default function RaidCheckPage() {
         </div>
       )}
 
-      {(quickTickMode || quickTickSummary.total > 0) && viewMode !== 'team' && (
+      {(quickTickSummary.total > 0 || (quickTickMode && (viewingHidden || viewMode !== 'team'))) && (
         <QuickTickDock
           summary={quickTickSummary}
           isSaving={isBatchSaving}

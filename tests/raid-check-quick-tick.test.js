@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  chunkQuickTickItemsByMember,
   getCharacterQuickTickState,
   makeQuickTickKey,
   reconcileQuickTickDraft,
@@ -161,4 +162,35 @@ test('summarizeQuickTickDraft aggregates counts per member and account', () => {
   assert.equal(summary.characterCount, 1);
   assert.equal(summary.stagedByMember.get('101'), 2);
   assert.equal(summary.stagedByAccount.get('101:main-0'), 2);
+});
+
+test('chunkQuickTickItemsByMember keeps members together and splits only oversize single members', () => {
+  const items = [
+    { key: 'a1', discordId: 'A' },
+    { key: 'b1', discordId: 'B' },
+    { key: 'a2', discordId: 'A' },
+    { key: 'c1', discordId: 'C' },
+    { key: 'b2', discordId: 'B' },
+  ];
+
+  // With limit 4: [A(2), B(2)] then [C(1)] — no member split
+  const packed = chunkQuickTickItemsByMember(items, 4);
+  assert.equal(packed.length, 2);
+  assert.deepEqual(packed[0].map((i) => i.key), ['a1', 'a2', 'b1', 'b2']);
+  assert.deepEqual(packed[1].map((i) => i.key), ['c1']);
+
+  // Oversize single member splits into limit-sized chunks
+  const huge = [
+    { key: 'x1', discordId: 'X' },
+    { key: 'x2', discordId: 'X' },
+    { key: 'x3', discordId: 'X' },
+    { key: 'x4', discordId: 'X' },
+    { key: 'x5', discordId: 'X' },
+    { key: 'y1', discordId: 'Y' },
+  ];
+  const split = chunkQuickTickItemsByMember(huge, 2);
+  assert.deepEqual(
+    split.map((chunk) => chunk.map((i) => i.key)),
+    [['x1', 'x2'], ['x3', 'x4'], ['x5'], ['y1']],
+  );
 });

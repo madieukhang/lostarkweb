@@ -670,7 +670,9 @@ test('applyAdminRaidSetBatch updates multiple raids in one pass, skips no-ops, i
   assert.equal(res.ok, true);
   assert.equal(res.changed, true);
   assert.equal(res.applied.length, 3);
-  assert.equal(res.skipped.length, 0);
+  assert.equal(res.skipped.length, 1);
+  assert.equal(res.skipped[0].key, 'dup-old');
+  assert.equal(res.skipped[0].reason, 'SUPERSEDED_IN_BATCH');
   assert.equal(res.failed.length, 2);
   assert.deepEqual(
     res.failed.map((f) => f.key),

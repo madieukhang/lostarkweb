@@ -225,3 +225,42 @@ export function summarizeQuickTickDraft(stagedMap) {
     items,
   };
 }
+
+export function chunkQuickTickItemsByMember(items, maxChunkSize = 100) {
+  const limit = Math.max(1, Number(maxChunkSize) || 100);
+  const grouped = new Map();
+  for (const item of Array.isArray(items) ? items : []) {
+    const memberId = String(item?.discordId || '');
+    const list = grouped.get(memberId);
+    if (list) list.push(item);
+    else grouped.set(memberId, [item]);
+  }
+
+  const chunks = [];
+  let current = [];
+
+  for (const memberItems of grouped.values()) {
+    if (memberItems.length > limit) {
+      if (current.length > 0) {
+        chunks.push(current);
+        current = [];
+      }
+      for (let i = 0; i < memberItems.length; i += limit) {
+        chunks.push(memberItems.slice(i, i + limit));
+      }
+      continue;
+    }
+
+    if (current.length > 0 && current.length + memberItems.length > limit) {
+      chunks.push(current);
+      current = [];
+    }
+    current.push(...memberItems);
+  }
+
+  if (current.length > 0) {
+    chunks.push(current);
+  }
+
+  return chunks;
+}

@@ -493,6 +493,11 @@ export function applyAdminRaidSetBatch(
     );
   }
 
+  const applied = [];
+  const skipped = [];
+  const failed = [];
+  const discordId = cleanStr(userDoc?.discordId);
+
   const deduped = new Map();
   const order = [];
   for (const rawItem of Array.isArray(items) ? items : []) {
@@ -500,16 +505,22 @@ export function applyAdminRaidSetBatch(
     const charToken = normalizeName(rawItem?.characterId || rawItem?.characterName);
     const raidToken = normalizeName(rawItem?.raidKey);
     const dedupeKey = `${accountToken}|${charToken}|${raidToken}`;
-    if (!deduped.has(dedupeKey)) {
+    if (deduped.has(dedupeKey)) {
+      const prev = deduped.get(dedupeKey);
+      const prevKey = cleanStr(prev?.key || prev?.clientKey);
+      skipped.push({
+        key: prevKey,
+        discordId,
+        characterName: cleanStr(prev?.characterName),
+        raidKey: cleanStr(prev?.raidKey),
+        raidLabel: '',
+        reason: 'SUPERSEDED_IN_BATCH',
+      });
+    } else {
       order.push(dedupeKey);
     }
     deduped.set(dedupeKey, rawItem);
   }
-
-  const applied = [];
-  const skipped = [];
-  const failed = [];
-  const discordId = cleanStr(userDoc?.discordId);
 
   for (const dedupeKey of order) {
     const item = deduped.get(dedupeKey);

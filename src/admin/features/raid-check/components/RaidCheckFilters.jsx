@@ -585,7 +585,7 @@ export default function RaidCheckFilters({
             </Popover>
           )}
 
-          {typeof onToggleQuickTick === 'function' && viewMode !== 'team' && (
+          {typeof onToggleQuickTick === 'function' && (showHidden || viewMode !== 'team') && (
             <button
               type="button"
               role="switch"
@@ -721,7 +721,7 @@ export default function RaidCheckFilters({
       </div>
 
       {/* Quick Tick Mode hint strip */}
-      {quickTickMode && viewMode !== 'team' && (
+      {quickTickMode && (showHidden || viewMode !== 'team') && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px] text-zinc-300">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 font-medium text-violet-300">
@@ -729,8 +729,8 @@ export default function RaidCheckFilters({
               <span>Chế độ Tick nhanh:</span>
             </span>
             <span className="text-zinc-400">
-              Click thẳng từng raid để đánh dấu nháp, hoặc bấm{' '}
-              <strong className="text-zinc-200">Tick cả 3</strong> trên mỗi nhân vật rồi nhấn{' '}
+              Click thẳng từng raid để đánh dấu nháp, hoặc bấm nút{' '}
+              <strong className="text-zinc-200">Tick tất cả</strong> trên mỗi nhân vật rồi nhấn{' '}
               <strong className="text-zinc-200">Lưu thay đổi</strong>.
             </span>
           </div>

@@ -56,6 +56,7 @@ export default function RaidMatrixView({
   onRaidSet,
   busyRaidKey = null,
   quickTickMode = false,
+  isBatchSaving = false,
   stagedMap = null,
   onQuickToggleRaid,
   onQuickToggleCharacter,
@@ -300,8 +301,10 @@ export default function RaidMatrixView({
                   }`}
                 >
                   <td
-                    className={`sticky left-0 z-10 border-r border-zinc-800/80 bg-[#111114] px-4 py-2.5 transition-colors group-hover:bg-zinc-900 ${
-                      charTickState.stagedCount > 0 ? 'admin-sync-row-selected' : ''
+                    className={`sticky left-0 z-10 border-r border-zinc-800/80 px-4 py-2.5 transition-colors ${
+                      charTickState.stagedCount > 0
+                        ? 'admin-matrix-sticky-selected'
+                        : 'bg-[#111114] group-hover:bg-zinc-900'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -345,6 +348,7 @@ export default function RaidMatrixView({
                         typeof onQuickToggleCharacter === 'function' && (
                           <button
                             type="button"
+                            disabled={isBatchSaving}
                             data-intent={charTickState.nextIntent}
                             aria-pressed={charTickState.allEffectiveDone}
                             onClick={() =>
@@ -362,7 +366,7 @@ export default function RaidMatrixView({
                                   ? 'Bỏ nháp Complete cho nhân vật này'
                                   : `Reset cả ${charTickState.totalRaids} raid đang hiển thị`
                             }
-                            className="admin-quick-char-btn inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium"
+                            className="admin-quick-char-btn inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium disabled:opacity-55"
                           >
                             {charTickState.nextIntent === 'complete_all' && (
                               <>
@@ -430,11 +434,19 @@ export default function RaidMatrixView({
                     const isBusy = busyRaidKey === rowKey;
 
                     if (quickTickMode && typeof onQuickToggleRaid === 'function') {
+                      const nextActionLabel = staged
+                        ? `Bỏ nháp ${staged.action === 'complete' ? 'Complete' : 'Reset'} ${character.name} · ${raid.label}`
+                        : raid.status === 'done'
+                          ? `Đánh dấu Reset ${character.name} · ${raid.label}`
+                          : `Đánh dấu Complete ${character.name} · ${raid.label}`;
                       return (
                         <td key={col.raidId} className="border-l border-zinc-800/70 px-2.5 py-2.5">
                           <button
                             type="button"
+                            disabled={isBatchSaving}
                             aria-pressed={Boolean(staged)}
+                            aria-label={nextActionLabel}
+                            title={nextActionLabel}
                             onClick={() =>
                               onQuickToggleRaid({
                                 member,
@@ -443,7 +455,7 @@ export default function RaidMatrixView({
                                 raid,
                               })
                             }
-                            className={`flex w-full items-center justify-center gap-1 rounded-md border px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition ${
+                            className={`flex w-full items-center justify-center gap-1 rounded-md border px-1.5 py-1 font-mono text-[11px] font-medium tabular-nums transition disabled:opacity-55 ${
                               staged?.action === 'complete'
                                 ? 'admin-quick-pill-complete'
                                 : staged?.action === 'reset'
@@ -479,10 +491,11 @@ export default function RaidMatrixView({
                     const cellContent = (
                       <button
                         type="button"
-                        disabled={isBusy}
+                        disabled={isBusy || isBatchSaving}
                         onClick={(e) => {
                           if (
                             (e.ctrlKey || e.metaKey) &&
+                            !isBatchSaving &&
                             typeof onQuickToggleRaid === 'function'
                           ) {
                             e.preventDefault();
@@ -530,7 +543,7 @@ export default function RaidMatrixView({
                           <RaidSetPopover
                             raid={raid}
                             characterName={character.name}
-                            isBusy={isBusy}
+                            isBusy={isBusy || isBatchSaving}
                             isFiltered={selectedRaidSet.has(col.raidId)}
                             onSelectAction={({ action, gate }) =>
                               onRaidSet({

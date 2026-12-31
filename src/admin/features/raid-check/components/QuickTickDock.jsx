@@ -1,5 +1,5 @@
 import { CheckCircle2, ChevronUp, Loader2, RotateCcw, Save, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -19,7 +19,14 @@ export default function QuickTickDock({
   const resetCount = summary?.resetCount || 0;
   const memberCount = summary?.memberCount || 0;
   const items = summary?.items || [];
+  const failedCount = items.filter((item) => Boolean(item?.lastError)).length;
   const resetOnly = total > 0 && completeCount === 0 && resetCount > 0;
+
+  useEffect(() => {
+    if (total === 0 && reviewOpen) {
+      setReviewOpen(false);
+    }
+  }, [total, reviewOpen]);
 
   return (
     <div className="sticky bottom-4 z-30 mx-auto max-w-4xl">
@@ -40,20 +47,27 @@ export default function QuickTickDock({
                   <span className="font-medium text-amber-300">{resetCount} Reset</span>
                 )}
                 {' · '}
-                <span className="text-zinc-300">{memberCount} member</span>)
+                <span className="text-zinc-300">{memberCount} member</span>
+                {failedCount > 0 && (
+                  <>
+                    {' · '}
+                    <span className="font-medium text-red-300">{failedCount} lỗi</span>
+                  </>
+                )}
+                )
               </span>
             </p>
           ) : (
             <p className="text-zinc-400">
               Chế độ <strong className="text-zinc-200">Tick nhanh</strong> đang bật — bấm vào raid hoặc nút{' '}
-              <strong className="text-violet-300">Tick cả 3</strong> trên từng nhân vật để gom thay đổi rồi lưu 1 lần.
+              <strong className="text-violet-300">Tick tất cả</strong> trên từng nhân vật để gom thay đổi rồi lưu 1 lần.
             </p>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           {total > 0 && (
-            <Popover open={reviewOpen} onOpenChange={setReviewOpen}>
+            <Popover open={total > 0 && reviewOpen} onOpenChange={setReviewOpen}>
               <PopoverTrigger asChild>
                 <Button
                   type="button"
@@ -86,54 +100,66 @@ export default function QuickTickDock({
                 <div className="mt-1.5 max-h-64 space-y-1 overflow-y-auto pr-0.5">
                   {items.map((item) => {
                     const isReset = item.action === 'reset';
+                    const hasError = Boolean(item.lastError);
                     return (
                       <div
                         key={item.key}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-2.5 py-1.5 text-xs"
+                        className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+                          hasError
+                            ? 'border-red-500/30 bg-red-500/10'
+                            : 'border-zinc-800/80 bg-zinc-950/60'
+                        }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate font-medium text-white">
-                              {item.characterName}
-                            </span>
-                            <span className="truncate text-[11px] text-zinc-500">
-                              · {item.memberName}
-                            </span>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate font-medium text-white">
+                                {item.characterName}
+                              </span>
+                              <span className="truncate text-[11px] text-zinc-500">
+                                · {item.memberName}
+                              </span>
+                            </div>
+                            <p className="truncate text-[11px] text-zinc-400">{item.raidLabel}</p>
                           </div>
-                          <p className="truncate text-[11px] text-zinc-400">{item.raidLabel}</p>
-                        </div>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <Badge
-                            className={`gap-1 border text-[10px] ${
-                              isReset
-                                ? 'border-amber-400/40 bg-amber-400/15 text-amber-200'
-                                : 'border-violet-400/40 bg-violet-500/20 text-violet-200'
-                            }`}
-                          >
-                            {isReset ? (
-                              <>
-                                <RotateCcw className="h-2.5 w-2.5" />
-                                <span>Reset</span>
-                              </>
-                            ) : (
-                              <>
-                                <CheckCircle2 className="h-2.5 w-2.5" />
-                                <span>Complete</span>
-                              </>
-                            )}
-                          </Badge>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <Badge
+                              className={`gap-1 border text-[10px] ${
+                                isReset
+                                  ? 'border-amber-400/40 bg-amber-400/15 text-amber-200'
+                                  : 'border-violet-400/40 bg-violet-500/20 text-violet-200'
+                              }`}
+                            >
+                              {isReset ? (
+                                <>
+                                  <RotateCcw className="h-2.5 w-2.5" />
+                                  <span>Reset</span>
+                                </>
+                              ) : (
+                                <>
+                                  <CheckCircle2 className="h-2.5 w-2.5" />
+                                  <span>Complete</span>
+                                </>
+                              )}
+                            </Badge>
 
-                          <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={() => onRemoveItem?.(item.key)}
-                            aria-label={`Bỏ ${item.characterName} ${item.raidLabel}`}
-                            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-800 hover:text-white disabled:opacity-40"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() => onRemoveItem?.(item.key)}
+                              aria-label={`Bỏ ${item.characterName} ${item.raidLabel}`}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-800 hover:text-white disabled:opacity-40"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
+                        {hasError && (
+                          <p className="mt-1 text-[11px] leading-snug text-red-300">
+                            {item.lastError}
+                          </p>
+                        )}
                       </div>
                     );
                   })}

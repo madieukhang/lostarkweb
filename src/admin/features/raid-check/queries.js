@@ -69,6 +69,18 @@ function invalidateAdminRaidQueries(queryClient, discordId) {
   }
 }
 
+export function useInvalidateAdminRaidQueries() {
+  const queryClient = useQueryClient();
+  return (discordIds = []) => {
+    invalidateAdminRaidQueries(queryClient, null);
+    for (const id of new Set(discordIds)) {
+      if (id) {
+        queryClient.invalidateQueries({ queryKey: memberRosterDetailQueryKey(id) });
+      }
+    }
+  };
+}
+
 export function useRaidSetMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -80,22 +92,8 @@ export function useRaidSetMutation() {
 }
 
 export function useRaidSetBatchMutation() {
-  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload) => postRaidSetBatch(payload),
-    onSuccess: (res, variables) => {
-      const touchedIds = new Set();
-      for (const item of variables?.items || []) {
-        if (item?.discordId) touchedIds.add(item.discordId);
-      }
-      for (const entry of res?.data?.applied || []) {
-        if (entry?.discordId) touchedIds.add(entry.discordId);
-      }
-      invalidateAdminRaidQueries(queryClient, null);
-      for (const id of touchedIds) {
-        queryClient.invalidateQueries({ queryKey: memberRosterDetailQueryKey(id) });
-      }
-    },
   });
 }
 
