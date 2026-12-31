@@ -30,6 +30,7 @@ function cloneConfig(config, target) {
   }
   if (target === 'whitelist') {
     return {
+      _target: 'whitelist',
       enabled: Boolean(config.enabled),
       nearMissMarginTenths: Number(config.nearMissMarginTenths ?? 10),
       thresholds,
@@ -43,13 +44,14 @@ function cloneConfig(config, target) {
     };
   }
   return {
+    _target: target,
     enabled: Boolean(config.enabled),
     thresholds,
   };
 }
 
 function buildConfigPatch(target, original, draft) {
-  if (!original || !draft) return null;
+  if (!original || !draft || (draft._target && draft._target !== target)) return null;
   const patch = { target };
   let hasChange = false;
 
@@ -83,18 +85,20 @@ function buildConfigPatch(target, original, draft) {
       patch.nearMissMarginTenths = draft.nearMissMarginTenths;
       hasChange = true;
     }
-    const altDiff = {};
-    if (draft.altBranch.enabled !== original.altBranch.enabled) {
-      altDiff.enabled = draft.altBranch.enabled;
-    }
-    for (const k of ['brand', 'buffAtk', 'identity', 'identityZ2']) {
-      if (draft.altBranch[k] !== original.altBranch[k]) {
-        altDiff[k] = draft.altBranch[k];
+    if (draft.altBranch && original.altBranch) {
+      const altDiff = {};
+      if (draft.altBranch.enabled !== original.altBranch.enabled) {
+        altDiff.enabled = draft.altBranch.enabled;
       }
-    }
-    if (Object.keys(altDiff).length > 0) {
-      patch.altBranch = altDiff;
-      hasChange = true;
+      for (const k of ['brand', 'buffAtk', 'identity', 'identityZ2']) {
+        if (draft.altBranch[k] !== original.altBranch[k]) {
+          altDiff[k] = draft.altBranch[k];
+        }
+      }
+      if (Object.keys(altDiff).length > 0) {
+        patch.altBranch = altDiff;
+        hasChange = true;
+      }
     }
   }
 
@@ -195,11 +199,12 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
 
   const sourceConfig = target === 'whitelist' ? whitelistConfig : blacklistConfig;
   const originalDraft = useMemo(() => cloneConfig(sourceConfig, target), [sourceConfig, target]);
+  const activeDraft = draft && draft._target === target ? draft : originalDraft;
   const patch = useMemo(
-    () => buildConfigPatch(target, originalDraft, draft),
-    [target, originalDraft, draft],
+    () => buildConfigPatch(target, originalDraft, activeDraft),
+    [target, originalDraft, activeDraft],
   );
-  const validationError = useMemo(() => validateDraft(draft, target), [draft, target]);
+  const validationError = useMemo(() => validateDraft(activeDraft, target), [activeDraft, target]);
   const isDirty = Boolean(patch);
 
   useEffect(() => {
@@ -217,7 +222,9 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
     if (isDirty && !window.confirm('Bạn có thay đổi chưa lưu. Bỏ thay đổi và chuyển mục?')) {
       return;
     }
+    const nextSource = nextTarget === 'whitelist' ? whitelistConfig : blacklistConfig;
     lastSyncKeyRef.current = '';
+    setDraft(cloneConfig(nextSource, nextTarget));
     setTarget(nextTarget);
   };
 
@@ -255,20 +262,28 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
     }
   };
 
+  const updateDraft = (updater) => {
+    setDraft((prev) => {
+      const base = prev?._target === target ? prev : originalDraft;
+      if (!base) return prev;
+      return updater(base);
+    });
+  };
+
   const updateClassThreshold = (cls, key, val) => {
-    setDraft((prev) => ({
-      ...prev,
+    updateDraft((base) => ({
+      ...base,
       thresholds: {
-        ...prev.thresholds,
+        ...base.thresholds,
         [cls]: {
-          ...prev.thresholds[cls],
+          ...base.thresholds[cls],
           [key]: val,
         },
       },
     }));
   };
 
-  if (!draft || !sourceConfig) return null;
+  if (!activeDraft || !sourceConfig) return null;
 
   const isWhitelist = target === 'whitelist';
 
@@ -356,14 +371,14 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
               </h2>
               <Badge
                 className={
-                  draft.enabled
+                  activeDraft.enabled
                     ? isWhitelist
                       ? 'border-emerald-500/40 bg-emerald-500/15 text-[10px] text-emerald-200'
                       : 'border-red-500/40 bg-red-500/15 text-[10px] text-red-200'
                     : 'border-zinc-700 bg-zinc-800 text-[10px] text-zinc-400'
                 }
               >
-                {draft.enabled ? 'Đang bật' : 'Đang tắt'}
+                {activeDraft.enabled ? 'Đang bật' : 'Đang tắt'}
               </Badge>
               {!sourceConfig.existsInDb && (
                 <Badge className="border-amber-400/35 bg-amber-400/12 text-[10px] text-amber-200">
@@ -386,10 +401,10 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
             </p>
           </div>
           <ToggleSwitch
-            checked={draft.enabled}
+            checked={activeDraft.enabled}
             tone={isWhitelist ? 'emerald' : 'red'}
             label={isWhitelist ? 'Bật Auto-Whitelist' : 'Bật Auto-Blacklist'}
-            onChange={(val) => setDraft((prev) => ({ ...prev, enabled: val }))}
+            onChange={(val) => updateDraft((base) => ({ ...base, enabled: val }))}
           />
         </div>
       </section>
@@ -402,7 +417,7 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {SUPPORT_CLASSES.map((cls) => {
-            const row = draft.thresholds?.[cls] || {};
+            const row = activeDraft.thresholds?.[cls] || {};
             const isBard = cls === 'Bard';
             return (
               <div
@@ -462,13 +477,13 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
                 </div>
               </div>
               <ToggleSwitch
-                checked={draft.altBranch.enabled}
+                checked={activeDraft.altBranch.enabled}
                 tone="emerald"
                 label="Bật nhánh phụ Alt Branch"
                 onChange={(val) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    altBranch: { ...prev.altBranch, enabled: val },
+                  updateDraft((base) => ({
+                    ...base,
+                    altBranch: { ...base.altBranch, enabled: val },
                   }))
                 }
               />
@@ -484,12 +499,12 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
                 <ThresholdInput
                   key={key}
                   label={label}
-                  value={draft.altBranch[key]}
-                  disabled={!draft.altBranch.enabled}
+                  value={activeDraft.altBranch[key]}
+                  disabled={!activeDraft.altBranch.enabled}
                   onChange={(v) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      altBranch: { ...prev.altBranch, [key]: v },
+                    updateDraft((base) => ({
+                      ...base,
+                      altBranch: { ...base.altBranch, [key]: v },
                     }))
                   }
                 />
@@ -506,13 +521,13 @@ export default function ConfigEditorPanel({ whitelistConfig, blacklistConfig }) 
             </div>
             <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/70 p-1">
               {NEAR_MISS_OPTIONS.map((opt) => {
-                const active = draft.nearMissMarginTenths === opt.value;
+                const active = activeDraft.nearMissMarginTenths === opt.value;
                 return (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() =>
-                      setDraft((prev) => ({ ...prev, nearMissMarginTenths: opt.value }))
+                      updateDraft((base) => ({ ...base, nearMissMarginTenths: opt.value }))
                     }
                     className={`rounded-lg py-1.5 text-xs font-medium transition ${
                       active
