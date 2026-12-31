@@ -235,7 +235,7 @@ export default function SupportPugPanel({
   onEntryCreated,
 }) {
   const [filter, setFilter] = useState('actionable');
-  const [activeForm, setActiveForm] = useState(null); // { groupId, targetType, reason, raid, logsUrl }
+  const [activeForm, setActiveForm] = useState(null); // { groupId, targetType, reasonVariantIdx, reason, logsUrl }
   const [evidenceState, setEvidenceState] = useState({
     file: null,
     previewUrl: '',
@@ -373,7 +373,6 @@ export default function SupportPugPanel({
       targetType,
       reasonVariantIdx,
       reason: buildDefaultSupportListReason(group, targetType, { index: reasonVariantIdx }),
-      raid: group.raidLabel || '',
       logsUrl: group.primaryLogsUrl || '',
     });
     void generateAutoEvidence(group, targetType);
@@ -403,7 +402,7 @@ export default function SupportPugPanel({
       type: activeForm.targetType,
       name: group.supportName,
       reason,
-      raid: activeForm.raid.trim(),
+      raid: (group.raidLabel || '').trim(),
       logsUrl: activeForm.logsUrl.trim(),
       ...(activeForm.targetType === 'black' ? { scope: 'global' } : {}),
       ...(evidenceState.file ? { imageFile: evidenceState.file } : {}),
@@ -905,15 +904,22 @@ export default function SupportPugPanel({
                               className="space-y-2.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <p className="text-xs font-semibold text-white">
-                                  Thêm <span className="text-violet-300">{group.supportName}</span>{' '}
-                                  vào {LIST_LABELS[activeForm.targetType] || activeForm.targetType}
-                                  {activeForm.targetType === 'black' && (
-                                    <span className="ml-1.5 font-normal text-zinc-400">
-                                      (Global scope)
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                  <p className="text-xs font-semibold text-white">
+                                    Thêm <span className="text-violet-300">{group.supportName}</span>{' '}
+                                    vào {LIST_LABELS[activeForm.targetType] || activeForm.targetType}
+                                    {activeForm.targetType === 'black' && (
+                                      <span className="ml-1.5 font-normal text-zinc-400">
+                                        (Global scope)
+                                      </span>
+                                    )}
+                                  </p>
+                                  {group.raidLabel && (
+                                    <span className="inline-flex whitespace-nowrap rounded-md border border-violet-500/40 bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-200">
+                                      {group.raidLabel}
                                     </span>
                                   )}
-                                </p>
+                                </div>
                                 <button
                                   type="button"
                                   aria-label="Đóng biểu mẫu thêm nhanh"
@@ -924,50 +930,35 @@ export default function SupportPugPanel({
                                 </button>
                               </div>
 
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                                <div className="block sm:col-span-2">
-                                  <div className="mb-1 flex items-center justify-between gap-2">
-                                    <label
-                                      htmlFor={`support-reason-${group.id}`}
-                                      className="text-[11px] text-zinc-400"
-                                    >
-                                      Lý do
-                                    </label>
-                                    <button
-                                      type="button"
-                                      onClick={() => rerollReason(group)}
-                                      className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition hover:text-zinc-200"
-                                    >
-                                      <Dices className="h-3 w-3" />
-                                      Đổi câu
-                                    </button>
-                                  </div>
-                                  <Input
-                                    id={`support-reason-${group.id}`}
-                                    value={activeForm.reason}
-                                    onChange={(e) =>
-                                      setActiveForm((prev) =>
-                                        prev ? { ...prev, reason: e.target.value } : prev,
-                                      )
-                                    }
-                                    maxLength={1000}
-                                    autoFocus
-                                    className="h-8 border-white/10 bg-zinc-950/75 text-xs text-white"
-                                  />
+                              <div className="block">
+                                <div className="mb-1 flex items-center justify-between gap-2">
+                                  <label
+                                    htmlFor={`support-reason-${group.id}`}
+                                    className="text-[11px] text-zinc-400"
+                                  >
+                                    Lý do
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => rerollReason(group)}
+                                    className="inline-flex items-center gap-1 text-[11px] text-zinc-400 transition hover:text-zinc-200"
+                                  >
+                                    <Dices className="h-3 w-3" />
+                                    Đổi câu
+                                  </button>
                                 </div>
-                                <label className="block">
-                                  <span className="mb-1 block text-[11px] text-zinc-400">Raid</span>
-                                  <Input
-                                    value={activeForm.raid}
-                                    onChange={(e) =>
-                                      setActiveForm((prev) =>
-                                        prev ? { ...prev, raid: e.target.value } : prev,
-                                      )
-                                    }
-                                    maxLength={80}
-                                    className="h-8 border-white/10 bg-zinc-950/75 text-xs text-white"
-                                  />
-                                </label>
+                                <Input
+                                  id={`support-reason-${group.id}`}
+                                  value={activeForm.reason}
+                                  onChange={(e) =>
+                                    setActiveForm((prev) =>
+                                      prev ? { ...prev, reason: e.target.value } : prev,
+                                    )
+                                  }
+                                  maxLength={1000}
+                                  autoFocus
+                                  className="h-8 border-white/10 bg-zinc-950/75 text-xs text-white"
+                                />
                               </div>
 
                               {/* Auto-generated + editable Evidence Image */}
