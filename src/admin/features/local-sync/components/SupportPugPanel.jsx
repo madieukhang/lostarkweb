@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Ban,
   Check,
   ExternalLink,
   Eye,
@@ -13,7 +14,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import ClassIcon from '@/components/ClassIcon';
@@ -45,10 +46,17 @@ const LIST_LABELS = {
 };
 
 const LOW_BUFF_LABELS = {
-  brand: 'Brand',
-  buffAtk: 'Atk',
+  brand: 'B',
+  buffAtk: 'A',
   identity: 'ID',
 };
+
+const BUFF_HEADERS = [
+  { key: 'brand', src: '/support-icons/brand.png', title: 'Brand', srLabel: 'Brand' },
+  { key: 'atk', src: '/support-icons/atk.png', title: 'Atk Power Buff', srLabel: 'Atk Buff' },
+  { key: 'identity', src: '/support-icons/identity.png', title: 'Identity / Bard Z1', srLabel: 'Identity / Z1' },
+  { key: 'z2', src: '/support-icons/identity_z2.png', title: 'Bard Z2', srLabel: 'Bard Z2' },
+];
 
 function isSafeHttpsUrl(raw) {
   try {
@@ -77,82 +85,130 @@ function getMetricColorClass(valueTenths, wlBarTenths, blBarTenths) {
   return 'text-amber-300';
 }
 
-function getCardBorderClass(group) {
-  if (group.existing) return 'border-zinc-800/90';
-  if (group.verdict === 'whitelist') return 'border-zinc-800/90 border-l-2 border-l-emerald-500';
-  if (group.verdict === 'near') return 'border-zinc-800/90 border-l-2 border-l-amber-500';
-  if (group.verdict === 'blacklist') return 'border-zinc-800/90 border-l-2 border-l-red-500';
-  return 'border-zinc-800/90';
+function getAccentBarClass(group) {
+  if (group.existing) return '';
+  if (group.verdict === 'whitelist') return 'bg-emerald-500';
+  if (group.verdict === 'near') return 'bg-amber-500';
+  if (group.verdict === 'blacklist') return 'bg-red-500';
+  return '';
 }
 
-function VerdictBadge({ verdict, partialHint }) {
-  if (verdict === 'whitelist') {
+function collectGateMicroTags(group) {
+  const perGate = [];
+  for (const g of Array.isArray(group.gates) ? group.gates : []) {
+    if (g.wlTier === 'pass' && g.wlBranch === 'alt') {
+      perGate.push({ gate: g.gate, text: 'Alt', tone: 'violet' });
+    }
+    if (
+      g.wlTier === 'near' &&
+      typeof g.shortfallHundredths === 'number' &&
+      g.shortfallHundredths > 0
+    ) {
+      const gap = (g.shortfallHundredths / 100).toFixed(2).replace(/\.?0+$/, '');
+      perGate.push({ gate: g.gate, text: `-${gap}pt`, tone: 'amber' });
+    }
+    if (g.blQualified && Array.isArray(g.lowBuffs) && g.lowBuffs.length > 0) {
+      const keys = g.lowBuffs.map((k) => LOW_BUFF_LABELS[k] || k).join(', ');
+      perGate.push({ gate: g.gate, text: `Thấp: ${keys}`, tone: 'red' });
+    }
+  }
+  if (perGate.length === 0) return [];
+  const uniqueTexts = [...new Set(perGate.map((t) => t.text))];
+  if (uniqueTexts.length === 1) {
+    return [{ key: uniqueTexts[0], text: uniqueTexts[0], tone: perGate[0].tone }];
+  }
+  return perGate.map((t, idx) => ({
+    key: `${t.gate}:${t.text}:${idx}`,
+    text: `${t.gate} ${t.text}`,
+    tone: t.tone,
+  }));
+}
+
+function getMicroTagClass(tone) {
+  if (tone === 'violet') return 'border-violet-500/40 bg-violet-500/15 text-violet-200';
+  if (tone === 'amber') return 'border-amber-500/30 bg-amber-500/15 text-amber-300';
+  return 'border-red-500/30 bg-red-500/15 text-red-300';
+}
+
+function CompactStatusBadge({ group }) {
+  const existing = group.existing;
+  if (existing) {
+    const map = {
+      black: { label: 'Đã BL', cls: 'border-red-500/30 bg-red-500/15 text-red-300' },
+      watch: { label: 'Đã Watch', cls: 'border-amber-500/30 bg-amber-500/15 text-amber-300' },
+      white: { label: 'Đã WL', cls: 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300' },
+      trusted: { label: 'Trusted', cls: 'border-sky-500/40 bg-sky-500/15 text-sky-200' },
+    };
+    const meta = map[existing.status] || {
+      label: LIST_LABELS[existing.status] || existing.status,
+      cls: 'border-white/10 bg-zinc-800/80 text-zinc-300',
+    };
     return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">
-        <ShieldCheck className="h-3 w-3" />
-        Đạt Whitelist
+      <span
+        title={existing.reason || LIST_LABELS[existing.status] || existing.status}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${meta.cls}`}
+      >
+        <Shield className="h-2.5 w-2.5" />
+        {meta.label}
       </span>
     );
   }
-  if (verdict === 'near') {
+
+  if (group.verdict === 'whitelist') {
     return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-300">
-        <Info className="h-3 w-3" />
-        Near-Miss
+      <span
+        title="Đạt ngưỡng Whitelist"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300"
+      >
+        <ShieldCheck className="h-2.5 w-2.5" />
+        WL
       </span>
     );
   }
-  if (verdict === 'blacklist') {
+  if (group.verdict === 'near') {
     return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-red-500/30 bg-red-500/15 px-1.5 py-0.5 text-[11px] font-medium text-red-300">
-        <ShieldAlert className="h-3 w-3" />
-        Cảnh báo Blacklist
+      <span
+        title="Near-Miss (suýt đạt Whitelist)"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300"
+      >
+        <Info className="h-2.5 w-2.5" />
+        Near
       </span>
     );
   }
-  if (verdict === 'partial') {
+  if (group.verdict === 'blacklist') {
+    return (
+      <span
+        title="Cảnh báo Blacklist (≥ 2 buff thấp)"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-red-500/30 bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-red-300"
+      >
+        <ShieldAlert className="h-2.5 w-2.5" />
+        BL
+      </span>
+    );
+  }
+  if (group.verdict === 'partial') {
     const hintText =
-      partialHint === 'whitelist'
+      group.partialHint === 'whitelist'
         ? 'tạm đạt WL'
-        : partialHint === 'near'
+        : group.partialHint === 'near'
           ? 'tạm Near-Miss'
-          : partialHint === 'blacklist'
+          : group.partialHint === 'blacklist'
             ? 'tạm thấp'
             : 'đang gom gate';
+    const totalReq = Array.isArray(group.requiredGates) ? group.requiredGates.length : 2;
     return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-200">
-        Thiếu gate · {hintText}
+      <span
+        title={`Thiếu gate · ${hintText}`}
+        className="inline-flex items-center whitespace-nowrap rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-200"
+      >
+        {group.gates.length}/{totalReq}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center whitespace-nowrap rounded-md border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 text-[11px] font-medium text-zinc-300">
-      Bình thường
-    </span>
-  );
-}
-
-function ExistingBadge({ existing }) {
-  if (!existing) return null;
-  const label = LIST_LABELS[existing.status] || existing.status;
-  const tone =
-    existing.status === 'black'
-      ? 'border-red-500/30 bg-red-500/15 text-red-300'
-      : existing.status === 'watch'
-        ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
-        : existing.status === 'white'
-          ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-          : 'border-sky-500/40 bg-sky-500/15 text-sky-200';
-  return (
-    <span
-      title={existing.reason || label}
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${tone}`}
-    >
-      <Shield className="h-3 w-3" />
-      Đã {label}
-      {existing.matchedByAlt && existing.matchedEntryName && (
-        <span className="opacity-75">· alt của {existing.matchedEntryName}</span>
-      )}
+    <span className="inline-flex items-center whitespace-nowrap rounded-md border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
+      —
     </span>
   );
 }
@@ -328,7 +384,7 @@ export default function SupportPugPanel({
             size="sm"
             disabled={isScanning}
             onClick={onRescan}
-            className="h-8 gap-1.5 rounded-lg border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800"
+            className="h-8 gap-1.5 whitespace-nowrap rounded-lg border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800"
           >
             {isScanning ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -398,341 +454,451 @@ export default function SupportPugPanel({
         </div>
       )}
 
-      {/* Cards */}
+      {/* Unified Dense Table */}
       {visibleGroups.length > 0 && (
-        <div className="space-y-2.5">
-          {visibleGroups.map((group) => {
-            const isBard = group.className === 'Bard';
-            const existingTypes = new Set(group.existing?.listTypes || []);
-            const isTrusted = Boolean(group.existing?.isTrusted);
-            const formOpen = activeForm?.groupId === group.id;
-
-            const wlRecommended = group.verdict === 'whitelist' || group.verdict === 'near';
-            const blRecommended = group.verdict === 'blacklist';
-
-            return (
-              <article
-                key={group.id}
-                className={`overflow-hidden rounded-xl border bg-zinc-900/60 ${getCardBorderClass(group)}`}
-              >
-                {/* Header */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <ClassIcon classId={group.classId} size={22} className="shrink-0" />
-                    <span className="truncate text-sm font-semibold text-white">
-                      {group.supportName}
-                    </span>
-                    {group.itemLevel > 0 && (
-                      <span className="font-mono text-xs tabular-nums text-zinc-400">
-                        {group.itemLevel}
+        <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-zinc-900/60">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 bg-zinc-950/75 text-[11px] uppercase tracking-wide text-zinc-400">
+                  <th className="py-2 pl-3.5 pr-2.5 font-medium">Support</th>
+                  <th className="px-2.5 py-2 font-medium">Raid</th>
+                  <th className="px-2.5 py-2 font-medium">Gate</th>
+                  {BUFF_HEADERS.map((col) => (
+                    <th key={col.key} className="px-2.5 py-2 text-center font-medium">
+                      <span
+                        title={col.title}
+                        className="inline-flex cursor-help items-center justify-center"
+                      >
+                        <img
+                          src={col.src}
+                          alt={col.srLabel}
+                          className="h-[18px] w-[18px] rounded object-cover"
+                        />
+                        <span className="sr-only">{col.srLabel}</span>
                       </span>
-                    )}
-                    <span className="whitespace-nowrap rounded-md border border-white/10 bg-zinc-800/80 px-1.5 py-0.5 text-[11px] text-zinc-300">
-                      {group.spec || group.className}
-                    </span>
-                    <span className="whitespace-nowrap rounded-md border border-violet-500/40 bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-200">
-                      {group.raidLabel} · {group.gates.map((g) => g.gate).join('-')}
-                    </span>
-                    <VerdictBadge verdict={group.verdict} partialHint={group.partialHint} />
-                    <ExistingBadge existing={group.existing} />
-                  </div>
+                    </th>
+                  ))}
+                  <th className="px-2.5 py-2 text-center font-medium">Log</th>
+                  <th className="py-2 pl-2.5 pr-3.5 text-right font-medium">Thêm list</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleGroups.map((group) => {
+                  const isBard = group.className === 'Bard';
+                  const existingTypes = new Set(group.existing?.listTypes || []);
+                  const isTrusted = Boolean(group.existing?.isTrusted);
+                  const formOpen = activeForm?.groupId === group.id;
+                  const accentClass = getAccentBarClass(group);
+                  const microTags = collectGateMicroTags(group);
+                  const primaryIsBlack = group.verdict === 'blacklist' && !group.existing;
+                  const primaryIsWhite =
+                    (group.verdict === 'whitelist' || group.verdict === 'near') && !group.existing;
 
-                  {/* Quick Actions */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {isTrusted ? (
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-200">
-                        <Shield className="h-3.5 w-3.5" />
-                        Được bảo vệ (Trusted)
-                      </span>
-                    ) : (
-                      <>
-                        {existingTypes.has('white') ? (
-                          <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2 text-[11px] font-medium text-emerald-300">
-                            <Check className="h-3 w-3" />
-                            Whitelist
+                  return (
+                    <Fragment key={group.id}>
+                      <tr
+                        className={`border-b border-white/10 transition-colors hover:bg-zinc-900/80 ${
+                          group.existing ? 'opacity-85' : ''
+                        }`}
+                      >
+                        {/* Support */}
+                        <td className="relative py-2 pl-3.5 pr-2.5 align-middle">
+                          {accentClass && (
+                            <span
+                              aria-hidden="true"
+                              className={`absolute inset-y-0 left-0 w-[3px] ${accentClass}`}
+                            />
+                          )}
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ClassIcon classId={group.classId} size={20} className="shrink-0" />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="truncate font-semibold text-white">
+                                  {group.supportName}
+                                </span>
+                                {typeof group.itemLevel === 'number' && group.itemLevel > 0 && (
+                                  <span className="font-mono text-[11px] tabular-nums text-zinc-400">
+                                    {group.itemLevel}
+                                  </span>
+                                )}
+                                <CompactStatusBadge group={group} />
+                                {microTags.map((tag) => (
+                                  <span
+                                    key={tag.key}
+                                    className={`inline-flex items-center whitespace-nowrap rounded border px-1 py-0.5 text-[10px] font-semibold leading-none ${getMicroTagClass(
+                                      tag.tone,
+                                    )}`}
+                                  >
+                                    {tag.text}
+                                  </span>
+                                ))}
+                              </div>
+                              <p className="truncate text-[11px] text-zinc-400">
+                                {group.spec || group.className}
+                                {group.existing?.matchedByAlt && group.existing?.matchedEntryName && (
+                                  <span className="ml-1.5 text-zinc-500">
+                                    · alt của {group.existing.matchedEntryName}
+                                  </span>
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Raid */}
+                        <td className="whitespace-nowrap px-2.5 py-2 align-middle">
+                          <span className="inline-flex whitespace-nowrap rounded-md border border-violet-500/40 bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-200">
+                            {group.raidLabel}
                           </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openQuickAdd(group, 'white')}
-                            className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium transition ${
-                              formOpen && activeForm.targetType === 'white'
-                                ? 'border-emerald-500/40 bg-emerald-600 text-white'
-                                : wlRecommended && !group.existing
-                                  ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-600 hover:text-white'
-                                  : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
-                            }`}
-                          >
-                            <Plus className="h-3 w-3" />
-                            Whitelist
-                          </button>
-                        )}
+                        </td>
 
-                        {existingTypes.has('watch') ? (
-                          <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-500/30 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-300">
-                            <Check className="h-3 w-3" />
-                            Watchlist
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openQuickAdd(group, 'watch')}
-                            className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium transition ${
-                              formOpen && activeForm.targetType === 'watch'
-                                ? 'border-amber-500/30 bg-amber-600 text-white'
-                                : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
-                            }`}
-                          >
-                            <Eye className="h-3 w-3" />
-                            Watchlist
-                          </button>
-                        )}
-
-                        {existingTypes.has('black') ? (
-                          <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border border-red-500/30 bg-red-500/15 px-2 text-[11px] font-medium text-red-300">
-                            <Check className="h-3 w-3" />
-                            Blacklist
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openQuickAdd(group, 'black')}
-                            className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium transition ${
-                              formOpen && activeForm.targetType === 'black'
-                                ? 'border-red-500/30 bg-red-600 text-white'
-                                : blRecommended && !group.existing
-                                  ? 'border-red-500/30 bg-red-500/15 text-red-300 hover:bg-red-600 hover:text-white'
-                                  : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
-                            }`}
-                          >
-                            <Plus className="h-3 w-3" />
-                            Blacklist
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Gate Table */}
-                <div className="overflow-x-auto border-t border-white/10 bg-zinc-950/75">
-                  <table className="w-full min-w-[520px] border-collapse text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-white/10 text-[11px] uppercase tracking-wide text-zinc-500">
-                        <th className="px-3.5 py-1.5 font-medium">Gate</th>
-                        <th className="px-2 py-1.5 font-medium">Brand</th>
-                        <th className="px-2 py-1.5 font-medium">Atk</th>
-                        <th className="px-2 py-1.5 font-medium">{isBard ? 'ID (Z1)' : 'Identity'}</th>
-                        {isBard && <th className="px-2 py-1.5 font-medium">Z2</th>}
-                        <th className="px-2 py-1.5 font-medium">Chết</th>
-                        <th className="px-2 py-1.5 font-medium">Ghi chú</th>
-                        <th className="px-3.5 py-1.5 text-right font-medium">Log</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5 font-mono tabular-nums">
-                      {group.gates.map((g) => {
-                        const notes = [];
-                        if (g.wlTier === 'pass' && g.wlBranch === 'alt') notes.push('Alt branch');
-                        if (
-                          g.wlTier === 'near' &&
-                          typeof g.shortfallHundredths === 'number' &&
-                          g.shortfallHundredths > 0
-                        ) {
-                          notes.push(`-${(g.shortfallHundredths / 100).toFixed(2).replace(/\.?0+$/, '')}pt`);
-                        }
-                        if (g.blQualified && Array.isArray(g.lowBuffs) && g.lowBuffs.length > 0) {
-                          notes.push(`Thấp: ${g.lowBuffs.map((k) => LOW_BUFF_LABELS[k] || k).join(', ')}`);
-                        }
-                        const safeLogUrl = isSafeHttpsUrl(g.logsUrl) ? g.logsUrl : '';
-
-                        return (
-                          <tr key={g.gate} className="text-zinc-200">
-                            <td className="px-3.5 py-1.5 font-semibold text-white">
-                              {g.gate}
-                              <span className="ml-1.5 font-sans text-[11px] font-normal text-zinc-500">
-                                {formatClearedTime(g.clearedAtMs)}
+                        {/* Gate */}
+                        <td className="px-2.5 py-2 align-middle">
+                          <div className="flex flex-col gap-0.5 font-mono text-[11px] font-semibold text-zinc-200">
+                            {group.gates.map((g) => (
+                              <span
+                                key={g.gate}
+                                title={`Clear lúc ${formatClearedTime(g.clearedAtMs)}`}
+                                className="h-5 cursor-help leading-5 whitespace-nowrap"
+                              >
+                                {g.gate}
                               </span>
-                            </td>
-                            <td
-                              className={`px-2 py-1.5 ${getMetricColorClass(
-                                g.metrics?.brandTenths,
-                                g.wlThresholdsTenths?.brand,
-                                g.blThresholdsTenths?.brand,
-                              )}`}
-                            >
-                              {g.formatted?.brand || '—'}
-                            </td>
-                            <td
-                              className={`px-2 py-1.5 ${getMetricColorClass(
-                                g.metrics?.buffAtkTenths,
-                                g.wlThresholdsTenths?.buffAtk,
-                                g.blThresholdsTenths?.buffAtk,
-                              )}`}
-                            >
-                              {g.formatted?.buffAtk || '—'}
-                            </td>
-                            <td
-                              className={`px-2 py-1.5 ${getMetricColorClass(
-                                g.metrics?.identityTenths,
-                                g.wlThresholdsTenths?.identity,
-                                g.blThresholdsTenths?.identity,
-                              )}`}
-                            >
-                              {g.formatted?.identity || '—'}
-                            </td>
-                            {isBard && (
-                              <td
-                                className={`px-2 py-1.5 ${getMetricColorClass(
-                                  g.metrics?.identityZ2Tenths,
-                                  g.wlThresholdsTenths?.identityZ2,
-                                  g.blThresholdsTenths?.identityZ2,
+                            ))}
+                          </div>
+                        </td>
+
+                        {/* Brand */}
+                        <td className="px-2.5 py-2 text-center align-middle">
+                          <div className="flex flex-col items-center gap-0.5 font-mono text-xs font-semibold tabular-nums">
+                            {group.gates.map((g) => (
+                              <span
+                                key={g.gate}
+                                className={`h-5 whitespace-nowrap leading-5 ${getMetricColorClass(
+                                  g.metrics?.brandTenths,
+                                  g.wlThresholdsTenths?.brand,
+                                  g.blThresholdsTenths?.brand,
                                 )}`}
                               >
-                                {g.formatted?.identityZ2 || '—'}
-                              </td>
-                            )}
-                            <td className="px-2 py-1.5 text-zinc-300">
-                              {typeof g.deaths === 'number' ? (
-                                g.deaths > 0 ? (
-                                  <span className="text-red-300">{g.deaths}</span>
-                                ) : (
-                                  '0'
-                                )
-                              ) : (
+                                {g.formatted?.brand || '—'}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+
+                        {/* Atk */}
+                        <td className="px-2.5 py-2 text-center align-middle">
+                          <div className="flex flex-col items-center gap-0.5 font-mono text-xs font-semibold tabular-nums">
+                            {group.gates.map((g) => (
+                              <span
+                                key={g.gate}
+                                className={`h-5 whitespace-nowrap leading-5 ${getMetricColorClass(
+                                  g.metrics?.buffAtkTenths,
+                                  g.wlThresholdsTenths?.buffAtk,
+                                  g.blThresholdsTenths?.buffAtk,
+                                )}`}
+                              >
+                                {g.formatted?.buffAtk || '—'}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+
+                        {/* Identity / Z1 */}
+                        <td className="px-2.5 py-2 text-center align-middle">
+                          <div className="flex flex-col items-center gap-0.5 font-mono text-xs font-semibold tabular-nums">
+                            {group.gates.map((g) => (
+                              <span
+                                key={g.gate}
+                                className={`h-5 whitespace-nowrap leading-5 ${getMetricColorClass(
+                                  g.metrics?.identityTenths,
+                                  g.wlThresholdsTenths?.identity,
+                                  g.blThresholdsTenths?.identity,
+                                )}`}
+                              >
+                                {g.formatted?.identity || '—'}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+
+                        {/* Bard Z2 */}
+                        <td className="px-2.5 py-2 text-center align-middle">
+                          <div className="flex flex-col items-center gap-0.5 font-mono text-xs font-semibold tabular-nums">
+                            {group.gates.map((g) =>
+                              isBard ? (
                                 <span
-                                  title="LOA Logs chỉ ghi chi tiết số lần chết khi nhân vật nằm gục cuối trận"
-                                  className="text-zinc-500"
+                                  key={g.gate}
+                                  className={`h-5 whitespace-nowrap leading-5 ${getMetricColorClass(
+                                    g.metrics?.identityZ2Tenths,
+                                    g.wlThresholdsTenths?.identityZ2,
+                                    g.blThresholdsTenths?.identityZ2,
+                                  )}`}
                                 >
+                                  {g.formatted?.identityZ2 || '—'}
+                                </span>
+                              ) : (
+                                <span key={g.gate} className="h-5 leading-5 text-zinc-500">
                                   —
                                 </span>
-                              )}
-                            </td>
-                            <td className="px-2 py-1.5 font-sans text-[11px] text-zinc-400">
-                              {notes.length > 0 ? notes.join(' · ') : '—'}
-                            </td>
-                            <td className="px-3.5 py-1.5 text-right">
-                              {safeLogUrl ? (
+                              ),
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Log */}
+                        <td className="px-2.5 py-2 text-center align-middle">
+                          <div className="flex flex-col items-center gap-0.5">
+                            {group.gates.map((g) => {
+                              const safeLogUrl = isSafeHttpsUrl(g.logsUrl) ? g.logsUrl : '';
+                              return safeLogUrl ? (
                                 <a
+                                  key={g.gate}
                                   href={safeLogUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
+                                  title={`Mở log Bible (${g.gate})`}
                                   aria-label={`Mở log ${group.supportName} ${group.raidLabel} ${g.gate}`}
-                                  className="inline-flex items-center gap-1 font-sans text-[11px] text-sky-300 hover:underline"
+                                  className="inline-flex h-5 w-6 items-center justify-center rounded text-sky-300 transition hover:bg-sky-500/15"
                                 >
-                                  <span>Bible</span>
-                                  <ExternalLink className="h-3 w-3" />
+                                  <ExternalLink className="h-3.5 w-3.5" />
                                 </a>
                               ) : (
-                                <span className="font-sans text-[11px] text-zinc-500">Local</span>
+                                <span
+                                  key={g.gate}
+                                  title="Chỉ có trên máy local"
+                                  className="inline-flex h-5 w-6 items-center justify-center text-zinc-500"
+                                >
+                                  —
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </td>
+
+                        {/* Combo Action Buttons */}
+                        <td className="py-2 pl-2.5 pr-3.5 text-right align-middle">
+                          {isTrusted ? (
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-sky-500/40 bg-sky-500/15 px-2 py-1 text-[11px] font-medium text-sky-200">
+                              <Shield className="h-3 w-3" />
+                              Protected
+                            </span>
+                          ) : (
+                            <div className="inline-flex items-center gap-1">
+                              {/* Whitelist */}
+                              {existingTypes.has('white') ? (
+                                <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2 text-[11px] font-medium text-emerald-300">
+                                  <Check className="h-3 w-3" />
+                                  WL
+                                </span>
+                              ) : primaryIsBlack ? (
+                                <button
+                                  type="button"
+                                  title="Thêm vào Whitelist"
+                                  aria-label={`Thêm ${group.supportName} vào Whitelist`}
+                                  aria-expanded={formOpen && activeForm.targetType === 'white'}
+                                  onClick={() => openQuickAdd(group, 'white')}
+                                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                                    formOpen && activeForm.targetType === 'white'
+                                      ? 'border-emerald-500/40 bg-emerald-600 text-white'
+                                      : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-emerald-600 hover:text-white'
+                                  }`}
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  aria-expanded={formOpen && activeForm.targetType === 'white'}
+                                  onClick={() => openQuickAdd(group, 'white')}
+                                  className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-semibold transition ${
+                                    formOpen && activeForm.targetType === 'white'
+                                      ? 'border-emerald-500/40 bg-emerald-600 text-white'
+                                      : primaryIsWhite
+                                        ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-600 hover:text-white'
+                                        : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
+                                  }`}
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  WL
+                                </button>
                               )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
 
-                {/* Inline Quick-Add Form */}
-                {formOpen && (
-                  <form
-                    onSubmit={(e) => handleSubmitQuickAdd(e, group)}
-                    className="space-y-2.5 border-t border-white/10 bg-zinc-900/80 px-3.5 py-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-white">
-                        Thêm <span className="text-violet-300">{group.supportName}</span> vào{' '}
-                        {LIST_LABELS[activeForm.targetType] || activeForm.targetType}
-                        {activeForm.targetType === 'black' && (
-                          <span className="ml-1.5 font-normal text-zinc-400">(Global scope)</span>
-                        )}
-                      </p>
-                      <button
-                        type="button"
-                        aria-label="Đóng biểu mẫu thêm nhanh"
-                        onClick={() => setActiveForm(null)}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                              {/* Watchlist */}
+                              {existingTypes.has('watch') ? (
+                                <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-500/30 bg-amber-500/15 px-2 text-[11px] font-medium text-amber-300">
+                                  <Check className="h-3 w-3" />
+                                  Watch
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title="Thêm vào Watchlist"
+                                  aria-label={`Thêm ${group.supportName} vào Watchlist`}
+                                  aria-expanded={formOpen && activeForm.targetType === 'watch'}
+                                  onClick={() => openQuickAdd(group, 'watch')}
+                                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                                    formOpen && activeForm.targetType === 'watch'
+                                      ? 'border-amber-500/30 bg-amber-600 text-white'
+                                      : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800'
+                                  }`}
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </button>
+                              )}
 
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <label className="block sm:col-span-2">
-                        <span className="mb-1 block text-[11px] text-zinc-400">Lý do</span>
-                        <Input
-                          value={activeForm.reason}
-                          onChange={(e) =>
-                            setActiveForm((prev) =>
-                              prev ? { ...prev, reason: e.target.value } : prev,
-                            )
-                          }
-                          maxLength={1000}
-                          autoFocus
-                          className="h-8 border-white/10 bg-zinc-950/75 text-xs text-white"
-                        />
-                      </label>
-                      <label className="block">
-                        <span className="mb-1 block text-[11px] text-zinc-400">Raid</span>
-                        <Input
-                          value={activeForm.raid}
-                          onChange={(e) =>
-                            setActiveForm((prev) =>
-                              prev ? { ...prev, raid: e.target.value } : prev,
-                            )
-                          }
-                          maxLength={80}
-                          className="h-8 border-white/10 bg-zinc-950/75 text-xs text-white"
-                        />
-                      </label>
-                    </div>
+                              {/* Blacklist */}
+                              {existingTypes.has('black') ? (
+                                <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border border-red-500/30 bg-red-500/15 px-2 text-[11px] font-medium text-red-300">
+                                  <Check className="h-3 w-3" />
+                                  BL
+                                </span>
+                              ) : primaryIsBlack ? (
+                                <button
+                                  type="button"
+                                  aria-expanded={formOpen && activeForm.targetType === 'black'}
+                                  onClick={() => openQuickAdd(group, 'black')}
+                                  className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[11px] font-semibold transition ${
+                                    formOpen && activeForm.targetType === 'black'
+                                      ? 'border-red-500/30 bg-red-600 text-white'
+                                      : 'border-red-500/30 bg-red-500/15 text-red-300 hover:bg-red-600 hover:text-white'
+                                  }`}
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  BL
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title="Thêm vào Blacklist"
+                                  aria-label={`Thêm ${group.supportName} vào Blacklist`}
+                                  aria-expanded={formOpen && activeForm.targetType === 'black'}
+                                  onClick={() => openQuickAdd(group, 'black')}
+                                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition ${
+                                    formOpen && activeForm.targetType === 'black'
+                                      ? 'border-red-500/30 bg-red-600 text-white'
+                                      : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-red-600 hover:text-white'
+                                  }`}
+                                >
+                                  <Ban className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <Input
-                          value={activeForm.logsUrl}
-                          onChange={(e) =>
-                            setActiveForm((prev) =>
-                              prev ? { ...prev, logsUrl: e.target.value } : prev,
-                            )
-                          }
-                          placeholder="Link logs (tùy chọn, https://...)"
-                          maxLength={500}
-                          className="h-8 border-white/10 bg-zinc-950/75 text-xs text-zinc-200 placeholder-zinc-500"
-                        />
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setActiveForm(null)}
-                          className="h-8 rounded-lg border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800"
-                        >
-                          Hủy
-                        </Button>
-                        <Button
-                          type="submit"
-                          size="sm"
-                          disabled={createMutation.isPending}
-                          className={`h-8 gap-1.5 rounded-lg px-3 text-xs font-semibold text-white ${
-                            activeForm.targetType === 'black'
-                              ? 'bg-red-600 hover:bg-red-500'
-                              : activeForm.targetType === 'watch'
-                                ? 'bg-amber-600 hover:bg-amber-500'
-                                : 'bg-emerald-600 hover:bg-emerald-500'
-                          }`}
-                        >
-                          {createMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                          Xác nhận thêm
-                        </Button>
-                      </div>
-                    </div>
-                  </form>
-                )}
-              </article>
-            );
-          })}
+                      {/* Expandable Inline Quick-Add Row */}
+                      {formOpen && (
+                        <tr className="border-b border-white/10 bg-zinc-900/80">
+                          <td colSpan={9} className="px-3.5 py-3">
+                            <form
+                              onSubmit={(e) => handleSubmitQuickAdd(e, group)}
+                              className="space-y-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold text-white">
+                                  Thêm <span className="text-violet-300">{group.supportName}</span>{' '}
+                                  vào {LIST_LABELS[activeForm.targetType] || activeForm.targetType}
+                                  {activeForm.targetType === 'black' && (
+                                    <span className="ml-1.5 font-normal text-zinc-400">
+                                      (Global scope)
+                                    </span>
+                                  )}
+                                </p>
+                                <button
+                                  type="button"
+                                  aria-label="Đóng biểu mẫu thêm nhanh"
+                                  onClick={() => setActiveForm(null)}
+                                  className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                <label className="block sm:col-span-2">
+                                  <span className="mb-1 block text-[11px] text-zinc-400">Lý do</span>
+                                  <Input
+                                    value={activeForm.reason}
+                                    onChange={(e) =>
+                                      setActiveForm((prev) =>
+                                        prev ? { ...prev, reason: e.target.value } : prev,
+                                      )
+                                    }
+                                    maxLength={1000}
+                                    autoFocus
+                                    className="h-8 border-white/10 bg-zinc-950/75 text-xs text-white"
+                                  />
+                                </label>
+                                <label className="block">
+                                  <span className="mb-1 block text-[11px] text-zinc-400">Raid</span>
+                                  <Input
+                                    value={activeForm.raid}
+                                    onChange={(e) =>
+                                      setActiveForm((prev) =>
+                                        prev ? { ...prev, raid: e.target.value } : prev,
+                                      )
+                                    }
+                                    maxLength={80}
+                                    className="h-8 border-white/10 bg-zinc-950/75 text-xs text-white"
+                                  />
+                                </label>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <Input
+                                    value={activeForm.logsUrl}
+                                    onChange={(e) =>
+                                      setActiveForm((prev) =>
+                                        prev ? { ...prev, logsUrl: e.target.value } : prev,
+                                      )
+                                    }
+                                    placeholder="Link logs (tùy chọn, https://...)"
+                                    maxLength={500}
+                                    className="h-8 border-white/10 bg-zinc-950/75 text-xs text-zinc-200 placeholder-zinc-500"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setActiveForm(null)}
+                                    className="h-8 rounded-lg border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800"
+                                  >
+                                    Hủy
+                                  </Button>
+                                  <Button
+                                    type="submit"
+                                    size="sm"
+                                    disabled={createMutation.isPending}
+                                    className={`h-8 gap-1.5 rounded-lg px-3 text-xs font-semibold text-white ${
+                                      activeForm.targetType === 'black'
+                                        ? 'bg-red-600 hover:bg-red-500'
+                                        : activeForm.targetType === 'watch'
+                                          ? 'bg-amber-600 hover:bg-amber-500'
+                                          : 'bg-emerald-600 hover:bg-emerald-500'
+                                    }`}
+                                  >
+                                    {createMutation.isPending && (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    )}
+                                    Xác nhận thêm
+                                  </Button>
+                                </div>
+                              </div>
+                            </form>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

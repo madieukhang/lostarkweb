@@ -283,6 +283,7 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 }
 .admin-root[data-admin-theme="light"] .hover\:bg-zinc-900:hover,
 .admin-root[data-admin-theme="light"] .hover\:bg-zinc-900\/60:hover,
+.admin-root[data-admin-theme="light"] .hover\:bg-zinc-900\/80:hover,
 .admin-root[data-admin-theme="light"] .hover\:bg-zinc-800:hover,
 .admin-root[data-admin-theme="light"] .hover\:bg-zinc-800\/80:hover,
 .admin-root[data-admin-theme="light"] .hover\:bg-zinc-800\/70:hover,
@@ -424,6 +425,7 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .text-sky-300 { color: #0369a1; }
 .admin-root[data-admin-theme="light"] .bg-sky-500\/10,
 .admin-root[data-admin-theme="light"] .bg-sky-500\/15 { background-color: #f0f9ff; }
+.admin-root[data-admin-theme="light"] .hover\:bg-sky-500\/15:hover { background-color: #e0f2fe; }
 .admin-root[data-admin-theme="light"] .border-sky-500\/30,
 .admin-root[data-admin-theme="light"] .border-sky-500\/35,
 .admin-root[data-admin-theme="light"] .border-sky-500\/40 { border-color: #bae6fd; }
