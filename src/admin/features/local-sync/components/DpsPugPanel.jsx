@@ -39,8 +39,6 @@ const VISIBLE_PAGE_SIZE = 60;
 
 const FILTER_OPTIONS = [
   { id: 'unlisted', label: 'Chưa trong list' },
-  { id: 'full', label: 'Đủ gate' },
-  { id: 'partial', label: 'Thiếu gate' },
   { id: 'listed', label: 'Đã trong list' },
   { id: 'all', label: 'Tất cả' },
 ];
@@ -223,8 +221,6 @@ export default function DpsPugPanel({
   const filterCounts = useMemo(
     () => ({
       unlisted: summary?.unlisted || 0,
-      full: summary?.fullClear || 0,
-      partial: summary?.partial || 0,
       listed: summary?.listed || 0,
       all: summary?.total || 0,
     }),
@@ -252,8 +248,6 @@ export default function DpsPugPanel({
     let filtered = list;
     if (filter === 'unlisted') filtered = list.filter((g) => !g.existing);
     else if (filter === 'listed') filtered = list.filter((g) => Boolean(g.existing));
-    else if (filter === 'full') filtered = list.filter((g) => g.isFullClear);
-    else if (filter === 'partial') filtered = list.filter((g) => !g.isFullClear);
     return sortPugDpsGroups(filtered, sortBy);
   }, [filter, groups, sortBy]);
 

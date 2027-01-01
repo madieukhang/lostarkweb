@@ -36,7 +36,6 @@ const FILTER_OPTIONS = [
   { id: 'whitelist', label: 'Whitelist' },
   { id: 'near', label: 'Near-Miss' },
   { id: 'blacklist', label: 'Blacklist' },
-  { id: 'partial', label: 'Thiếu gate' },
   { id: 'listed', label: 'Đã trong list' },
   { id: 'all', label: 'Tất cả' },
 ];
@@ -327,7 +326,6 @@ export default function SupportPugPanel({
       whitelist: summary?.whitelist || 0,
       near: summary?.near || 0,
       blacklist: summary?.blacklist || 0,
-      partial: summary?.partial || 0,
       listed: summary?.listed || 0,
       all: summary?.total || 0,
     }),
