@@ -50,20 +50,45 @@ export function useLocalSyncApplyMutation() {
   });
 }
 
-export function useSupportEntriesLookup(names) {
+const LOOKUP_BATCH_SIZE = 100;
+const LOOKUP_MAX_NAMES = 500;
+
+async function fetchEntriesLookupChunked(names, signal) {
+  const chunks = [];
+  for (let i = 0; i < names.length; i += LOOKUP_BATCH_SIZE) {
+    chunks.push(names.slice(i, i + LOOKUP_BATCH_SIZE));
+  }
+  const responses = await Promise.all(
+    chunks.map((chunk) => postLoaLogsEntriesLookup(chunk, signal)),
+  );
+  const byName = {};
+  let checkedCount = 0;
+  for (const res of responses) {
+    const chunkMap = res?.data?.byName;
+    if (chunkMap && typeof chunkMap === 'object') {
+      Object.assign(byName, chunkMap);
+    }
+    checkedCount += Number(res?.data?.checkedCount) || 0;
+  }
+  return { data: { byName, checkedCount } };
+}
+
+export function useLoaLogsEntriesLookup(names) {
   const uniqueSortedNames = [...new Set(
     (Array.isArray(names) ? names : [])
       .map((n) => String(n || '').trim())
       .filter(Boolean),
   )]
     .sort((a, b) => a.localeCompare(b))
-    .slice(0, 100);
+    .slice(0, LOOKUP_MAX_NAMES);
 
   return useQuery({
     queryKey: [...LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY, uniqueSortedNames],
-    queryFn: ({ signal }) => postLoaLogsEntriesLookup(uniqueSortedNames, signal),
+    queryFn: ({ signal }) => fetchEntriesLookupChunked(uniqueSortedNames, signal),
     enabled: uniqueSortedNames.length > 0,
     staleTime: 20_000,
     refetchOnWindowFocus: false,
   });
 }
+
+export const useSupportEntriesLookup = useLoaLogsEntriesLookup;

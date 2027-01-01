@@ -378,3 +378,198 @@ export async function renderSupportEvidenceCardPng(group, targetType = 'white') 
   });
   return { file, sizeBytes: file.size };
 }
+
+/**
+ * Render a crisp 2x DPI PNG evidence card directly from a DPS PUG group.
+ * Mirrors the Support card layout: full-bleed opaque card, centered `[LA] General`
+ * brand lockup, right raid pill, and clean `GATE | DPS | nDPS` table.
+ * Returns `{ file: File, sizeBytes: number }`.
+ */
+export async function renderDpsEvidenceCardPng(group, targetType = 'white') {
+  if (!group || typeof document === 'undefined') {
+    throw new Error('Không đủ dữ liệu để tạo ảnh bằng chứng.');
+  }
+
+  const gates = Array.isArray(group.gates) ? group.gates : [];
+  const baseWidth = CARD_WIDTH_STANDARD;
+  const maxCardWidth = 620;
+  const accent = ACCENT_COLORS[targetType] || ACCENT_COLORS.white;
+  const headerH = 56;
+  const tblHeadH = 28;
+  const rowH = 29;
+  const bottomPad = 4;
+  const bodyH = tblHeadH + Math.max(1, gates.length) * rowH + bottomPad;
+  const totalH = headerH + bodyH;
+
+  const [classImg, logoImg] = await Promise.all([
+    loadImage(group.classId ? `/class-icons/${group.classId}.png` : ''),
+    loadImage('/icon-192.png'),
+  ]);
+
+  const canvas = document.createElement('canvas');
+  const measureCtx = canvas.getContext('2d');
+
+  const rawName = String(group.playerName || 'DPS');
+  const specLine = `${group.spec || group.className || 'DPS'}${group.className && group.spec ? ` · ${group.className}` : ''}`;
+  const raidText = String(group.raidLabel || '').slice(0, 24);
+  const brandLabel = 'General';
+  const logoSize = 18;
+  const brandGap = 6;
+
+  const leftIconOffset = 16 + (classImg ? 36 : 0);
+  measureCtx.font = `700 16px ${FONT_SANS}`;
+  const rawNameW = measureCtx.measureText(rawName).width;
+  measureCtx.font = `400 11px ${FONT_SANS}`;
+  const rawSpecW = measureCtx.measureText(specLine).width;
+  const leftRightEdge = leftIconOffset + Math.max(rawNameW, rawSpecW);
+
+  measureCtx.font = `600 13px ${FONT_SANS}`;
+  const brandLabelW = Math.ceil(measureCtx.measureText(brandLabel).width);
+  const centerBrandW = (logoImg ? logoSize + brandGap : 0) + brandLabelW;
+
+  measureCtx.font = `600 10.5px ${FONT_SANS}`;
+  const raidW = raidText ? Math.ceil(measureCtx.measureText(raidText).width) + 14 : 0;
+  const rightEdgeW = 16 + raidW;
+
+  const neededWidth = Math.ceil(
+    Math.max(
+      2 * (leftRightEdge + 20) + centerBrandW,
+      2 * (rightEdgeW + 20) + centerBrandW,
+    ),
+  );
+  const cardWidth = Math.min(maxCardWidth, Math.max(baseWidth, neededWidth));
+
+  canvas.width = cardWidth * CARD_DPI;
+  canvas.height = totalH * CARD_DPI;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(CARD_DPI, CARD_DPI);
+
+  // Full-bleed opaque background
+  ctx.fillStyle = '#111114';
+  ctx.fillRect(0, 0, cardWidth, totalH);
+
+  // Table dark band
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(0, headerH, cardWidth, bodyH);
+
+  // Left accent bar
+  ctx.fillStyle = accent.bar;
+  ctx.fillRect(0, 0, 4, totalH);
+
+  // Horizontal dividers
+  ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, headerH + 0.5);
+  ctx.lineTo(cardWidth, headerH + 0.5);
+  ctx.moveTo(0, headerH + tblHeadH + 0.5);
+  ctx.lineTo(cardWidth, headerH + tblHeadH + 0.5);
+  ctx.stroke();
+
+  // Header center: [LA] General brand lockup
+  const centerStartX = Math.round((cardWidth - centerBrandW) / 2);
+  const headerMidY = headerH / 2;
+  if (logoImg) {
+    ctx.drawImage(logoImg, centerStartX, headerMidY - logoSize / 2, logoSize, logoSize);
+  }
+  ctx.font = `600 13px ${FONT_SANS}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#a78bfa';
+  ctx.fillText(brandLabel, centerStartX + (logoImg ? logoSize + brandGap : 0), headerMidY + 0.5);
+
+  // Header right: Raid pill
+  if (raidText) {
+    drawPill(ctx, raidText, cardWidth - 16 - raidW, 17, {
+      bg: 'rgba(139,92,246,0.16)',
+      bd: 'rgba(139,92,246,0.40)',
+      tx: '#ddd6fe',
+      font: `600 10.5px ${FONT_SANS}`,
+      px: 7,
+      h: 22,
+    });
+  }
+
+  // Header left: class icon + character name + spec
+  let cursorX = 16;
+  if (classImg) {
+    ctx.drawImage(classImg, cursorX, 14, 28, 28);
+    cursorX += 36;
+  }
+  const maxLeftW = Math.max(60, centerStartX - cursorX - 12);
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f4f4f5';
+  ctx.font = `700 16px ${FONT_SANS}`;
+  ctx.fillText(fitTextWithEllipsis(ctx, rawName, maxLeftW), cursorX, 25);
+
+  ctx.fillStyle = '#a1a1aa';
+  ctx.font = `400 11px ${FONT_SANS}`;
+  ctx.fillText(fitTextWithEllipsis(ctx, specLine, maxLeftW), cursorX, 43);
+
+  // Table columns: GATE | DPS | nDPS
+  const metricAreaStart = 112;
+  const metricAreaEnd = cardWidth - 20;
+  const slotW = (metricAreaEnd - metricAreaStart) / 2;
+  const cols = [
+    { key: 'gate', x: 20, align: 'left', label: 'GATE' },
+    { key: 'dps', x: Math.round(metricAreaStart + slotW * 0.5), align: 'center', label: 'DPS' },
+    { key: 'ndps', x: Math.round(metricAreaStart + slotW * 1.5), align: 'center', label: 'nDPS' },
+  ];
+
+  // Table header
+  const headMidY = headerH + tblHeadH / 2;
+  ctx.textBaseline = 'middle';
+  ctx.font = `600 10px ${FONT_SANS}`;
+  for (const col of cols) {
+    ctx.fillStyle = col.key === 'ndps' ? '#c4b5fd' : '#71717a';
+    ctx.textAlign = col.align;
+    ctx.fillText(col.label, col.x, headMidY + 0.5);
+  }
+
+  // Gate rows
+  const ndpsHex =
+    targetType === 'black' ? '#fca5a5' : targetType === 'watch' ? '#fcd34d' : '#ddd6fe';
+
+  gates.forEach((g, idx) => {
+    const rowTop = headerH + tblHeadH + idx * rowH;
+    const midY = rowTop + rowH / 2;
+    if (idx > 0) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+      ctx.beginPath();
+      ctx.moveTo(16, rowTop + 0.5);
+      ctx.lineTo(cardWidth - 16, rowTop + 0.5);
+      ctx.stroke();
+    }
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f4f4f5';
+    ctx.font = `700 12.5px ${FONT_MONO}`;
+    ctx.fillText(String(g.gate || ''), cols[0].x, midY + 0.5);
+
+    ctx.textAlign = 'center';
+    ctx.font = `700 13px ${FONT_MONO}`;
+
+    ctx.fillStyle = '#e4e4e7';
+    ctx.fillText(g.formatted?.dps || '—', cols[1].x, midY + 0.5);
+
+    ctx.fillStyle = g.ndps ? ndpsHex : '#a1a1aa';
+    ctx.fillText(g.formatted?.ndps || '—', cols[2].x, midY + 0.5);
+  });
+
+  // Outer subtle square border
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, cardWidth - 1, totalH - 1);
+
+  const blob = await canvasToBlob(canvas);
+  const safeBase = String(group.playerName || 'dps')
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'dps';
+  const file = new File([blob], `${safeBase}-${targetType}-evidence.png`, {
+    type: 'image/png',
+  });
+  return { file, sizeBytes: file.size };
+}

@@ -6,6 +6,7 @@ import {
   ChevronsUpDown,
   Eye,
   EyeOff,
+  Flame,
   Loader2,
   Search,
   ShieldCheck,
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAutoListOverview } from '../auto-list/queries';
+import DpsPugPanel from './components/DpsPugPanel';
 import EncounterTimelineList from './components/EncounterTimelineList';
 import FileWatchHeader from './components/FileWatchHeader';
 import LocalSyncKpiBar from './components/LocalSyncKpiBar';
@@ -33,12 +35,14 @@ import {
   getRaidGateForBoss,
   normalizeDifficulty,
 } from './diffEngine';
+import { buildPugDpsGroups } from './dpsEvaluator';
 import {
   LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY,
+  useLoaLogsEntriesLookup,
   useLocalSyncApplyMutation,
   useLocalSyncSnapshot,
-  useSupportEntriesLookup,
 } from './queries';
+import { hasEligibleDpsPreviewRow, queryDpsPugCandidates } from './sqlite/dpsQuery';
 import { runWeeklyEncounterQuery } from './sqlite/encounterQuery';
 import {
   createFileChangeMonitor,
@@ -71,6 +75,7 @@ const VIEW_TABS = [
   { id: 'member', label: 'Theo Member', Icon: Users },
   { id: 'encounter', label: 'Theo Trận Party', Icon: Swords },
   { id: 'support', label: 'Support PUG', Icon: ShieldCheck },
+  { id: 'dps', label: 'DPS PUG', Icon: Flame },
 ];
 
 const APPLY_BATCH_CHUNK_SIZE = 100;
@@ -188,6 +193,14 @@ export default function LocalSyncPage() {
   const [supportUnsupportedReason, setSupportUnsupportedReason] = useState('');
   const [supportHasEligible, setSupportHasEligible] = useState(false);
 
+  // Lazy PUG DPS extraction state (runs only when tab "DPS PUG" is opened)
+  const [dpsCandidates, setDpsCandidates] = useState([]);
+  const [isDpsScanning, setIsDpsScanning] = useState(false);
+  const [dpsScanError, setDpsScanError] = useState('');
+  const [dpsUnsupportedReason, setDpsUnsupportedReason] = useState('');
+  const [dpsHasEligible, setDpsHasEligible] = useState(false);
+  const [dpsHasNdpsColumn, setDpsHasNdpsColumn] = useState(true);
+
   const monitorRef = useRef(null);
   const fileHandleRef = useRef(null);
   const fileRef = useRef(null);
@@ -201,6 +214,7 @@ export default function LocalSyncPage() {
   const prevNewCountRef = useRef(null);
   const lastNotifiedScanSeqRef = useRef(0);
   const lastSupportScanKeyRef = useRef('');
+  const lastDpsScanKeyRef = useRef('');
   const statusPillRefs = useRef([]);
 
   useEffect(() => {
@@ -346,6 +360,91 @@ export default function LocalSyncPage() {
     [lastScanAt, rawRows, revision, snapshot?.catalog, weekStartMs],
   );
 
+  const dpsScanRunnerRef = useRef(null);
+  if (!dpsScanRunnerRef.current) {
+    dpsScanRunnerRef.current = createLatestOnlyRunner(async ({ file, weekFloor }, context) => {
+      const checkSuperseded = () => {
+        if (context?.signal?.aborted || !context.isCurrent() || !isMountedRef.current) {
+          const err = new Error('dps scan superseded');
+          err.name = 'AbortError';
+          throw err;
+        }
+      };
+
+      checkSuperseded();
+      const indexes = buildCatalogIndexes(catalogRef.current || {});
+      const resolveRaidGate = (boss, difficulty) => {
+        const gateInfo = getRaidGateForBoss(boss, indexes);
+        if (!gateInfo) return null;
+        const modeKey = normalizeDifficulty(difficulty, indexes);
+        if (!modeKey) return null;
+        return { raidKey: gateInfo.raidKey, difficulty: modeKey, gate: gateInfo.gate };
+      };
+
+      return openReadonlySqlite(
+        file,
+        (sqlite3, db) =>
+          queryDpsPugCandidates(sqlite3, db, {
+            weekStartMs: weekFloor,
+            bossNames: bossNamesRef.current,
+            resolveRaidGate,
+            checkSuperseded,
+          }),
+        { checkSuperseded },
+      );
+    });
+  }
+
+  const runDpsScan = useCallback(
+    async ({ force = false } = {}) => {
+      const file = fileRef.current;
+      if (!file || !revision?.sqlite || !isMountedRef.current) return;
+
+      const scanKey = `${file.name}:${fileRevisionKey(revision)}:${weekStartMs}:${rawRows.length}:${lastScanAt || 0}`;
+      if (!force && lastDpsScanKeyRef.current === scanKey) return;
+
+      const hasEligible = hasEligibleDpsPreviewRow(rawRows, snapshot?.catalog);
+      if (lastScanAt !== null && !hasEligible) {
+        lastDpsScanKeyRef.current = scanKey;
+        setDpsHasEligible(false);
+        setDpsCandidates([]);
+        setDpsScanError('');
+        setDpsUnsupportedReason('');
+        return;
+      }
+
+      setIsDpsScanning(true);
+      setDpsScanError('');
+      setDpsUnsupportedReason('');
+      setDpsHasEligible(true);
+      try {
+        const outcome = await dpsScanRunnerRef.current.request({
+          file,
+          weekFloor: weekStartMs,
+        });
+        if (!isMountedRef.current || outcome?.status !== 'completed') return;
+        const res = outcome.result;
+        lastDpsScanKeyRef.current = scanKey;
+        if (res?.supported === false) {
+          setDpsCandidates([]);
+          setDpsUnsupportedReason(res.reason || 'unsupported_schema');
+        } else {
+          setDpsHasNdpsColumn(res?.hasNdps !== false);
+          setDpsCandidates(Array.isArray(res?.candidates) ? res.candidates : []);
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError' || !isMountedRef.current) return;
+        console.error('[admin/local-sync] dps scan failed:', err);
+        setDpsScanError(err?.message || 'Lỗi khi đọc chỉ số DPS.');
+      } finally {
+        if (isMountedRef.current && dpsScanRunnerRef.current?.isIdle()) {
+          setIsDpsScanning(false);
+        }
+      }
+    },
+    [lastScanAt, rawRows, revision, snapshot?.catalog, weekStartMs],
+  );
+
   const runScan = useCallback(async (file, handle, knownRev = null, { fromLiveWatch = false } = {}) => {
     if (!file || !isMountedRef.current) return;
     setIsScanning(true);
@@ -467,6 +566,7 @@ export default function LocalSyncPage() {
       stopMonitor();
       scanRunnerRef.current?.invalidate();
       supportScanRunnerRef.current?.invalidate();
+      dpsScanRunnerRef.current?.invalidate();
     };
   }, [managerDiscordId, runScan, stopMonitor]);
 
@@ -514,6 +614,13 @@ export default function LocalSyncPage() {
       setSupportScanError('');
       setSupportUnsupportedReason('');
       setSupportHasEligible(false);
+      dpsScanRunnerRef.current?.invalidate();
+      lastDpsScanKeyRef.current = '';
+      setDpsCandidates([]);
+      setDpsScanError('');
+      setDpsUnsupportedReason('');
+      setDpsHasEligible(false);
+      setDpsHasNdpsColumn(true);
       if (handle && managerDiscordId) {
         await saveHandle({ discordId: managerDiscordId, handle, fileName: file.name });
       }
@@ -605,6 +712,14 @@ export default function LocalSyncPage() {
     setSupportUnsupportedReason('');
     setSupportHasEligible(false);
     setIsSupportScanning(false);
+    dpsScanRunnerRef.current?.invalidate();
+    lastDpsScanKeyRef.current = '';
+    setDpsCandidates([]);
+    setDpsScanError('');
+    setDpsUnsupportedReason('');
+    setDpsHasEligible(false);
+    setDpsHasNdpsColumn(true);
+    setIsDpsScanning(false);
     await clearHandle();
   }, [stopMonitor]);
 
@@ -615,26 +730,57 @@ export default function LocalSyncPage() {
     void runSupportScan();
   }, [activeTab, isScanning, revision, runSupportScan, selectedFile, snapshot?.catalog]);
 
+  // Trigger lazy PUG DPS extraction only when Tab 4 is active
+  useEffect(() => {
+    if (activeTab !== 'dps' || !selectedFile || !revision?.sqlite || isScanning) return;
+    if (!snapshot?.catalog) return;
+    void runDpsScan();
+  }, [activeTab, isScanning, revision, runDpsScan, selectedFile, snapshot?.catalog]);
+
+  const registeredCharNameSet = useMemo(
+    () => collectRegisteredCharacterNameSet(snapshot),
+    [snapshot],
+  );
+
   // Unique PUG support names (guild members excluded) for MongoDB list cross-check
   const pugSupportLookupNames = useMemo(() => {
     if (supportCandidates.length === 0) return [];
-    const registered = collectRegisteredCharacterNameSet(snapshot);
     const seen = new Set();
     const out = [];
     for (const c of supportCandidates) {
       const name = String(c?.support?.name || '').trim();
       const key = normalizeNameKey(name);
-      if (!key || seen.has(key) || registered.has(key)) continue;
+      if (!key || seen.has(key) || registeredCharNameSet.has(key)) continue;
       seen.add(key);
       out.push(name);
     }
     return out;
-  }, [snapshot, supportCandidates]);
+  }, [registeredCharNameSet, supportCandidates]);
+
+  // Unique PUG DPS names (guild members excluded) for MongoDB list cross-check
+  const pugDpsLookupNames = useMemo(() => {
+    if (dpsCandidates.length === 0) return [];
+    const seen = new Set();
+    const out = [];
+    for (const c of dpsCandidates) {
+      const name = String(c?.player?.name || '').trim();
+      const key = normalizeNameKey(name);
+      if (!key || seen.has(key) || registeredCharNameSet.has(key)) continue;
+      seen.add(key);
+      out.push(name);
+    }
+    return out;
+  }, [dpsCandidates, registeredCharNameSet]);
 
   const {
     data: supportLookupRes,
     isFetching: supportLookupFetching,
-  } = useSupportEntriesLookup(activeTab === 'support' ? pugSupportLookupNames : []);
+  } = useLoaLogsEntriesLookup(activeTab === 'support' ? pugSupportLookupNames : []);
+
+  const {
+    data: dpsLookupRes,
+    isFetching: dpsLookupFetching,
+  } = useLoaLogsEntriesLookup(activeTab === 'dps' ? pugDpsLookupNames : []);
 
   const pugSupportView = useMemo(
     () =>
@@ -647,6 +793,43 @@ export default function LocalSyncPage() {
       }),
     [blacklistConfig, snapshot, supportCandidates, supportLookupRes?.data?.byName, whitelistConfig],
   );
+
+  const pugDpsView = useMemo(
+    () =>
+      buildPugDpsGroups({
+        candidates: dpsCandidates,
+        snapshot,
+        existingByName: dpsLookupRes?.data?.byName || {},
+      }),
+    [dpsCandidates, dpsLookupRes?.data?.byName, snapshot],
+  );
+
+  const filteredPugDps = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const groups = pugDpsView.groups.filter((g) => {
+      if (raidFilter && g.raidKey !== raidFilter) return false;
+      if (q) {
+        const haystack = [g.playerName, g.className, g.spec, g.raidLabel].join(' ').toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+    const summary = {
+      total: groups.length,
+      unlisted: 0,
+      listed: 0,
+      fullClear: 0,
+      partial: 0,
+      skippedGuildCount: pugDpsView.summary.skippedGuildCount,
+    };
+    for (const g of groups) {
+      if (g.existing) summary.listed += 1;
+      else summary.unlisted += 1;
+      if (g.isFullClear) summary.fullClear += 1;
+      else summary.partial += 1;
+    }
+    return { groups, summary };
+  }, [pugDpsView, raidFilter, searchQuery]);
 
   const filteredPugSupport = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1313,9 +1496,15 @@ export default function LocalSyncPage() {
     }
   };
 
+  const isPugTab = activeTab === 'support' || activeTab === 'dps';
+
   const getTabCount = (id) => {
     if (id === 'member') return filteredMemberGroups.length;
     if (id === 'encounter') return filteredEncounters.length;
+    if (id === 'dps') {
+      if (filteredPugDps.summary.unlisted > 0) return filteredPugDps.summary.unlisted;
+      return filteredPugDps.summary.total;
+    }
     if (filteredPugSupport.summary.actionable > 0) return filteredPugSupport.summary.actionable;
     return filteredPugSupport.summary.total;
   };
@@ -1445,7 +1634,7 @@ export default function LocalSyncPage() {
                   })}
                 </div>
 
-                {activeTab !== 'support' && (
+                {!isPugTab && (
                   <>
                     <div aria-hidden="true" className="hidden h-5 border-l border-white/10 sm:block" />
 
@@ -1542,7 +1731,7 @@ export default function LocalSyncPage() {
                   </PopoverContent>
                 </Popover>
 
-                {activeTab !== 'support' && (
+                {!isPugTab && (
                   <button
                     type="button"
                     aria-pressed={coRaidOnly}
@@ -1617,7 +1806,9 @@ export default function LocalSyncPage() {
                     placeholder={
                       activeTab === 'support'
                         ? 'Tìm support, class, raid...'
-                        : 'Tìm member, char, boss...'
+                        : activeTab === 'dps'
+                          ? 'Tìm DPS, class, spec, raid...'
+                          : 'Tìm member, char, boss...'
                     }
                     className="h-9 w-44 rounded-lg border-white/10 bg-zinc-950/75 pl-8 pr-7 text-xs text-white placeholder-zinc-500 sm:w-52"
                   />
@@ -1670,7 +1861,7 @@ export default function LocalSyncPage() {
               onShowAll={() => setStatusFilter('all')}
               onResetFilters={handleResetFilters}
             />
-          ) : (
+          ) : activeTab === 'support' ? (
             <SupportPugPanel
               groups={filteredPugSupport.groups}
               summary={filteredPugSupport.summary}
@@ -1686,10 +1877,25 @@ export default function LocalSyncPage() {
                 queryClient.invalidateQueries({ queryKey: LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY });
               }}
             />
+          ) : (
+            <DpsPugPanel
+              groups={filteredPugDps.groups}
+              summary={filteredPugDps.summary}
+              isScanning={isDpsScanning}
+              scanError={dpsScanError}
+              unsupportedReason={dpsUnsupportedReason}
+              hasEligibleEncounters={dpsHasEligible}
+              hasNdpsColumn={dpsHasNdpsColumn}
+              lookupLoading={dpsLookupFetching}
+              onRescan={() => void runDpsScan({ force: true })}
+              onEntryCreated={() => {
+                queryClient.invalidateQueries({ queryKey: LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY });
+              }}
+            />
           )}
 
           {/* Sticky Floating Apply Footer (centered inside main, shown only when actionable/selected) */}
-          {activeTab !== 'support' && showStickyBar && (
+          {!isPugTab && showStickyBar && (
             <div className="sticky bottom-4 z-30 mx-auto max-w-4xl">
               <div
                 data-has-selection={selectionStats.total > 0 ? 'true' : 'false'}
