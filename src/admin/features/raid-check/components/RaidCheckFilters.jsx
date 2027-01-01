@@ -8,7 +8,6 @@ import {
   Crown,
   EyeOff,
   Folder,
-  HardDrive,
   LayoutList,
   RefreshCw,
   RotateCcw,
@@ -20,7 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -154,15 +152,15 @@ export default function RaidCheckFilters({
   const hasActiveFilter = activeChips.length > 0;
 
   return (
-    <div className="admin-glass sticky top-14 z-20 space-y-2.5 rounded-2xl border border-white/10 p-3">
-      <div className="flex flex-wrap items-center gap-2.5">
+    <div className="admin-glass sticky top-14 z-20 space-y-2.5 rounded-2xl border border-white/10 p-2.5">
+      <div className="flex flex-wrap items-center gap-2">
         {/* Member Combobox */}
         <Popover open={memberOpen} onOpenChange={setMemberOpen}>
           <PopoverTrigger asChild>
             <Button
               type="button"
               variant="outline"
-              className="h-9 min-w-[190px] justify-between gap-2 border-white/10 bg-zinc-900/80 px-3 text-xs font-normal text-zinc-200 hover:bg-zinc-800"
+              className="h-9 min-w-[140px] max-w-[185px] justify-between gap-1.5 border-white/10 bg-zinc-900/80 px-2.5 text-xs font-normal text-zinc-200 hover:bg-zinc-800"
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <User className="h-3.5 w-3.5 shrink-0 text-violet-400" />
@@ -297,7 +295,7 @@ export default function RaidCheckFilters({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 min-w-[175px] justify-between gap-2 border-white/10 bg-zinc-900/80 px-3 text-xs font-normal text-zinc-200 hover:bg-zinc-800"
+                className="h-9 min-w-[135px] max-w-[175px] justify-between gap-1.5 border-white/10 bg-zinc-900/80 px-2.5 text-xs font-normal text-zinc-200 hover:bg-zinc-800"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
@@ -359,7 +357,7 @@ export default function RaidCheckFilters({
             <Button
               type="button"
               variant="outline"
-              className={`h-9 min-w-[190px] justify-between gap-2 px-3 text-xs font-normal hover:bg-zinc-800 ${
+              className={`h-9 min-w-[135px] max-w-[190px] justify-between gap-1.5 px-2.5 text-xs font-normal hover:bg-zinc-800 ${
                 selectedRaidIds.length > 0
                   ? 'border-violet-500/45 bg-violet-500/12 text-violet-100'
                   : 'border-white/10 bg-zinc-900/80 text-zinc-200'
@@ -488,7 +486,7 @@ export default function RaidCheckFilters({
                       onChangeFilter({ status: id }),
                     )
                   }
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                  className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition ${
                     checked
                       ? 'bg-violet-600 text-white shadow-sm'
                       : 'text-zinc-400 hover:text-zinc-200'
@@ -502,7 +500,7 @@ export default function RaidCheckFilters({
         )}
 
         {/* Right utility actions */}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {viewMode === 'cards' && !showHidden && typeof onChangeSort === 'function' && (
             <Popover open={sortOpen} onOpenChange={setSortOpen}>
               <PopoverTrigger asChild>
@@ -510,17 +508,19 @@ export default function RaidCheckFilters({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className={`h-9 gap-1.5 text-xs ${
+                  title={isCustomSort ? `Sắp xếp: ${activeMemberSortLabel}` : 'Sắp xếp danh sách'}
+                  aria-label="Sắp xếp danh sách"
+                  className={`h-9 gap-1.5 px-2.5 text-xs ${
                     isCustomSort
                       ? 'border-violet-500/45 bg-violet-500/12 text-violet-100 hover:bg-violet-500/20'
                       : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 hover:text-white'
                   }`}
                 >
                   <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-violet-400" />
-                  <span className="hidden lg:inline">
+                  <span className="hidden max-w-[115px] truncate 2xl:inline">
                     {isCustomSort ? activeMemberSortLabel : 'Sắp xếp'}
                   </span>
-                  <span className="lg:hidden">Sort</span>
+                  <span className="hidden xl:inline 2xl:hidden">Sort</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-64 space-y-2 p-2" align="end">
@@ -591,7 +591,7 @@ export default function RaidCheckFilters({
               role="switch"
               aria-checked={quickTickMode}
               onClick={onToggleQuickTick}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium transition ${
                 quickTickMode
                   ? 'border-violet-400/60 bg-violet-500/20 text-violet-100 ring-1 ring-violet-500/35'
                   : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 hover:text-white'
@@ -641,7 +641,7 @@ export default function RaidCheckFilters({
                     onKeyDown={(e) =>
                       handleRadioGroupKeyDown(e, VIEW_OPTIONS, viewMode, onChangeViewMode)
                     }
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                    className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium transition ${
                       checked
                         ? 'bg-zinc-800 text-white ring-1 ring-violet-500/40'
                         : 'text-zinc-400 hover:text-zinc-200'
@@ -661,14 +661,17 @@ export default function RaidCheckFilters({
               variant="outline"
               size="sm"
               onClick={onToggleShowHidden}
-              className={`h-9 gap-1.5 text-xs ${
+              title={showHidden ? 'Quay lại danh sách chính' : `Xem ${hiddenCount} member đã ẩn`}
+              aria-label={showHidden ? 'Quay lại danh sách chính' : `Xem ${hiddenCount} member đã ẩn`}
+              className={`h-9 gap-1.5 whitespace-nowrap px-2.5 text-xs ${
                 showHidden
                   ? 'border-violet-500/50 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
                   : 'border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 hover:text-white'
               }`}
             >
-              <EyeOff className="h-3.5 w-3.5" />
-              <span>Đã ẩn ({hiddenCount})</span>
+              <EyeOff className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden 2xl:inline">Đã ẩn</span>
+              <span className="font-mono text-[11px] tabular-nums">{hiddenCount}</span>
             </Button>
           )}
 
@@ -678,33 +681,17 @@ export default function RaidCheckFilters({
               variant="outline"
               size="sm"
               onClick={onToggleExpandAll}
-              className="h-9 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              title={allExpanded ? 'Thu gọn tất cả' : 'Mở tất cả'}
+              aria-label={allExpanded ? 'Thu gọn tất cả' : 'Mở tất cả'}
+              className="h-9 w-9 p-0 border-white/10 bg-zinc-900/80 text-zinc-300 hover:bg-zinc-800 hover:text-white"
             >
               {allExpanded ? (
-                <>
-                  <ChevronsDownUp className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Thu gọn</span>
-                </>
+                <ChevronsDownUp className="h-3.5 w-3.5" />
               ) : (
-                <>
-                  <ChevronsUpDown className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Mở tất cả</span>
-                </>
+                <ChevronsUpDown className="h-3.5 w-3.5" />
               )}
             </Button>
           )}
-
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white"
-          >
-            <Link to="/admin/local-sync" title="Đọc LOA Logs (encounters.db)">
-              <HardDrive className="h-3.5 w-3.5 text-violet-400" />
-              <span className="hidden lg:inline">LOA Logs</span>
-            </Link>
-          </Button>
 
           <Button
             type="button"
@@ -712,10 +699,11 @@ export default function RaidCheckFilters({
             size="sm"
             onClick={onRefreshData}
             disabled={isFetching}
-            className="h-9 gap-1.5 border-white/10 bg-zinc-900/80 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white"
+            title="Làm mới dữ liệu"
+            aria-label="Làm mới dữ liệu"
+            className="h-9 w-9 p-0 border-white/10 bg-zinc-900/80 text-zinc-200 hover:bg-zinc-800 hover:text-white"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin text-violet-400' : ''}`} />
-            <span className="hidden sm:inline">Làm mới</span>
           </Button>
         </div>
       </div>

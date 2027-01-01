@@ -1,6 +1,6 @@
-import { AlertCircle, Database, Eye, EyeOff, Plus, RefreshCw, SearchX } from 'lucide-react';
+import { AlertCircle, Database, Eye, EyeOff, HardDrive, Plus, RefreshCw, SearchX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -623,15 +623,28 @@ export default function RaidCheckPage() {
             Theo dõi tiến độ raid tuần (iLvl ≥ 1720 · 3 slot gold · bỏ qua Solo &amp; Hidden).
           </p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => setAddRosterOpen(true)}
-          className="h-9 gap-1.5 bg-violet-600 px-3 text-xs font-medium text-white shadow-sm hover:bg-violet-500"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>Thêm Roster</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-9 gap-1.5 border-white/10 bg-zinc-900/80 px-3 text-xs text-zinc-200 hover:bg-zinc-800 hover:text-white"
+          >
+            <Link to="/admin/local-sync" title="Đọc LOA Logs (encounters.db)">
+              <HardDrive className="h-3.5 w-3.5 text-violet-400" />
+              <span>LOA Logs</span>
+            </Link>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setAddRosterOpen(true)}
+            className="h-9 gap-1.5 bg-violet-600 px-3 text-xs font-medium text-white shadow-sm hover:bg-violet-500"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Thêm Roster</span>
+          </Button>
+        </div>
       </div>
 
       <RaidKpiBar
