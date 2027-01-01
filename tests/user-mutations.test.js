@@ -745,7 +745,7 @@ test('buildAdminSyncModeUpdate enforces mutex transitions, token revocation, and
   assert.equal(dirtyToLocal.setFields.lastLocalSyncToken, null);
   assert.equal(dirtyToLocal.setFields.lastLocalSyncTokenExpAt, null);
 
-  // Local -> Bible Auto: stamps lastAutoManageAttemptAt race-guard and clears local link + token
+  // Local -> Bible Auto: clears stale attempt/daily-finished gate so bot picks up in ~5m
   const toAuto = buildAdminSyncModeUpdate(
     { localSyncEnabled: true, autoManageEnabled: false },
     'auto',
@@ -756,7 +756,10 @@ test('buildAdminSyncModeUpdate enforces mutex transitions, token revocation, and
   assert.equal(toAuto.previousMode, 'local');
   assert.equal(toAuto.syncMode, 'auto');
   assert.equal(toAuto.setFields.autoManageEnabled, true);
-  assert.equal(toAuto.setFields.lastAutoManageAttemptAt, NOW_MS);
+  assert.equal(toAuto.setFields.lastAutoManageAttemptAt, null);
+  assert.equal(toAuto.setFields.lastAutoManageDailyFinishedDayKey, null);
+  assert.equal(toAuto.setFields.autoManageDailyNextAttemptAt, null);
+  assert.equal(toAuto.setFields.lastAutoManageDailyOutcome, null);
   assert.equal(toAuto.setFields.localSyncEnabled, false);
   assert.equal(toAuto.setFields.localSyncLinkedAt, null);
   assert.equal(toAuto.setFields.lastLocalSyncToken, null);
@@ -837,7 +840,8 @@ test('updateAdminMemberSyncMode retries on __v conflict, increments __v, and ski
   assert.equal(stored.autoManageEnabled, true);
   assert.equal(stored.localSyncEnabled, false);
   assert.equal(stored.lastLocalSyncToken, null);
-  assert.equal(stored.lastAutoManageAttemptAt, NOW_MS);
+  assert.equal(stored.lastAutoManageAttemptAt, null);
+  assert.equal(stored.lastAutoManageDailyFinishedDayKey, null);
 
   // Re-applying auto is a clean no-op without calling updateOne
   const callsBeforeNoop = updateCalls;

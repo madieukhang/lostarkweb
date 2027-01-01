@@ -259,3 +259,51 @@ test('localSync and deferred daily outcomes map cleanly', () => {
     true,
   );
 });
+
+test('freshly enabled Bible Auto shows pending first sync warning instead of critical never-succeeded error', () => {
+  const docs = [
+    {
+      discordId: '20',
+      discordDisplayName: 'FreshBibleAuto',
+      weeklyResetKey: RESET_KEY,
+      autoManageEnabled: true,
+      localSyncEnabled: false,
+      lastAutoManageSyncAt: null,
+      lastAutoManageAttemptAt: null,
+      accounts: [
+        {
+          accountName: 'FreshAcc',
+          lastRefreshedAt: NOW_MS - 3600_000,
+          characters: [{ id: 'f1', name: 'F1', class: 'Slayer', itemLevel: 1730 }],
+        },
+      ],
+    },
+    {
+      discordId: '21',
+      discordDisplayName: 'FailedFirstAuto',
+      weeklyResetKey: RESET_KEY,
+      autoManageEnabled: true,
+      localSyncEnabled: false,
+      lastAutoManageSyncAt: null,
+      lastAutoManageAttemptAt: NOW_MS - 600_000,
+      accounts: [
+        {
+          accountName: 'FailAcc',
+          lastRefreshedAt: NOW_MS - 3600_000,
+          characters: [{ id: 'f2', name: 'F2', class: 'Slayer', itemLevel: 1730 }],
+        },
+      ],
+    },
+  ];
+
+  const { data } = buildSyncHealthOverview(docs, { now: NOW });
+  const fresh = data.members.find((m) => m.discordId === '20');
+  const failed = data.members.find((m) => m.discordId === '21');
+
+  assert.equal(fresh.healthStatus, 'warning');
+  assert.equal(fresh.issues.some((i) => i.code === 'sync_pending_first' && i.severity === 'warning'), true);
+  assert.equal(fresh.issues.some((i) => i.code === 'sync_never_succeeded'), false);
+
+  assert.equal(failed.healthStatus, 'critical');
+  assert.equal(failed.issues.some((i) => i.code === 'sync_never_succeeded' && i.severity === 'critical'), true);
+});

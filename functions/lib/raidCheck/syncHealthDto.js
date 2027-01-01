@@ -291,11 +291,26 @@ export function toSyncHealthMemberDTO(
 
   if (syncMode === 'auto') {
     if (!lastAutoManageSyncAt) {
-      issues.push({
-        code: 'sync_never_succeeded',
-        severity: 'critical',
-        label: 'Chưa từng sync thành công',
-      });
+      const hasAttemptedOrFailed = Boolean(
+        lastAutoManageAttemptAt ||
+          outcomeInfo.key === 'all-private' ||
+          outcomeInfo.key === 'retry-exhausted' ||
+          outcomeInfo.key === 'retry-scheduled' ||
+          outcomeInfo.key === 'rate-limited',
+      );
+      if (hasAttemptedOrFailed) {
+        issues.push({
+          code: 'sync_never_succeeded',
+          severity: 'critical',
+          label: 'Chưa từng sync thành công',
+        });
+      } else {
+        issues.push({
+          code: 'sync_pending_first',
+          severity: 'warning',
+          label: 'Chờ bot đồng bộ lần đầu (~5p)',
+        });
+      }
     } else if (
       lastAutoManageAttemptAt &&
       lastAutoManageAttemptAt > lastAutoManageSyncAt

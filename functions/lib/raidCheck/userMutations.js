@@ -1626,8 +1626,10 @@ export function resolveUserSyncMode(userDoc) {
 /**
  * Compute the atomic Mongo `$set` fields for switching a member's sync mode,
  * matching `lostarkbotmanageraid/bot/services/local-sync/core/state.js` mutex
- * semantics (revokes shared companion token, sets `lastAutoManageAttemptAt`
- * race-guard on Bible Auto enable, and clears conflicting flags).
+ * semantics (revokes shared companion token, clears conflicting flags, and
+ * clears today's daily settlement gate on Bible Auto enable so the bot's
+ * 5-minute scheduler picks the member up automatically without falsely marking
+ * an unattempted switch as a failed sync).
  */
 export function buildAdminSyncModeUpdate(userDoc, targetMode, now = new Date()) {
   const normalizedTarget = normalizeAdminSyncMode(targetMode);
@@ -1678,7 +1680,10 @@ export function buildAdminSyncModeUpdate(userDoc, targetMode, now = new Date()) 
   } else if (normalizedTarget === 'auto') {
     setFields = {
       autoManageEnabled: true,
-      lastAutoManageAttemptAt: nowMs,
+      lastAutoManageAttemptAt: null,
+      lastAutoManageDailyFinishedDayKey: null,
+      autoManageDailyNextAttemptAt: null,
+      lastAutoManageDailyOutcome: null,
       localSyncEnabled: false,
       localSyncLinkedAt: null,
       ...revokedTokenFields,
