@@ -26,6 +26,7 @@ import {
   formatVnDateTime,
   getMemberLastSyncAt,
 } from '../selectors';
+import SyncModeSegmentedControl, { getSyncModeHint } from './SyncModeSegmentedControl';
 
 const HEALTH_BADGE_MAP = {
   critical: {
@@ -76,10 +77,12 @@ export default function SyncHealthMemberCard({
   expanded,
   isHidden = false,
   refreshingRosterKey = null,
+  updatingSyncMode = null,
   onToggleExpand,
   onToggleHidden,
   onManageRoster,
   onQuickRefreshRoster,
+  onChangeSyncMode,
 }) {
   const healthMeta = HEALTH_BADGE_MAP[member.healthStatus] || HEALTH_BADGE_MAP.healthy;
   const HealthIcon = healthMeta.Icon;
@@ -252,6 +255,27 @@ export default function SyncHealthMemberCard({
       {/* Expanded Details */}
       {expanded && (
         <div className="space-y-3 border-t border-zinc-800/80 bg-zinc-950/50 px-4 py-3.5">
+          {/* Sync Mode Switcher */}
+          {typeof onChangeSyncMode === 'function' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-zinc-200">Chế độ đồng bộ</p>
+                <p className="text-[11px] text-zinc-400">{getSyncModeHint(member.syncMode)}</p>
+              </div>
+              <SyncModeSegmentedControl
+                value={member.syncMode}
+                pendingMode={
+                  updatingSyncMode?.discordId === member.discordId
+                    ? updatingSyncMode.targetMode
+                    : null
+                }
+                disabled={Boolean(updatingSyncMode)}
+                ariaLabel={`Chế độ đồng bộ của ${member.displayName}`}
+                onChange={(nextMode) => onChangeSyncMode(member, nextMode)}
+              />
+            </div>
+          )}
+
           {/* Telemetry strip */}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-3 py-2">

@@ -10,8 +10,12 @@ import {
   applyAdminRaidSetBatch,
   applyAdminRemoveAccount,
   applyAdminRemoveCharacter,
+  buildAdminSyncModeUpdate,
   buildBibleRosterPreview,
   mutateUserWithOptimisticLock,
+  normalizeAdminSyncMode,
+  resolveUserSyncMode,
+  updateAdminMemberSyncMode,
   upsertUserAndSaveRoster,
 } from '../functions/lib/raidCheck/userMutations.js';
 import { ensureFreshWeekInMemory, getTargetResetKey } from '../functions/lib/raidCheck/weeklyReset.js';
@@ -699,4 +703,181 @@ test('applyAdminRaidSetBatch updates multiple raids in one pass, skips no-ops, i
   assert.equal(doc.lastLocalSyncToken, 'SECRET_DO_NOT_LEAK');
   assert.equal(doc.accounts[0].sharedTasks[0].name, 'PRIVATE_SHARED');
   assert.equal(doc.accounts[0].characters[0].sideTasks[0].name, 'PRIVATE_SIDE');
+});
+
+test('buildAdminSyncModeUpdate enforces mutex transitions, token revocation, and no-op preservation', () => {
+  assert.equal(normalizeAdminSyncMode('local'), 'local');
+  assert.equal(normalizeAdminSyncMode('auto'), 'auto');
+  assert.equal(normalizeAdminSyncMode('bible'), 'auto');
+  assert.equal(normalizeAdminSyncMode('public'), 'auto');
+  assert.equal(normalizeAdminSyncMode('off'), 'off');
+  assert.equal(normalizeAdminSyncMode('manual'), 'off');
+  assert.equal(normalizeAdminSyncMode('invalid'), '');
+
+  assert.equal(resolveUserSyncMode({ localSyncEnabled: true, autoManageEnabled: true }), 'local');
+  assert.equal(resolveUserSyncMode({ localSyncEnabled: false, autoManageEnabled: true }), 'auto');
+  assert.equal(resolveUserSyncMode({ localSyncEnabled: false, autoManageEnabled: false }), 'off');
+
+  const invalid = buildAdminSyncModeUpdate({ localSyncEnabled: true }, 'bogus', NOW);
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.code, 'INVALID_SYNC_MODE');
+
+  // Already cleanly in local -> no-op (must NOT revoke active token)
+  const noopLocal = buildAdminSyncModeUpdate(
+    { localSyncEnabled: true, autoManageEnabled: false },
+    'local',
+    NOW,
+  );
+  assert.equal(noopLocal.ok, true);
+  assert.equal(noopLocal.changed, false);
+  assert.equal(noopLocal.setFields, null);
+
+  // Dual-flag dirty doc switching to local -> normalizes and clears conflict
+  const dirtyToLocal = buildAdminSyncModeUpdate(
+    { localSyncEnabled: true, autoManageEnabled: true },
+    'local',
+    NOW,
+  );
+  assert.equal(dirtyToLocal.ok, true);
+  assert.equal(dirtyToLocal.changed, true);
+  assert.equal(dirtyToLocal.setFields.localSyncEnabled, true);
+  assert.equal(dirtyToLocal.setFields.autoManageEnabled, false);
+  assert.equal(dirtyToLocal.setFields.lastLocalSyncToken, null);
+  assert.equal(dirtyToLocal.setFields.lastLocalSyncTokenExpAt, null);
+
+  // Local -> Bible Auto: stamps lastAutoManageAttemptAt race-guard and clears local link + token
+  const toAuto = buildAdminSyncModeUpdate(
+    { localSyncEnabled: true, autoManageEnabled: false },
+    'auto',
+    NOW,
+  );
+  assert.equal(toAuto.ok, true);
+  assert.equal(toAuto.changed, true);
+  assert.equal(toAuto.previousMode, 'local');
+  assert.equal(toAuto.syncMode, 'auto');
+  assert.equal(toAuto.setFields.autoManageEnabled, true);
+  assert.equal(toAuto.setFields.lastAutoManageAttemptAt, NOW_MS);
+  assert.equal(toAuto.setFields.localSyncEnabled, false);
+  assert.equal(toAuto.setFields.localSyncLinkedAt, null);
+  assert.equal(toAuto.setFields.lastLocalSyncToken, null);
+
+  // Bible Auto -> Manual (off): disables both flags and revokes token
+  const toOff = buildAdminSyncModeUpdate(
+    { localSyncEnabled: false, autoManageEnabled: true },
+    'off',
+    NOW,
+  );
+  assert.equal(toOff.ok, true);
+  assert.equal(toOff.changed, true);
+  assert.equal(toOff.setFields.autoManageEnabled, false);
+  assert.equal(toOff.setFields.localSyncEnabled, false);
+  assert.equal(toOff.setFields.localSyncLinkedAt, null);
+  assert.equal(toOff.setFields.lastLocalSyncToken, null);
+});
+
+test('updateAdminMemberSyncMode retries on __v conflict, increments __v, and skips no-op writes', async () => {
+  let stored = {
+    _id: 'doc-sync-1',
+    discordId: '12345',
+    __v: 2,
+    localSyncEnabled: true,
+    localSyncLinkedAt: NOW_MS - 10_000,
+    autoManageEnabled: false,
+    lastLocalSyncToken: 'active-token',
+    lastLocalSyncTokenExpAt: NOW_MS + 60_000,
+  };
+  let updateCalls = 0;
+  let forceOneConflict = true;
+
+  const collection = {
+    async findOne(filter) {
+      if (filter?.discordId !== stored.discordId) return null;
+      return { ...stored };
+    },
+    async updateOne(filter, update) {
+      updateCalls += 1;
+      if (forceOneConflict) {
+        forceOneConflict = false;
+        stored.__v += 1; // simulate concurrent bot write
+        return { matchedCount: 0 };
+      }
+      if (filter._id !== stored._id || filter.__v !== stored.__v) {
+        return { matchedCount: 0 };
+      }
+      Object.assign(stored, update.$set);
+      if (update.$inc?.__v) stored.__v += update.$inc.__v;
+      return { matchedCount: 1 };
+    },
+  };
+
+  // Not found
+  const missing = await updateAdminMemberSyncMode({
+    collection,
+    discordId: 'unknown',
+    syncMode: 'auto',
+    now: NOW,
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, 'NOT_FOUND');
+
+  // Switch local -> auto (retries once on __v conflict, succeeds on attempt 2)
+  const switched = await updateAdminMemberSyncMode({
+    collection,
+    discordId: '12345',
+    syncMode: 'auto',
+    now: NOW,
+  });
+  assert.equal(switched.ok, true);
+  assert.equal(switched.changed, true);
+  assert.equal(switched.saved, true);
+  assert.equal(switched.previousMode, 'local');
+  assert.equal(switched.syncMode, 'auto');
+  assert.equal(updateCalls, 2);
+  assert.equal(stored.__v, 4);
+  assert.equal(stored.autoManageEnabled, true);
+  assert.equal(stored.localSyncEnabled, false);
+  assert.equal(stored.lastLocalSyncToken, null);
+  assert.equal(stored.lastAutoManageAttemptAt, NOW_MS);
+
+  // Re-applying auto is a clean no-op without calling updateOne
+  const callsBeforeNoop = updateCalls;
+  const noop = await updateAdminMemberSyncMode({
+    collection,
+    discordId: '12345',
+    syncMode: 'auto',
+    now: NOW,
+  });
+  assert.equal(noop.ok, true);
+  assert.equal(noop.changed, false);
+  assert.equal(noop.saved, false);
+  assert.equal(updateCalls, callsBeforeNoop);
+
+  // Legacy document without __v sets __v = 1 cleanly
+  let legacyDoc = {
+    _id: 'doc-legacy',
+    discordId: 'legacy-1',
+    autoManageEnabled: true,
+    localSyncEnabled: false,
+  };
+  const legacyCollection = {
+    async findOne(filter) {
+      return filter?.discordId === legacyDoc.discordId ? { ...legacyDoc } : null;
+    },
+    async updateOne(filter, update) {
+      if (filter._id !== legacyDoc._id || filter.__v?.$exists !== false) return { matchedCount: 0 };
+      Object.assign(legacyDoc, update.$set);
+      return { matchedCount: 1 };
+    },
+  };
+  const legacyRes = await updateAdminMemberSyncMode({
+    collection: legacyCollection,
+    discordId: 'legacy-1',
+    syncMode: 'off',
+    now: NOW,
+  });
+  assert.equal(legacyRes.ok, true);
+  assert.equal(legacyRes.saved, true);
+  assert.equal(legacyDoc.__v, 1);
+  assert.equal(legacyDoc.autoManageEnabled, false);
+  assert.equal(legacyDoc.localSyncEnabled, false);
 });

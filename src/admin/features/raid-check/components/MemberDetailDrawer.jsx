@@ -21,6 +21,10 @@ import { Button } from '@/components/ui/button';
 import { lockBodyScroll } from '@/lib/scrollLock';
 import { buildDiscordRaidReminder, copyTextToClipboard } from '../reminder';
 import { formatCombatPower, formatRelativeTimeVi, isTimestampStale } from '../selectors';
+import SyncModeSegmentedControl, {
+  getSyncModeLabel,
+} from '../../sync-health/components/SyncModeSegmentedControl';
+import { useUpdateMemberSyncModeMutation } from '../../sync-health/queries';
 import RosterManageTab from './RosterManageTab';
 
 export default function MemberDetailDrawer({
@@ -34,8 +38,18 @@ export default function MemberDetailDrawer({
   busyRaidKey = null,
 }) {
   const [activeTab, setActiveTab] = useState(rosterOnly ? 'roster' : 'progress');
+  const [pendingSyncState, setPendingSyncState] = useState(null);
   const closeButtonRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const isMountedRef = useRef(true);
+  const updateSyncModeMutation = useUpdateMemberSyncModeMutation();
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setActiveTab(rosterOnly ? 'roster' : 'progress');
@@ -96,6 +110,26 @@ export default function MemberDetailDrawer({
       toast.success(`Đã copy nhắc raid Discord cho ${member.displayName}`);
     } else {
       toast.error('Không thể copy vào clipboard.');
+    }
+  };
+
+  const handleChangeSyncMode = async (nextMode) => {
+    const targetId = member?.discordId;
+    if (!targetId || pendingSyncState || member.syncMode === nextMode) return;
+    setPendingSyncState({ discordId: targetId, targetMode: nextMode });
+    try {
+      const res = await updateSyncModeMutation.mutateAsync({
+        discordId: targetId,
+        syncMode: nextMode,
+      });
+      const label = getSyncModeLabel(res?.data?.syncMode || nextMode);
+      toast.success(`Đã chuyển ${member.displayName} sang ${label}`);
+    } catch (err) {
+      toast.error(err?.message || `Không thể đổi chế độ đồng bộ của ${member.displayName}.`);
+    } finally {
+      if (isMountedRef.current) {
+        setPendingSyncState((prev) => (prev?.discordId === targetId ? null : prev));
+      }
     }
   };
 
@@ -178,6 +212,23 @@ export default function MemberDetailDrawer({
             <X className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Esc</span>
           </Button>
+        </div>
+
+        {/* Sync Mode Switcher Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950/50 px-5 py-2">
+          <span className="text-[11px] font-medium text-zinc-400">Chế độ đồng bộ</span>
+          <SyncModeSegmentedControl
+            compact
+            value={member.syncMode}
+            pendingMode={
+              pendingSyncState?.discordId === member.discordId
+                ? pendingSyncState.targetMode
+                : null
+            }
+            disabled={Boolean(pendingSyncState)}
+            ariaLabel={`Chế độ đồng bộ của ${member.displayName}`}
+            onChange={handleChangeSyncMode}
+          />
         </div>
 
         {/* Tab Switcher */}

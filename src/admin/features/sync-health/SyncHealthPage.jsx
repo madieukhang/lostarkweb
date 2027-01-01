@@ -18,7 +18,9 @@ import {
   SYNC_HEALTH_QUERY_KEY,
   useQuickRosterRefreshMutation,
   useSyncHealthOverview,
+  useUpdateMemberSyncModeMutation,
 } from './queries';
+import { getSyncModeLabel } from './components/SyncModeSegmentedControl';
 import {
   computeSyncHealthSummary,
   filterSyncHealthMembers,
@@ -38,6 +40,7 @@ export default function SyncHealthPage() {
   const [expandAllOverride, setExpandAllOverride] = useState(null);
   const [manageMemberId, setManageMemberId] = useState(null);
   const [refreshingRosterKey, setRefreshingRosterKey] = useState(null);
+  const [updatingSyncMode, setUpdatingSyncMode] = useState(null);
   const [batchProgress, setBatchProgress] = useState(null);
   const batchCancelRef = useRef(false);
   const isMountedRef = useRef(true);
@@ -51,6 +54,7 @@ export default function SyncHealthPage() {
   }, []);
 
   const quickRefreshMutation = useQuickRosterRefreshMutation();
+  const updateSyncModeMutation = useUpdateMemberSyncModeMutation();
 
   const { data: response, isLoading, isFetching, isError, error, refetch } =
     useSyncHealthOverview();
@@ -135,6 +139,23 @@ export default function SyncHealthPage() {
     }
     return out;
   }, [activeMembers]);
+
+  const handleChangeSyncMode = async (member, nextMode) => {
+    if (!member?.discordId || updatingSyncMode || member.syncMode === nextMode) return;
+    setUpdatingSyncMode({ discordId: member.discordId, targetMode: nextMode });
+    try {
+      const res = await updateSyncModeMutation.mutateAsync({
+        discordId: member.discordId,
+        syncMode: nextMode,
+      });
+      const label = getSyncModeLabel(res?.data?.syncMode || nextMode);
+      toast.success(`Đã chuyển ${member.displayName} sang ${label}`);
+    } catch (err) {
+      toast.error(err?.message || `Không thể đổi chế độ đồng bộ của ${member.displayName}.`);
+    } finally {
+      if (isMountedRef.current) setUpdatingSyncMode(null);
+    }
+  };
 
   const handleQuickRefreshRoster = async (member, acc) => {
     const key = `${member.discordId}:${acc.accountKey}`;
@@ -471,10 +492,12 @@ export default function SyncHealthPage() {
               expanded={isMemberExpanded(member)}
               isHidden={hiddenIds.has(member.discordId)}
               refreshingRosterKey={refreshingRosterKey}
+              updatingSyncMode={updatingSyncMode}
               onToggleExpand={() => toggleMemberExpand(member.discordId)}
               onToggleHidden={toggleHiddenMember}
               onManageRoster={(m) => setManageMemberId(m.discordId)}
               onQuickRefreshRoster={handleQuickRefreshRoster}
+              onChangeSyncMode={handleChangeSyncMode}
             />
           ))}
         </div>

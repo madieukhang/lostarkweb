@@ -1605,3 +1605,203 @@ export function applyAdminQuickRosterRefresh(
     },
   };
 }
+
+export const VALID_ADMIN_SYNC_MODES = Object.freeze(['local', 'auto', 'off']);
+const VALID_ADMIN_SYNC_MODE_SET = new Set(VALID_ADMIN_SYNC_MODES);
+
+export function normalizeAdminSyncMode(value) {
+  const clean = cleanStr(value).toLowerCase();
+  if (clean === 'bible' || clean === 'public' || clean === 'auto') return 'auto';
+  if (clean === 'local') return 'local';
+  if (clean === 'manual' || clean === 'off') return 'off';
+  return '';
+}
+
+export function resolveUserSyncMode(userDoc) {
+  if (userDoc?.localSyncEnabled) return 'local';
+  if (userDoc?.autoManageEnabled) return 'auto';
+  return 'off';
+}
+
+/**
+ * Compute the atomic Mongo `$set` fields for switching a member's sync mode,
+ * matching `lostarkbotmanageraid/bot/services/local-sync/core/state.js` mutex
+ * semantics (revokes shared companion token, sets `lastAutoManageAttemptAt`
+ * race-guard on Bible Auto enable, and clears conflicting flags).
+ */
+export function buildAdminSyncModeUpdate(userDoc, targetMode, now = new Date()) {
+  const normalizedTarget = normalizeAdminSyncMode(targetMode);
+  if (!VALID_ADMIN_SYNC_MODE_SET.has(normalizedTarget)) {
+    return fail(
+      'INVALID_SYNC_MODE',
+      400,
+      'Chế độ đồng bộ không hợp lệ (chỉ chấp nhận: local, auto, off).',
+    );
+  }
+
+  const nowMs = (now instanceof Date ? now : new Date(now)).getTime();
+  const isLocal = userDoc?.localSyncEnabled === true;
+  const isAuto = userDoc?.autoManageEnabled === true;
+  const previousMode = resolveUserSyncMode(userDoc);
+  const hasDualConflict = isLocal && isAuto;
+
+  const alreadyExact =
+    !hasDualConflict &&
+    ((normalizedTarget === 'local' && isLocal) ||
+      (normalizedTarget === 'auto' && isAuto) ||
+      (normalizedTarget === 'off' && !isLocal && !isAuto));
+
+  if (alreadyExact) {
+    return {
+      ok: true,
+      changed: false,
+      previousMode,
+      syncMode: normalizedTarget,
+      setFields: null,
+    };
+  }
+
+  const revokedTokenFields = {
+    lastLocalSyncToken: null,
+    lastLocalSyncTokenExpAt: null,
+  };
+
+  let setFields;
+  if (normalizedTarget === 'local') {
+    setFields = {
+      localSyncEnabled: true,
+      localSyncLinkedAt: nowMs,
+      autoManageEnabled: false,
+      ...revokedTokenFields,
+      updatedAt: new Date(nowMs),
+    };
+  } else if (normalizedTarget === 'auto') {
+    setFields = {
+      autoManageEnabled: true,
+      lastAutoManageAttemptAt: nowMs,
+      localSyncEnabled: false,
+      localSyncLinkedAt: null,
+      ...revokedTokenFields,
+      updatedAt: new Date(nowMs),
+    };
+  } else {
+    setFields = {
+      localSyncEnabled: false,
+      localSyncLinkedAt: null,
+      autoManageEnabled: false,
+      ...revokedTokenFields,
+      updatedAt: new Date(nowMs),
+    };
+  }
+
+  return {
+    ok: true,
+    changed: true,
+    previousMode,
+    syncMode: normalizedTarget,
+    setFields,
+  };
+}
+
+/**
+ * Atomically update a member's sync mode in `manage.users` using optimistic
+ * `__v` locking so in-flight bot commits observe the new mode cleanly.
+ */
+export async function updateAdminMemberSyncMode({
+  collection,
+  discordId,
+  syncMode,
+  now = new Date(),
+  maxAttempts = 5,
+}) {
+  const cleanDiscordId = cleanStr(discordId);
+  if (!cleanDiscordId) {
+    return fail('INVALID_INPUT', 400, 'Thiếu discordId của member.');
+  }
+
+  const normalizedTarget = normalizeAdminSyncMode(syncMode);
+  if (!VALID_ADMIN_SYNC_MODE_SET.has(normalizedTarget)) {
+    return fail(
+      'INVALID_SYNC_MODE',
+      400,
+      'Chế độ đồng bộ không hợp lệ (chỉ chấp nhận: local, auto, off).',
+    );
+  }
+
+  const nowDate = now instanceof Date ? now : new Date(now);
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const existingDoc = await collection.findOne(
+      { discordId: cleanDiscordId },
+      {
+        projection: {
+          _id: 1,
+          discordId: 1,
+          __v: 1,
+          localSyncEnabled: 1,
+          localSyncLinkedAt: 1,
+          autoManageEnabled: 1,
+          lastAutoManageAttemptAt: 1,
+        },
+      },
+    );
+    if (!existingDoc) {
+      return fail('NOT_FOUND', 404, 'Không tìm thấy member trong cơ sở dữ liệu.');
+    }
+
+    const plan = buildAdminSyncModeUpdate(existingDoc, normalizedTarget, nowDate);
+    if (!plan.ok) return plan;
+
+    if (!plan.changed) {
+      return {
+        ok: true,
+        changed: false,
+        saved: false,
+        discordId: cleanDiscordId,
+        previousMode: plan.previousMode,
+        syncMode: plan.syncMode,
+        localSyncLinkedAt: Number(existingDoc.localSyncLinkedAt) || null,
+        lastAutoManageAttemptAt: Number(existingDoc.lastAutoManageAttemptAt) || null,
+      };
+    }
+
+    const hasNumericVersion = typeof existingDoc.__v === 'number';
+    const filter = hasNumericVersion
+      ? { _id: existingDoc._id, __v: existingDoc.__v }
+      : { _id: existingDoc._id, __v: { $exists: false } };
+
+    const update = hasNumericVersion
+      ? { $set: plan.setFields, $inc: { __v: 1 } }
+      : { $set: { ...plan.setFields, __v: 1 } };
+
+    const result = await collection.updateOne(filter, update);
+    if (result?.matchedCount === 1) {
+      return {
+        ok: true,
+        changed: true,
+        saved: true,
+        discordId: cleanDiscordId,
+        previousMode: plan.previousMode,
+        syncMode: plan.syncMode,
+        localSyncLinkedAt:
+          plan.setFields.localSyncLinkedAt !== undefined
+            ? plan.setFields.localSyncLinkedAt
+            : Number(existingDoc.localSyncLinkedAt) || null,
+        lastAutoManageAttemptAt:
+          plan.setFields.lastAutoManageAttemptAt !== undefined
+            ? plan.setFields.lastAutoManageAttemptAt
+            : Number(existingDoc.lastAutoManageAttemptAt) || null,
+      };
+    }
+
+    if (attempt < maxAttempts) {
+      await sleep(40 * attempt);
+    }
+  }
+
+  return fail(
+    'VERSION_CONFLICT',
+    409,
+    'Dữ liệu vừa được cập nhật song song (bot hoặc phiên khác). Vui lòng thử lại.',
+  );
+}
