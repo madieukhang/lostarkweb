@@ -11,7 +11,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Link,
   NavLink,
@@ -27,12 +27,17 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { lockBodyScroll } from '@/lib/scrollLock';
+import { fetchRaidCheckOverview } from '../features/raid-check/api';
+import { RAID_CHECK_QUERY_KEY } from '../features/raid-check/queries';
 import { fetchSyncHealthOverview } from '../features/sync-health/api';
 import { SYNC_HEALTH_QUERY_KEY } from '../features/sync-health/queries';
 import { adminFetch } from '../lib/http';
 import { useAdminPreferences } from '../lib/preferences';
 import { ADMIN_ROUTES } from '../registry';
 import AdminCommandPalette from './AdminCommandPalette';
+import PersonalRaidDrawer from './PersonalRaidDrawer';
+import PersonalRaidWidget from './PersonalRaidWidget';
+import { computePersonalRaidSummary, findManagerMember } from './personalRaidSummary';
 
 const SIDEBAR_COLLAPSED_KEY = 'la_admin_sidebar_collapsed_v1';
 
@@ -214,6 +219,7 @@ export default function AdminLayout() {
   const location = useLocation();
   const [loggingOut, setLoggingOut] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [personalDrawerOpen, setPersonalDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => loadSidebarCollapsed());
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [desktopPopoverOpen, setDesktopPopoverOpen] = useState(false);
@@ -227,6 +233,28 @@ export default function AdminLayout() {
     refetchOnWindowFocus: false,
   });
   const criticalSyncCount = Number(syncHealthCache?.data?.summary?.criticalMembers) || 0;
+
+  // Share Raid Check overview cache for the global personal raid sidebar widget & drawer
+  const {
+    data: raidCheckCache,
+    isLoading: raidCheckLoading,
+    isFetching: raidCheckFetching,
+    refetch: refetchRaidCheck,
+  } = useQuery({
+    queryKey: RAID_CHECK_QUERY_KEY,
+    queryFn: ({ signal }) => fetchRaidCheckOverview(signal),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const personalMember = useMemo(
+    () => findManagerMember(raidCheckCache?.data?.members, manager),
+    [raidCheckCache?.data?.members, manager],
+  );
+  const personalSummary = useMemo(
+    () => computePersonalRaidSummary(personalMember),
+    [personalMember],
+  );
 
   const getBadgeCount = (routePath) => (routePath === 'sync-health' ? criticalSyncCount : 0);
 
@@ -264,10 +292,27 @@ export default function AdminLayout() {
   };
 
   useEffect(() => {
+    const isEditableTarget = (target) => {
+      if (!target || typeof target !== 'object') return false;
+      const tag = String(target.tagName || '').toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+    };
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        setPersonalDrawerOpen(false);
         setCmdOpen((prev) => !prev);
+      } else if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        e.key.toLowerCase() === 'm' &&
+        !isEditableTarget(e.target)
+      ) {
+        e.preventDefault();
+        setCmdOpen(false);
+        setMobileNavOpen(false);
+        setPersonalDrawerOpen((prev) => !prev);
       } else if (e.key === 'Escape' && mobileNavOpen) {
         setMobileNavOpen(false);
       }
@@ -469,6 +514,16 @@ export default function AdminLayout() {
             );
           })}
         </nav>
+
+        {/* Sidebar Personal Raid Mini-Widget (Option C) */}
+        <div className={`shrink-0 ${sidebarCollapsed ? 'px-1.5 pb-2' : 'px-2.5 pb-2.5'}`}>
+          <PersonalRaidWidget
+            summary={personalSummary}
+            isLoading={raidCheckLoading && !raidCheckCache}
+            collapsed={sidebarCollapsed}
+            onOpen={() => setPersonalDrawerOpen(true)}
+          />
+        </div>
 
         {/* Sidebar Footer */}
         <div
@@ -759,6 +814,15 @@ export default function AdminLayout() {
             </nav>
 
             <div className="space-y-2 border-t border-white/10 p-3">
+              <PersonalRaidWidget
+                summary={personalSummary}
+                isLoading={raidCheckLoading && !raidCheckCache}
+                onOpen={() => {
+                  setMobileNavOpen(false);
+                  setPersonalDrawerOpen(true);
+                }}
+              />
+
               <Link
                 to="/"
                 onClick={() => setMobileNavOpen(false)}
@@ -798,6 +862,17 @@ export default function AdminLayout() {
       )}
 
       <AdminCommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+      <PersonalRaidDrawer
+        open={personalDrawerOpen}
+        member={personalMember}
+        summary={personalSummary}
+        manager={manager}
+        resetKey={raidCheckCache?.meta?.resetKey || ''}
+        isLoading={raidCheckLoading && !raidCheckCache}
+        isFetching={raidCheckFetching}
+        onRefresh={() => refetchRaidCheck()}
+        onClose={() => setPersonalDrawerOpen(false)}
+      />
     </div>
   );
 }

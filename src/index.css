@@ -358,6 +358,9 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .hover\:bg-amber-500:hover { background-color: #f59e0b; }
 .admin-root[data-admin-theme="light"] .hover\:bg-red-500:hover { background-color: #ef4444; }
 .admin-root[data-admin-theme="light"] .hover\:bg-violet-500:hover { background-color: #8b5cf6; }
+.admin-root[data-admin-theme="light"] .hover\:bg-violet-500\/15:hover { background-color: #ede9fe; }
+.admin-root[data-admin-theme="light"] .hover\:border-violet-500\/40:hover { border-color: #a78bfa; }
+.admin-root[data-admin-theme="light"] .hover\:text-violet-200:hover { color: #5b21b6; }
 .admin-root[data-admin-theme="light"] .ring-violet-500\/40 { --tw-ring-color: rgba(139, 92, 246, 0.4); }
 .admin-root[data-admin-theme="light"] .placeholder-zinc-500::placeholder { color: #94a3b8; }
 
