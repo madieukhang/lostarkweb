@@ -21,7 +21,8 @@ test('hasEligibleDpsPreviewRow includes non-solo cleared raids and excludes solo
   assert.equal(hasEligibleDpsPreviewRow([['Abyss Lord Kazeros', 'Solo', 1]], catalog), false);
   assert.equal(hasEligibleDpsPreviewRow([['Abyss Lord Kazeros', 'Hard', 0]], catalog), false);
   assert.equal(hasEligibleDpsPreviewRow([['Abyss Lord Kazeros', 'Normal', 1]], catalog), true);
-  assert.equal(hasEligibleDpsPreviewRow([['Brelshaza, Ember in the Ashes', 'Hard', 1]], catalog), true);
+  assert.equal(hasEligibleDpsPreviewRow([['Brelshaza, Ember in the Ashes', 'Hard', 1]], catalog), false);
+  assert.equal(hasEligibleDpsPreviewRow([['Witch of Agony, Serca', 'Hard', 1]], catalog), true);
   assert.equal(hasEligibleDpsPreviewRow([['Belgardin, Arbiter of Death', 'Nightmare', 1]], catalog), true);
 });
 
@@ -89,7 +90,7 @@ test('resolveDpsClassId, formatDpsNumber, formatCombatPower, and resolveDpsRaidI
 
   const catalog = buildLocalSyncCatalog();
   assert.equal(resolveDpsRaidInfo('kazeros', 'hard', catalog)?.label, 'Kazeros Hard');
-  assert.equal(resolveDpsRaidInfo('armoche', 'hard', catalog)?.label, 'Act 4 Hard');
+  assert.equal(resolveDpsRaidInfo('armoche', 'hard', catalog), null);
   assert.equal(resolveDpsRaidInfo('horizon', 'normal', catalog)?.label, 'Horizon Lv1');
   assert.equal(resolveDpsRaidInfo('kazeros', 'solo', catalog), null);
 });

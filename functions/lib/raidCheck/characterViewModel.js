@@ -1,4 +1,5 @@
 import {
+  ALL_RAID_KEYS,
   RAID_ORDER,
   RAID_REQUIREMENTS,
   getGateGoldParts,
@@ -7,6 +8,7 @@ import {
   getRaidRequirementList,
   getRaidRequirementMap,
   isGoldBound,
+  isRetiredRaid,
   isSelectableMode,
   isSoloModeKey,
   normalizeModeKey,
@@ -362,6 +364,17 @@ export function ensureAssignedRaids(character) {
   const existing = character?.assignedRaids || {};
   const legacyRaids = Array.isArray(character?.raids) ? character.raids : [];
   const assigned = {};
+
+  // Pass stored retired raids through untouched so mutations never drop legacy DB data.
+  for (const raidKey of ALL_RAID_KEYS) {
+    if (!isRetiredRaid(raidKey)) continue;
+    if (Object.hasOwn(existing, raidKey) && existing[raidKey] != null) {
+      assigned[raidKey] =
+        typeof structuredClone === 'function'
+          ? structuredClone(existing[raidKey])
+          : JSON.parse(JSON.stringify(existing[raidKey]));
+    }
+  }
 
   for (const raidKey of RAID_ORDER) {
     const sourceRaid = existing[raidKey] || {};

@@ -180,7 +180,7 @@ export default function MemberClearList({
             Chưa có trận raid hợp lệ nào trong tuần này từ encounters.db
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Hoàn thành một gate raid (Act 4, Kazeros, Serca, Horizon, Belgardin) rồi quay lại — Live Watch sẽ tự cập nhật.
+            Hoàn thành một gate raid (Kazeros, Serca, Horizon, Belgardin) rồi quay lại — Live Watch sẽ tự cập nhật.
           </p>
         </section>
       );

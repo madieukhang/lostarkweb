@@ -1,5 +1,4 @@
 export const SELECTABLE_RAIDS = [
-  'Act4 Hard',
   'Kazeros Hard',
   'Serca Hard',
   'Serca NM',

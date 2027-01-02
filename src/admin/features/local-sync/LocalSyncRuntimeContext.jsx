@@ -26,8 +26,6 @@ const AUTO_APPLY_DEBOUNCE_MS = 2_000;
 const MAX_SESSION_HISTORY = 60;
 
 const DEFAULT_ENDGAME_BOSS_NAMES = [
-  'Brelshaza, Ember in the Ashes',
-  'Armoche, Sentinel of the Abyss',
   'Abyss Lord Kazeros',
   'Archdemon Kazeros',
   'Death Incarnate Kazeros',

@@ -4,6 +4,7 @@ import {
   getGatesForRaid,
   getRaidLabel,
   getRaidModeDisplayLabel,
+  isRetiredRaid,
   normalizeModeKey,
 } from '../raidCheck/raidCatalog.js';
 
@@ -99,7 +100,9 @@ export function normalizeLocalSyncDifficulty(raw) {
 
 export function getRaidGateForBoss(bossName) {
   const key = String(bossName || '').trim();
-  return BOSS_TO_RAID_GATE.get(key) || null;
+  const target = BOSS_TO_RAID_GATE.get(key) || null;
+  if (!target || isRetiredRaid(target.raidKey)) return null;
+  return target;
 }
 
 export function getNumericClassInfo(classId) {
@@ -161,10 +164,12 @@ export function buildLocalSyncCatalog() {
     raidOrder: [...RAID_ORDER],
     modeOrder,
     raids,
-    bossToRaidGate: [...BOSS_TO_RAID_GATE.entries()].map(([boss, target]) => [
-      boss,
-      { raidKey: target.raidKey, gate: target.gate },
-    ]),
+    bossToRaidGate: [...BOSS_TO_RAID_GATE.entries()]
+      .filter(([, target]) => !isRetiredRaid(target.raidKey))
+      .map(([boss, target]) => [
+        boss,
+        { raidKey: target.raidKey, gate: target.gate },
+      ]),
     difficultyToModeKey: { ...DIFFICULTY_TO_MODE_KEY },
     classesById,
   };

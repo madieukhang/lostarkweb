@@ -147,6 +147,7 @@ export function resolveDpsRaidInfo(raidKey, difficulty, catalog = null) {
   const eligible = resolveEligibleRaid(rKey, dKey);
   if (eligible) return eligible;
 
+  if (catalog?.raids && !Object.hasOwn(catalog.raids, rKey)) return null;
   const raidCfg = catalog?.raids?.[rKey];
   const raidBaseLabel = raidCfg?.label || rKey.charAt(0).toUpperCase() + rKey.slice(1);
   const rawModeLabel = raidCfg?.modes?.[dKey]?.label || '';

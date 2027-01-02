@@ -35,19 +35,37 @@ export function isSoloModeKey(modeKey) {
   return normalizeModeKey(modeKey) === SOLO_MODE_KEY;
 }
 
+export function isRetiredRaid(raidKey) {
+  return (
+    Object.hasOwn(RAID_REQUIREMENTS, raidKey) &&
+    RAID_REQUIREMENTS[raidKey]?.retired === true
+  );
+}
+
 export function hasRaidMode(raidKey, modeKey) {
   const normalizedModeKey = normalizeModeKey(modeKey);
-  return Boolean(normalizedModeKey && RAID_REQUIREMENTS[raidKey]?.modes?.[normalizedModeKey]);
+  if (!normalizedModeKey || !Object.hasOwn(RAID_REQUIREMENTS, raidKey)) return false;
+  if (isRetiredRaid(raidKey)) return false;
+  const modes = RAID_REQUIREMENTS[raidKey]?.modes;
+  return Boolean(modes && Object.hasOwn(modes, normalizedModeKey) && modes[normalizedModeKey]);
 }
 
 export function isSelectableMode(raidKey, modeKey) {
-  const mode = RAID_REQUIREMENTS[raidKey]?.modes?.[normalizeModeKey(modeKey)];
+  const normalizedModeKey = normalizeModeKey(modeKey);
+  if (!normalizedModeKey || !Object.hasOwn(RAID_REQUIREMENTS, raidKey)) return false;
+  if (isRetiredRaid(raidKey)) return false;
+  const modes = RAID_REQUIREMENTS[raidKey]?.modes;
+  const mode = modes && Object.hasOwn(modes, normalizedModeKey) ? modes[normalizedModeKey] : null;
   return Boolean(mode && mode.selectable !== false);
 }
 
 export const RAID_REQUIREMENTS = installSoloModes({
+  // Retired from active play: excluded from RAID_ORDER, requirement lists/maps,
+  // pickers, gold slots, and syncs, while kept in the catalog so stored
+  // assignedRaids.armoche entries survive saves.
   armoche: {
     label: 'Act 4',
+    retired: true,
     gates: ['G1', 'G2'],
     supportsSolo: true,
     modes: {
@@ -113,7 +131,13 @@ export const RAID_REQUIREMENTS = installSoloModes({
   },
 });
 
-export const RAID_ORDER = Object.keys(RAID_REQUIREMENTS);
+// Every catalog key, retired raids included: needed so stored legacy entries
+// under assignedRaids survive mutations without being dropped.
+export const ALL_RAID_KEYS = Object.freeze(Object.keys(RAID_REQUIREMENTS));
+
+// Canonical progression order for active raids (Kazeros -> Serca -> Horizon ->
+// Belgardin). Drives Raid Check, Gold Overview, Member Stats, Local Sync, and resets.
+export const RAID_ORDER = ALL_RAID_KEYS.filter((raidKey) => !isRetiredRaid(raidKey));
 
 export function getRaidLabel(raidKey) {
   return RAID_REQUIREMENTS[raidKey]?.label || String(raidKey || '');
@@ -134,6 +158,7 @@ export function getGatesForRaid(raidKey) {
 export function getRaidRequirementList() {
   const list = [];
   for (const [raidKey, raidGroup] of Object.entries(RAID_REQUIREMENTS)) {
+    if (raidGroup?.retired === true) continue;
     for (const [modeKey, mode] of Object.entries(raidGroup.modes || {})) {
       list.push({
         value: `${raidKey}_${modeKey}`,

@@ -71,8 +71,6 @@ const AUTO_COLLAPSE_ITEM_THRESHOLD = 15;
 const AUTO_COLLAPSE_MIN_MEMBERS = 3;
 
 const DEFAULT_ENDGAME_BOSS_NAMES = [
-  'Brelshaza, Ember in the Ashes',
-  'Armoche, Sentinel of the Abyss',
   'Abyss Lord Kazeros',
   'Archdemon Kazeros',
   'Death Incarnate Kazeros',

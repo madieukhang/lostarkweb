@@ -46,7 +46,13 @@ function makeSampleUserDoc() {
             isGoldEarner: true,
             sideTasks: [{ taskId: 't1', name: 'PRIVATE_SIDE' }],
             assignedRaids: {
+              // Stored legacy retired raid: must survive saves untouched and be rejected by active mutations
               armoche: {
+                modeKey: 'hard',
+                G1: { difficulty: 'Hard', completedDate: NOW_MS - 5000 },
+                G2: { difficulty: 'Hard', completedDate: null },
+              },
+              serca: {
                 modeKey: 'hard',
                 goldOverride: 'include',
                 hidden: true,
@@ -94,13 +100,25 @@ test('applyAdminRaidSet handles complete, cumulative process, reset preserving m
   const stale = applyAdminRaidSet(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     action: 'complete',
     expectedResetKey: '2026-W01',
     now: NOW,
   });
   assert.equal(stale.ok, false);
   assert.equal(stale.code, 'WEEK_ROLLED_OVER');
+
+  // Retired raid rejection
+  const retired = applyAdminRaidSet(doc, {
+    accountName: 'MainChar',
+    characterId: 'c1',
+    raidKey: 'armoche',
+    action: 'complete',
+    expectedResetKey: RESET_KEY,
+    now: NOW,
+  });
+  assert.equal(retired.ok, false);
+  assert.equal(retired.code, 'INVALID_RAID');
 
   // Ineligible item level rejection
   const low = applyAdminRaidSet(doc, {
@@ -119,23 +137,25 @@ test('applyAdminRaidSet handles complete, cumulative process, reset preserving m
   const done = applyAdminRaidSet(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     action: 'complete',
     expectedResetKey: RESET_KEY,
     now: NOW,
   });
   assert.equal(done.ok, true);
   assert.equal(done.changed, true);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.G1.completedDate, NOW_MS);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.G2.completedDate, NOW_MS);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.goldOverride, 'include');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.hidden, true);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.G1.completedDate, NOW_MS);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.G2.completedDate, NOW_MS);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.goldOverride, 'include');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.hidden, true);
+  // Legacy retired armoche entry survived mutation untouched
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.G1.completedDate, NOW_MS - 5000);
 
   // Step down via process G1 (cumulative: G1 kept, G2 cleared)
   const g1 = applyAdminRaidSet(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     action: 'process',
     gate: 'G1',
     expectedResetKey: RESET_KEY,
@@ -143,26 +163,26 @@ test('applyAdminRaidSet handles complete, cumulative process, reset preserving m
   });
   assert.equal(g1.ok, true);
   assert.equal(g1.changed, true);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.G1.completedDate, NOW_MS);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.G2.completedDate, null);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.G1.completedDate, NOW_MS);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.G2.completedDate, null);
 
   // Reset clears gates while preserving modeKey, goldOverride, and hidden
   const reset = applyAdminRaidSet(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     action: 'reset',
     expectedResetKey: RESET_KEY,
     now: NOW,
   });
   assert.equal(reset.ok, true);
   assert.equal(reset.changed, true);
-  const armoche = doc.accounts[0].characters[0].assignedRaids.armoche;
-  assert.equal(armoche.G1.completedDate, null);
-  assert.equal(armoche.G2.completedDate, null);
-  assert.equal(armoche.modeKey, 'hard');
-  assert.equal(armoche.goldOverride, 'include');
-  assert.equal(armoche.hidden, true);
+  const serca = doc.accounts[0].characters[0].assignedRaids.serca;
+  assert.equal(serca.G1.completedDate, null);
+  assert.equal(serca.G2.completedDate, null);
+  assert.equal(serca.modeKey, 'hard');
+  assert.equal(serca.goldOverride, 'include');
+  assert.equal(serca.hidden, true);
 });
 
 test('applyAdminGoldEarners enforces max 6 earners per account', () => {
@@ -201,18 +221,28 @@ test('applyAdminGoldEarners enforces max 6 earners per account', () => {
 test('applyAdminCharacterRaidConfig handles immediate/deferred mode switch, gold cap 3, and hidden', () => {
   const doc = makeSampleUserDoc();
 
-  // armoche has no clears -> immediate switch
+  // serca has no clears -> immediate switch
   const imm = applyAdminCharacterRaidConfig(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     modeKey: 'normal',
     hidden: false,
   });
   assert.equal(imm.ok, true);
   assert.equal(imm.actionResult.modeOutcome, 'immediate');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.modeKey, 'normal');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.hidden, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.modeKey, 'normal');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.hidden, undefined);
+
+  // retired armoche cannot be configured
+  const retiredCfg = applyAdminCharacterRaidConfig(doc, {
+    accountName: 'MainChar',
+    characterId: 'c1',
+    raidKey: 'armoche',
+    modeKey: 'normal',
+  });
+  assert.equal(retiredCfg.ok, false);
+  assert.equal(retiredCfg.code, 'INVALID_RAID');
 
   // kazeros already has G1 clear -> deferred pendingModeKey
   const def = applyAdminCharacterRaidConfig(doc, {
@@ -237,9 +267,10 @@ test('applyAdminCharacterRaidConfig handles immediate/deferred mode switch, gold
   assert.equal(cancel.actionResult.modeOutcome, 'cancelled');
   assert.equal(doc.accounts[0].characters[0].assignedRaids.kazeros.pendingModeKey, undefined);
 
-  // Gold pin cap 3 enforcement
+  // Gold pin cap 3 enforcement (legacy retired armoche pin must not consume an active slot)
+  doc.accounts[0].characters[0].assignedRaids.armoche.goldOverride = 'include';
   applyAdminCharacterRaidConfig(doc, { accountName: 'MainChar', characterId: 'c1', raidKey: 'kazeros', goldOverride: 'include' });
-  applyAdminCharacterRaidConfig(doc, { accountName: 'MainChar', characterId: 'c1', raidKey: 'serca', goldOverride: 'include' });
+  applyAdminCharacterRaidConfig(doc, { accountName: 'MainChar', characterId: 'c1', raidKey: 'belgardin', goldOverride: 'include' });
   const overPin = applyAdminCharacterRaidConfig(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
@@ -304,7 +335,7 @@ test('mutateUserWithOptimisticLock retries on __v conflict and preserves private
       applyAdminRaidSet(doc, {
         accountName: 'MainChar',
         characterId: 'c1',
-        raidKey: 'armoche',
+        raidKey: 'serca',
         action: 'complete',
         expectedResetKey: RESET_KEY,
         now: NOW,
@@ -331,8 +362,9 @@ test('buildMemberRosterDetail includes <1720 chars and hidden raids while stripp
   const lowChar = detail.accounts[0].characters.find((c) => c.id === 'c2');
   assert.equal(lowChar.raidCheckEligible, false);
   const mainChar = detail.accounts[0].characters.find((c) => c.id === 'c1');
-  const armoche = mainChar.raids.find((r) => r.raidKey === 'armoche');
-  assert.equal(armoche.hidden, true);
+  assert.equal(mainChar.raids.some((r) => r.raidKey === 'armoche'), false);
+  const serca = mainChar.raids.find((r) => r.raidKey === 'serca');
+  assert.equal(serca.hidden, true);
   assert.equal(detail.accounts[0].gold.total > 0, true);
 });
 
@@ -499,74 +531,74 @@ test('upsertUserAndSaveRoster inserts brand-new user doc with Local Sync default
 test('pendingModeAuto preserves baseline mode on mid-week clear, restores on reset, and promotes/clears in config', () => {
   const doc = makeSampleUserDoc();
 
-  // Mid-week clear of armoche in normal when baseline is hard -> queues pendingModeKey='hard', pendingModeAuto=true
+  // Mid-week clear of serca in normal when baseline is hard -> queues pendingModeKey='hard', pendingModeAuto=true
   const clearedNormal = applyAdminRaidSet(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     modeKey: 'normal',
     action: 'complete',
     expectedResetKey: RESET_KEY,
     now: NOW,
   });
   assert.equal(clearedNormal.ok, true);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.modeKey, 'normal');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeKey, 'hard');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, true);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.modeKey, 'normal');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeAuto, true);
 
   // rosterDetailDto exposes pendingModeAuto
   const detail = buildMemberRosterDetail(doc, { now: NOW });
-  const armocheDto = detail.accounts[0].characters[0].raids.find((r) => r.raidKey === 'armoche');
-  assert.equal(armocheDto.pendingModeKey, 'hard');
-  assert.equal(armocheDto.pendingModeAuto, true);
+  const sercaDto = detail.accounts[0].characters[0].raids.find((r) => r.raidKey === 'serca');
+  assert.equal(sercaDto.pendingModeKey, 'hard');
+  assert.equal(sercaDto.pendingModeAuto, true);
 
   // Resetting all gates restores baseline 'hard' immediately and clears pending flags
   const resetRes = applyAdminRaidSet(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     action: 'reset',
     expectedResetKey: RESET_KEY,
     now: NOW,
   });
   assert.equal(resetRes.ok, true);
   assert.equal(resetRes.actionResult.modeKey, 'hard');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.modeKey, 'hard');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeKey, undefined);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.modeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeKey, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeAuto, undefined);
 
   // Re-trigger auto-revert, then explicitly pick 'hard' in config -> promotes to manual (clears pendingModeAuto)
   applyAdminRaidSet(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     modeKey: 'normal',
     action: 'complete',
     expectedResetKey: RESET_KEY,
     now: NOW,
   });
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, true);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeAuto, true);
 
   const promoted = applyAdminCharacterRaidConfig(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
-    raidKey: 'armoche',
+    raidKey: 'serca',
     modeKey: 'hard',
   });
   assert.equal(promoted.ok, true);
   assert.equal(promoted.changed, true);
   assert.equal(promoted.actionResult.modeOutcome, 'deferred');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeKey, 'hard');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeAuto, undefined);
 
   // Weekly reset applies pendingModeKey and clears pendingModeAuto
-  doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto = true;
+  doc.accounts[0].characters[0].assignedRaids.serca.pendingModeAuto = true;
   const nextWeek = new Date(NOW.getTime() + 7 * 24 * 60 * 60 * 1000);
   const rolled = ensureFreshWeekInMemory(doc, nextWeek);
   assert.equal(rolled, true);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.modeKey, 'hard');
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeKey, undefined);
-  assert.equal(doc.accounts[0].characters[0].assignedRaids.armoche.pendingModeAuto, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.modeKey, 'hard');
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeKey, undefined);
+  assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.pendingModeAuto, undefined);
 });
 
 test('applyAdminQuickRosterRefresh updates stats, follows cid rename, tracks new chars, and guards zero overlap', () => {
@@ -652,7 +684,7 @@ test('applyAdminRaidSetBatch updates multiple raids in one pass, skips no-ops, i
   // Week rollover guard rejects whole batch
   const rolled = applyAdminRaidSetBatch(
     doc,
-    [{ key: 'k1', accountName: 'MainChar', characterId: 'c1', raidKey: 'armoche', action: 'complete' }],
+    [{ key: 'k1', accountName: 'MainChar', characterId: 'c1', raidKey: 'belgardin', action: 'complete' }],
     { expectedResetKey: '2026-W01', now: NOW },
   );
   assert.equal(rolled.ok, false);
@@ -661,11 +693,11 @@ test('applyAdminRaidSetBatch updates multiple raids in one pass, skips no-ops, i
   const res = applyAdminRaidSetBatch(
     doc,
     [
-      { key: 'dup-old', accountName: 'MainChar', characterId: 'c1', raidKey: 'armoche', action: 'reset' },
-      { key: 'k-armoche', accountName: 'MainChar', characterId: 'c1', raidKey: 'armoche', action: 'complete' },
+      { key: 'dup-old', accountName: 'MainChar', characterId: 'c1', raidKey: 'belgardin', action: 'reset' },
+      { key: 'k-belgardin', accountName: 'MainChar', characterId: 'c1', raidKey: 'belgardin', action: 'complete' },
       { key: 'k-kazeros', accountName: 'MainChar', characterId: 'c1', raidKey: 'kazeros', action: 'complete' },
       { key: 'k-serca-reset', accountName: 'MainChar', characterId: 'c1', raidKey: 'serca', action: 'reset' },
-      { key: 'k-bad', accountName: 'MainChar', characterId: 'missing', raidKey: 'armoche', action: 'complete' },
+      { key: 'k-bad', accountName: 'MainChar', characterId: 'missing', raidKey: 'belgardin', action: 'complete' },
       { key: 'k-low', accountName: 'MainChar', characterId: 'c2', raidKey: 'kazeros', modeKey: 'hard', action: 'complete' },
     ],
     { expectedResetKey: RESET_KEY, now: NOW },
@@ -691,7 +723,7 @@ test('applyAdminRaidSetBatch updates multiple raids in one pass, skips no-ops, i
   // Re-running same complete becomes ALREADY_IN_STATE skip
   const second = applyAdminRaidSetBatch(
     doc,
-    [{ key: 'k-armoche', accountName: 'MainChar', characterId: 'c1', raidKey: 'armoche', action: 'complete' }],
+    [{ key: 'k-belgardin', accountName: 'MainChar', characterId: 'c1', raidKey: 'belgardin', action: 'complete' }],
     { expectedResetKey: RESET_KEY, now: NOW },
   );
   assert.equal(second.ok, true);
@@ -910,7 +942,7 @@ test('mutateUserWithOptimisticLock only persists allowlisted extraSet fields', a
       const res = applyAdminRaidSet(doc, {
         accountName: 'MainChar',
         characterId: 'c1',
-        raidKey: 'armoche',
+        raidKey: 'serca',
         action: 'complete',
         expectedResetKey: RESET_KEY,
         now: NOW,

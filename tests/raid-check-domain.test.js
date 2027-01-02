@@ -6,7 +6,16 @@ import {
   signAdminSession,
   verifyAdminSession,
 } from '../functions/lib/adminAuth.js';
-import { parseCombatScore, resolveClassInfo } from '../functions/lib/raidCheck/characterViewModel.js';
+import { ensureAssignedRaids, parseCombatScore, resolveClassInfo } from '../functions/lib/raidCheck/characterViewModel.js';
+import {
+  ALL_RAID_KEYS,
+  RAID_ORDER,
+  getRaidRequirementMap,
+  hasRaidMode,
+  isRetiredRaid,
+  isSelectableMode,
+} from '../functions/lib/raidCheck/raidCatalog.js';
+import { SELECTABLE_RAIDS } from '../src/lib/raids.js';
 import {
   DEFAULT_LOST_ARK_ROLE_ID,
   buildDefaultDiscordAvatarUrl,
@@ -109,6 +118,10 @@ test('Weekly reset clears pre-reset gates, preserves post-reset gates, and appli
             itemLevel: 1750,
             assignedRaids: {
               armoche: {
+                modeKey: 'hard',
+                G1: { difficulty: 'Hard', completedDate: oldTime },
+              },
+              serca: {
                 modeKey: 'normal',
                 pendingModeKey: 'hard',
                 G1: { difficulty: 'Normal', completedDate: oldTime },
@@ -131,10 +144,12 @@ test('Weekly reset clears pre-reset gates, preserves post-reset gates, and appli
   assert.equal(doc.weeklyResetKey, getTargetResetKey(now));
 
   const char = doc.accounts[0].characters[0];
-  // Armoche had no preserved clears -> pendingModeKey promoted to hard and gates reset
-  assert.equal(char.assignedRaids.armoche.modeKey, 'hard');
-  assert.equal(char.assignedRaids.armoche.pendingModeKey, undefined);
-  assert.equal(char.assignedRaids.armoche.G1.completedDate, null);
+  // Retired Act 4 entry stays untouched in stored document
+  assert.equal(char.assignedRaids.armoche.G1.completedDate, oldTime);
+  // Serca had no preserved clears -> pendingModeKey promoted to hard and gates reset
+  assert.equal(char.assignedRaids.serca.modeKey, 'hard');
+  assert.equal(char.assignedRaids.serca.pendingModeKey, undefined);
+  assert.equal(char.assignedRaids.serca.G1.completedDate, null);
 
   // Kazeros kept G1 (after reset boundary), cleared G2 (before boundary)
   assert.equal(char.assignedRaids.kazeros.G1.completedDate, freshTime);
@@ -419,12 +434,41 @@ test('parseCombatScore, DTO CP sorting, account sorting, and endgame-first raidO
   assert.equal(member.accounts[1].characters[0].combatPower, 4400.5);
   assert.equal(member.accounts[1].characters[2].combatPower, 0);
 
-  // Raid options ordered newest endgame / hardest mode first
+  // Raid options ordered newest endgame / hardest mode first (retired Act 4 excluded)
   assert.equal(overview.data.raidOptions[0].raidId, 'belgardin:nightmare');
   assert.equal(
-    overview.data.raidOptions[overview.data.raidOptions.length - 1].raidId,
-    'armoche:hard',
+    overview.data.raidOptions.some((r) => r.raidKey === 'armoche'),
+    false,
   );
+  assert.equal(
+    overview.data.raidOptions[overview.data.raidOptions.length - 1].raidId,
+    'kazeros:hard',
+  );
+});
+
+test('Act 4 (armoche) is retired from active catalog, pickers, and selectable list raids while preserving legacy DB data', () => {
+  assert.equal(isRetiredRaid('armoche'), true);
+  assert.equal(isRetiredRaid('kazeros'), false);
+  assert.equal(ALL_RAID_KEYS.includes('armoche'), true);
+  assert.deepEqual(RAID_ORDER, ['kazeros', 'serca', 'horizon', 'belgardin']);
+  assert.equal(hasRaidMode('armoche', 'hard'), false);
+  assert.equal(isSelectableMode('armoche', 'hard'), false);
+
+  const reqMap = getRaidRequirementMap();
+  assert.equal(Object.hasOwn(reqMap, 'armoche_hard'), false);
+  assert.equal(Object.hasOwn(reqMap, 'armoche_normal'), false);
+
+  const legacyAssigned = {
+    modeKey: 'hard',
+    G1: { difficulty: 'Hard', completedDate: 123456 },
+  };
+  const ensured = ensureAssignedRaids({
+    itemLevel: 1750,
+    assignedRaids: { armoche: legacyAssigned },
+  });
+  assert.deepEqual(ensured.armoche, legacyAssigned);
+  assert.equal(SELECTABLE_RAIDS.includes('Act4 Hard'), false);
+  assert.equal(SELECTABLE_RAIDS[0], 'Kazeros Hard');
 });
 
 test('buildRaidCheckOverview prioritizes leaders ahead of regular members regardless of pending count', () => {

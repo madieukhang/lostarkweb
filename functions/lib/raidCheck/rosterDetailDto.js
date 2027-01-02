@@ -11,6 +11,7 @@ import {
   compareRaidModeOrderDesc,
   getRaidLabel,
   getRaidModeDisplayLabel,
+  isRetiredRaid,
   isSelectableMode,
   normalizeModeKey,
 } from './raidCatalog.js';
@@ -22,7 +23,7 @@ function cleanStr(value) {
 
 function getAvailableModes(raidKey, itemLevel, currentModeKey, pendingModeKey) {
   const raidDef = RAID_REQUIREMENTS[raidKey];
-  if (!raidDef?.modes) return [];
+  if (!raidDef?.modes || isRetiredRaid(raidKey)) return [];
 
   const out = [];
   for (const [modeKey, modeDef] of Object.entries(raidDef.modes)) {

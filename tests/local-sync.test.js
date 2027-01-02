@@ -29,6 +29,8 @@ test('localSync catalog maps bosses, difficulty aliases, and numeric class IDs',
   assert.deepEqual(getRaidGateForBoss('Death Incarnate Kazeros'), { raidKey: 'kazeros', gate: 'G2' });
   assert.deepEqual(getRaidGateForBoss('Corvus Tul Rak'), { raidKey: 'serca', gate: 'G2' });
   assert.deepEqual(getRaidGateForBoss('Phaetus An Kragma'), { raidKey: 'belgardin', gate: 'G2' });
+  assert.equal(getRaidGateForBoss('Brelshaza, Ember in the Ashes'), null);
+  assert.equal(getRaidGateForBoss('Armoche, Sentinel of the Abyss'), null);
   assert.equal(getRaidGateForBoss('Unknown Guardian'), null);
 
   assert.equal(normalizeLocalSyncDifficulty('Trial'), 'nightmare');
@@ -46,7 +48,13 @@ test('localSync catalog maps bosses, difficulty aliases, and numeric class IDs',
 
   const catalog = buildLocalSyncCatalog();
   assert.equal(catalog.version, 1);
-  assert.ok(catalog.bossToRaidGate.length >= 11);
+  assert.equal(catalog.raidOrder.includes('armoche'), false);
+  assert.equal(Object.hasOwn(catalog.raids, 'armoche'), false);
+  assert.ok(catalog.bossToRaidGate.length >= 9);
+  assert.equal(
+    catalog.bossToRaidGate.some(([, target]) => target.raidKey === 'armoche'),
+    false,
+  );
   assert.ok(catalog.classesById['602']);
 });
 
@@ -71,11 +79,16 @@ test('buildLocalSyncSnapshot strips private fields, includes <1720 & non-gold ea
               id: 'c-low',
               name: 'LowAlt',
               class: 'Artist',
-              itemLevel: 1705,
+              itemLevel: 1715,
               combatScore: '1200',
               isGoldEarner: false,
               assignedRaids: {
                 armoche: {
+                  modeKey: 'normal',
+                  G1: { difficulty: 'Normal', completedDate: freshClearTs },
+                  G2: { difficulty: 'Normal', completedDate: freshClearTs },
+                },
+                kazeros: {
                   modeKey: 'normal',
                   G1: { difficulty: 'Normal', completedDate: staleClearTs },
                   G2: { difficulty: 'Normal', completedDate: freshClearTs },
@@ -98,10 +111,11 @@ test('buildLocalSyncSnapshot strips private fields, includes <1720 & non-gold ea
   assert.equal(snapshot.meta.characterCount, 1);
   const lowChar = snapshot.data.members[0].accounts[0].characters[0];
   assert.equal(lowChar.name, 'LowAlt');
-  assert.equal(lowChar.itemLevel, 1705);
+  assert.equal(lowChar.itemLevel, 1715);
   assert.equal(lowChar.isGoldEarner, false);
-  assert.equal(lowChar.assignedRaids.armoche.gates.G1.completedDate, null);
-  assert.equal(lowChar.assignedRaids.armoche.gates.G2.completedDate, freshClearTs);
+  assert.equal(Object.hasOwn(lowChar.assignedRaids, 'armoche'), false);
+  assert.equal(lowChar.assignedRaids.kazeros.gates.G1.completedDate, null);
+  assert.equal(lowChar.assignedRaids.kazeros.gates.G2.completedDate, freshClearTs);
 });
 
 test('applyAdminLocalSyncBatch enforces safety rules, partial process, overwrite + pendingModeAuto, and reset key guard', () => {
@@ -129,10 +143,10 @@ test('applyAdminLocalSyncBatch enforces safety rules, partial process, overwrite
                 G1: { difficulty: 'Normal', completedDate: freshClearTs },
                 G2: { difficulty: 'Normal', completedDate: freshClearTs },
               },
-              armoche: {
-                modeKey: 'hard',
-                G1: { difficulty: 'Hard', completedDate: freshClearTs },
-                G2: { difficulty: 'Hard', completedDate: freshClearTs },
+              belgardin: {
+                modeKey: 'normal',
+                G1: { difficulty: 'Normal', completedDate: freshClearTs },
+                G2: { difficulty: 'Normal', completedDate: freshClearTs },
               },
             },
           },
@@ -146,7 +160,7 @@ test('applyAdminLocalSyncBatch enforces safety rules, partial process, overwrite
   assert.equal(stale.ok, false);
   assert.equal(stale.code, 'WEEK_ROLLED_OVER');
 
-  // Batch: new G1 process, conflict without overwrite, already_synced
+  // Batch: new G1 process, conflict without overwrite, already_synced, and retired armoche rejected
   const first = applyAdminLocalSyncBatch(
     userDoc,
     [
@@ -172,7 +186,17 @@ test('applyAdminLocalSyncBatch enforces safety rules, partial process, overwrite
         allowModeOverwrite: false,
       },
       {
-        clientKey: 'k-armoche-synced',
+        clientKey: 'k-belg-synced',
+        discordId: 'u-1',
+        accountName: 'Main',
+        characterId: 'char-a',
+        characterName: 'CharA',
+        raidKey: 'belgardin',
+        modeKey: 'normal',
+        gate: 'G2',
+      },
+      {
+        clientKey: 'k-armoche-retired',
         discordId: 'u-1',
         accountName: 'Main',
         characterId: 'char-a',
@@ -195,8 +219,12 @@ test('applyAdminLocalSyncBatch enforces safety rules, partial process, overwrite
     'mode_conflict',
   );
   assert.equal(
-    first.result.skipped.find((s) => s.raidKey === 'armoche')?.reason,
+    first.result.skipped.find((s) => s.raidKey === 'belgardin')?.reason,
     'already_synced',
+  );
+  assert.equal(
+    first.result.failed.find((f) => f.raidKey === 'armoche')?.reason,
+    'INVALID_TARGET',
   );
   assert.ok(userDoc.accounts[0].characters[0].assignedRaids.kazeros.G1.completedDate > 0);
   assert.equal(userDoc.accounts[0].characters[0].assignedRaids.kazeros.G2.completedDate, null);

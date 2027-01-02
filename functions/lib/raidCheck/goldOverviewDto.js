@@ -18,7 +18,7 @@ import {
 } from './weeklyReset.js';
 
 export { GOLD_EARNER_CAP_PER_ACCOUNT };
-export const MIN_GOLD_RAID_ITEM_LEVEL = 1700;
+export const MIN_GOLD_RAID_ITEM_LEVEL = 1710;
 
 /**
  * Strict projection allowlist for Gold & Economy Overview.

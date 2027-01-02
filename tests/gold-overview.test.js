@@ -30,8 +30,15 @@ test('buildGoldOverview splits unbound/bound without double counting and preserv
               combatScore: '≈4000',
               isGoldEarner: true,
               assignedRaids: {
-                // Act 4 Normal: G1=10000, G2=17000, goldFactor=0.5 -> total=27000, bound=13500, unbound=13500
+                // Retired Act 4 stored in legacy DB must be ignored in gold totals
                 armoche: {
+                  modeKey: 'hard',
+                  goldOverride: 'include',
+                  G1: { difficulty: 'Hard', completedDate: NOW_MS - 1000 },
+                  G2: { difficulty: 'Hard', completedDate: NOW_MS - 1000 },
+                },
+                // Kazeros Normal: G1=11000, G2=21000, goldFactor=0.5 -> total=32000, bound=16000, unbound=16000
+                kazeros: {
                   modeKey: 'normal',
                   goldOverride: 'include',
                   G1: { difficulty: 'Normal', completedDate: NOW_MS - 1000 },
@@ -40,10 +47,6 @@ test('buildGoldOverview splits unbound/bound without double counting and preserv
                 // Horizon Level 3: 100% bound (G1=20000, G2=30000) -> excluded from auto gold slots
                 horizon: {
                   modeKey: 'nightmare',
-                },
-                kazeros: {
-                  modeKey: 'hard',
-                  goldOverride: 'exclude',
                 },
                 serca: {
                   modeKey: 'nightmare',
@@ -117,15 +120,16 @@ test('buildGoldOverview splits unbound/bound without double counting and preserv
   assert.equal(reg.accounts[0].accountName, 'FirstRegistered');
   assert.equal(reg.accounts[1].accountName, 'SecondRegistered');
 
-  // Verify no double counting of bound gold inside totalGold
+  // Verify no double counting of bound gold inside totalGold (and retired Act 4 is excluded)
   const mainChar = reg.accounts[0].characters[0];
-  assert.equal(mainChar.gold.potentialTotal, 27000);
-  assert.equal(mainChar.gold.potentialBound, 13500);
-  assert.equal(mainChar.gold.potentialUnbound, 13500);
-  assert.equal(mainChar.gold.earnedTotal, 10000);
-  assert.equal(mainChar.gold.earnedBound, 5000);
-  assert.equal(mainChar.gold.earnedUnbound, 5000);
-  assert.equal(mainChar.gold.remainingTotal, 17000);
+  assert.equal(mainChar.goldRaids.some((r) => r.raidKey === 'armoche'), false);
+  assert.equal(mainChar.gold.potentialTotal, 32000);
+  assert.equal(mainChar.gold.potentialBound, 16000);
+  assert.equal(mainChar.gold.potentialUnbound, 16000);
+  assert.equal(mainChar.gold.earnedTotal, 11000);
+  assert.equal(mainChar.gold.earnedBound, 5500);
+  assert.equal(mainChar.gold.earnedUnbound, 5500);
+  assert.equal(mainChar.gold.remainingTotal, 21000);
 
   // Verify anomalies detected
   const codes = new Set(reg.anomalies.map((a) => a.code));
@@ -162,13 +166,12 @@ test('buildGoldOverview caps counted gold earners at top 6 by itemLevel and flag
     itemLevel: ilvl,
     isGoldEarner: true,
     assignedRaids: {
-      armoche: {
+      kazeros: {
         modeKey: 'normal',
         goldOverride: 'include',
         G1: { difficulty: 'Normal', completedDate: null },
         G2: { difficulty: 'Normal', completedDate: null },
       },
-      kazeros: { modeKey: 'hard', goldOverride: 'exclude' },
       serca: { modeKey: 'nightmare', goldOverride: 'exclude' },
       belgardin: { modeKey: 'normal', goldOverride: 'exclude' },
     },
@@ -188,10 +191,10 @@ test('buildGoldOverview caps counted gold earners at top 6 by itemLevel and flag
 
   const member = data.members[0];
   const acc = member.accounts[0];
-  // 6 counted earners * 27,000 = 162,000 (NOT 8 * 27,000 = 216,000)
+  // 6 counted earners * 32,000 = 192,000 (NOT 8 * 32,000 = 256,000)
   assert.equal(acc.goldEarnerCount, 6);
   assert.equal(acc.flaggedGoldEarnerCount, 8);
-  assert.equal(acc.gold.potentialTotal, 6 * 27_000);
+  assert.equal(acc.gold.potentialTotal, 6 * 32_000);
   assert.equal(data.summary.overEarnerCapAccounts, 1);
   assert.equal(member.anomalies.some((a) => a.code === 'over_earner_cap'), true);
 
