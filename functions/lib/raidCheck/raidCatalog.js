@@ -42,20 +42,25 @@ export function isRetiredRaid(raidKey) {
   );
 }
 
-export function hasRaidMode(raidKey, modeKey) {
+function getRaidDef(raidKey) {
+  return Object.hasOwn(RAID_REQUIREMENTS, raidKey) ? RAID_REQUIREMENTS[raidKey] : null;
+}
+
+function getModeDef(raidKey, modeKey) {
   const normalizedModeKey = normalizeModeKey(modeKey);
-  if (!normalizedModeKey || !Object.hasOwn(RAID_REQUIREMENTS, raidKey)) return false;
+  if (!normalizedModeKey) return null;
+  const modes = getRaidDef(raidKey)?.modes;
+  return modes && Object.hasOwn(modes, normalizedModeKey) ? modes[normalizedModeKey] : null;
+}
+
+export function hasRaidMode(raidKey, modeKey) {
   if (isRetiredRaid(raidKey)) return false;
-  const modes = RAID_REQUIREMENTS[raidKey]?.modes;
-  return Boolean(modes && Object.hasOwn(modes, normalizedModeKey) && modes[normalizedModeKey]);
+  return Boolean(getModeDef(raidKey, modeKey));
 }
 
 export function isSelectableMode(raidKey, modeKey) {
-  const normalizedModeKey = normalizeModeKey(modeKey);
-  if (!normalizedModeKey || !Object.hasOwn(RAID_REQUIREMENTS, raidKey)) return false;
   if (isRetiredRaid(raidKey)) return false;
-  const modes = RAID_REQUIREMENTS[raidKey]?.modes;
-  const mode = modes && Object.hasOwn(modes, normalizedModeKey) ? modes[normalizedModeKey] : null;
+  const mode = getModeDef(raidKey, modeKey);
   return Boolean(mode && mode.selectable !== false);
 }
 
@@ -140,19 +145,19 @@ export const ALL_RAID_KEYS = Object.freeze(Object.keys(RAID_REQUIREMENTS));
 export const RAID_ORDER = ALL_RAID_KEYS.filter((raidKey) => !isRetiredRaid(raidKey));
 
 export function getRaidLabel(raidKey) {
-  return RAID_REQUIREMENTS[raidKey]?.label || String(raidKey || '');
+  return getRaidDef(raidKey)?.label || String(raidKey || '');
 }
 
 export function getRaidModeDisplayLabel(raidKey, modeKey) {
   const normalizedMode = normalizeModeKey(modeKey);
-  const mode = RAID_REQUIREMENTS[raidKey]?.modes?.[normalizedMode];
+  const mode = getModeDef(raidKey, normalizedMode);
   if (mode?.label) return mode.label;
   if (!normalizedMode) return '';
   return normalizedMode.charAt(0).toUpperCase() + normalizedMode.slice(1);
 }
 
 export function getGatesForRaid(raidKey) {
-  return RAID_REQUIREMENTS[raidKey]?.gates || ['G1', 'G2'];
+  return getRaidDef(raidKey)?.gates || ['G1', 'G2'];
 }
 
 export function getRaidRequirementList() {
@@ -191,17 +196,17 @@ export function getRaidRequirementMap() {
 }
 
 export function getBaseGoldForGate(raidKey, modeKey, gate) {
-  const mode = RAID_REQUIREMENTS[raidKey]?.modes?.[normalizeModeKey(modeKey)];
-  if (!mode || !mode.gold) return 0;
+  const mode = getModeDef(raidKey, modeKey);
+  if (!mode || !mode.gold || !Object.hasOwn(mode.gold, gate)) return 0;
   return Number(mode.gold[gate]) || 0;
 }
 
 export function isGoldBound(raidKey, modeKey) {
-  return Boolean(RAID_REQUIREMENTS[raidKey]?.modes?.[normalizeModeKey(modeKey)]?.boundGold);
+  return Boolean(getModeDef(raidKey, modeKey)?.boundGold);
 }
 
 export function getGoldForGate(raidKey, modeKey, gate) {
-  const mode = RAID_REQUIREMENTS[raidKey]?.modes?.[normalizeModeKey(modeKey)];
+  const mode = getModeDef(raidKey, modeKey);
   const base = getBaseGoldForGate(raidKey, modeKey, gate);
   if (base <= 0) return 0;
   const factor = Number(mode?.goldFactor ?? mode?.boundGold?.factor ?? 1);

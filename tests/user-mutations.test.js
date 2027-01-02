@@ -234,7 +234,7 @@ test('applyAdminCharacterRaidConfig handles immediate/deferred mode switch, gold
   assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.modeKey, 'normal');
   assert.equal(doc.accounts[0].characters[0].assignedRaids.serca.hidden, undefined);
 
-  // retired armoche cannot be configured
+  // retired armoche and prototype mode keys cannot be configured
   const retiredCfg = applyAdminCharacterRaidConfig(doc, {
     accountName: 'MainChar',
     characterId: 'c1',
@@ -243,6 +243,15 @@ test('applyAdminCharacterRaidConfig handles immediate/deferred mode switch, gold
   });
   assert.equal(retiredCfg.ok, false);
   assert.equal(retiredCfg.code, 'INVALID_RAID');
+
+  const protoModeCfg = applyAdminCharacterRaidConfig(doc, {
+    accountName: 'MainChar',
+    characterId: 'c1',
+    raidKey: 'serca',
+    modeKey: 'constructor',
+  });
+  assert.equal(protoModeCfg.ok, false);
+  assert.equal(protoModeCfg.code, 'INVALID_MODE');
 
   // kazeros already has G1 clear -> deferred pendingModeKey
   const def = applyAdminCharacterRaidConfig(doc, {

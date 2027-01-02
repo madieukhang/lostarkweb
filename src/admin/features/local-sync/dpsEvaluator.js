@@ -147,10 +147,15 @@ export function resolveDpsRaidInfo(raidKey, difficulty, catalog = null) {
   const eligible = resolveEligibleRaid(rKey, dKey);
   if (eligible) return eligible;
 
-  if (catalog?.raids && !Object.hasOwn(catalog.raids, rKey)) return null;
-  const raidCfg = catalog?.raids?.[rKey];
+  if (catalog?.raids) {
+    if (!Object.hasOwn(catalog.raids, rKey)) return null;
+    const cfg = catalog.raids[rKey];
+    if (cfg?.modes && !Object.hasOwn(cfg.modes, dKey)) return null;
+  }
+  const raidCfg = catalog?.raids && Object.hasOwn(catalog.raids, rKey) ? catalog.raids[rKey] : null;
   const raidBaseLabel = raidCfg?.label || rKey.charAt(0).toUpperCase() + rKey.slice(1);
-  const rawModeLabel = raidCfg?.modes?.[dKey]?.label || '';
+  const rawModeLabel =
+    raidCfg?.modes && Object.hasOwn(raidCfg.modes, dKey) ? raidCfg.modes[dKey]?.label || '' : '';
 
   let modeShort = COMPACT_MODE_LABELS[dKey] || rawModeLabel || dKey;
   if (/^level\s*(\d)$/i.test(rawModeLabel)) {

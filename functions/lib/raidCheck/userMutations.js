@@ -15,6 +15,7 @@ import {
   getRaidLabel,
   getRaidModeDisplayLabel,
   getRaidRequirementMap,
+  hasRaidMode,
   normalizeModeKey,
 } from './raidCatalog.js';
 import { ensureFreshWeekInMemory, getTargetResetKey } from './weeklyReset.js';
@@ -704,10 +705,10 @@ export function applyAdminCharacterRaidConfig(
     }
   } else if (modeKey !== undefined && modeKey !== null && cleanStr(modeKey) !== '') {
     const requestedMode = normalizeModeKey(modeKey);
-    const modeDef = RAID_REQUIREMENTS[cleanRaidKey]?.modes?.[requestedMode];
-    if (!modeDef) {
+    if (!hasRaidMode(cleanRaidKey, requestedMode)) {
       return fail('INVALID_MODE', 400, 'Độ khó raid không hợp lệ.');
     }
+    const modeDef = RAID_REQUIREMENTS[cleanRaidKey].modes[requestedMode];
     const itemLevel = Number(character?.itemLevel) || 0;
     if (itemLevel < (Number(modeDef.minItemLevel) || 0)) {
       return fail(

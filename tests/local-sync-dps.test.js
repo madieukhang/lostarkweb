@@ -91,6 +91,8 @@ test('resolveDpsClassId, formatDpsNumber, formatCombatPower, and resolveDpsRaidI
   const catalog = buildLocalSyncCatalog();
   assert.equal(resolveDpsRaidInfo('kazeros', 'hard', catalog)?.label, 'Kazeros Hard');
   assert.equal(resolveDpsRaidInfo('armoche', 'hard', catalog), null);
+  assert.equal(resolveDpsRaidInfo('kazeros', 'nightmare', catalog), null);
+  assert.equal(resolveDpsRaidInfo('kazeros', 'toString', catalog), null);
   assert.equal(resolveDpsRaidInfo('horizon', 'normal', catalog)?.label, 'Horizon Lv1');
   assert.equal(resolveDpsRaidInfo('kazeros', 'solo', catalog), null);
 });

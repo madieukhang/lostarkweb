@@ -32,7 +32,7 @@ import {
   normalizeDifficulty,
 } from './diffEngine';
 import { buildPugDpsGroups } from './dpsEvaluator';
-import { useLocalSyncRuntime } from './LocalSyncRuntimeContext';
+import { DEFAULT_ENDGAME_BOSS_NAMES, useLocalSyncRuntime } from './LocalSyncRuntimeContext';
 import {
   LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY,
   useLoaLogsEntriesLookup,
@@ -69,18 +69,6 @@ const VIEW_TABS = [
 
 const AUTO_COLLAPSE_ITEM_THRESHOLD = 15;
 const AUTO_COLLAPSE_MIN_MEMBERS = 3;
-
-const DEFAULT_ENDGAME_BOSS_NAMES = [
-  'Abyss Lord Kazeros',
-  'Archdemon Kazeros',
-  'Death Incarnate Kazeros',
-  'Witch of Agony, Serca',
-  'Corvus Tul Rak',
-  'Archbishop Arcenos',
-  'Arcenos, Vanguard of Fanaticism',
-  'Belgardin, Arbiter of Death',
-  'Phaetus An Kragma',
-];
 
 function memberGroupHasAttention(group) {
   return group.items.some(

@@ -66,6 +66,14 @@ test('buildGoldOverview splits unbound/bound without double counting and preserv
               isGoldEarner: false,
               assignedRaids: {},
             },
+            {
+              id: 'c2b',
+              name: 'BelowActiveMinNonEarner',
+              class: 'Summoner',
+              itemLevel: 1705,
+              isGoldEarner: false,
+              assignedRaids: {},
+            },
           ],
         },
         {
@@ -131,7 +139,8 @@ test('buildGoldOverview splits unbound/bound without double counting and preserv
   assert.equal(mainChar.gold.earnedUnbound, 5500);
   assert.equal(mainChar.gold.remainingTotal, 21000);
 
-  // Verify anomalies detected
+  // Verify anomalies detected (1705 non-earner excluded under MIN_GOLD_RAID_ITEM_LEVEL=1710)
+  assert.equal(reg.accounts[0].eligibleNonEarnerCount, 1);
   const codes = new Set(reg.anomalies.map((a) => a.code));
   assert.equal(codes.has('under_earner_cap'), true);
   assert.equal(codes.has('manual_gold_override'), true);

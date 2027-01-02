@@ -25,7 +25,7 @@ const APPLY_BATCH_CHUNK_SIZE = 100;
 const AUTO_APPLY_DEBOUNCE_MS = 2_000;
 const MAX_SESSION_HISTORY = 60;
 
-const DEFAULT_ENDGAME_BOSS_NAMES = [
+export const DEFAULT_ENDGAME_BOSS_NAMES = Object.freeze([
   'Abyss Lord Kazeros',
   'Archdemon Kazeros',
   'Death Incarnate Kazeros',
@@ -35,7 +35,7 @@ const DEFAULT_ENDGAME_BOSS_NAMES = [
   'Arcenos, Vanguard of Fanaticism',
   'Belgardin, Arbiter of Death',
   'Phaetus An Kragma',
-];
+]);
 
 const PROBLEM_MESSAGES = {
   NOT_LOA_LOGS: 'File này không có bảng encounter_preview hoặc encounter của LOA Logs.',

@@ -182,13 +182,23 @@ test('Visibility filters (<1720, solo, hidden), 3-raid gold cap, and retired Hor
             class: 'Shadowhunter',
             itemLevel: 1785,
             assignedRaids: {
-              // 4 raids eligible at 1785; Belgardin, Serca, Kazeros have higher gold than Act 4
-              // Also set Act 4 to solo (excluded), Horizon to Level 2 retired forced include
-              armoche: { modeKey: 'solo' },
+              // Retired Act 4 excluded by catalog, hidden Kazeros excluded by visibility,
+              // Horizon Level 2 retired forced include still visible
+              armoche: { modeKey: 'hard' },
               kazeros: { modeKey: 'hard', hidden: true },
               serca: { modeKey: 'nightmare', G1: { difficulty: 'Nightmare', completedDate: doneTs }, G2: { difficulty: 'Nightmare', completedDate: doneTs } },
               horizon: { modeKey: 'hard', goldOverride: 'include', G1: { difficulty: 'Hard', completedDate: doneTs }, G2: { difficulty: 'Hard', completedDate: doneTs } },
               belgardin: { modeKey: 'nightmare' },
+            },
+          },
+          {
+            id: 'solo-char',
+            name: 'SoloAlt',
+            class: 'Artist',
+            itemLevel: 1735,
+            assignedRaids: {
+              kazeros: { modeKey: 'solo' },
+              serca: { modeKey: 'hard' },
             },
           },
         ],
@@ -199,17 +209,26 @@ test('Visibility filters (<1720, solo, hidden), 3-raid gold cap, and retired Hor
   const dto = toRaidCheckMemberDTO(userDoc, { now: now.getTime() });
   assert.ok(dto);
   const chars = dto.accounts[0].characters;
-  assert.equal(chars.length, 1);
-  assert.equal(chars[0].id, 'high-char');
-  assert.equal(chars[0].classId, 'demonic');
-  assert.equal(chars[0].role, 'dps');
+  assert.equal(chars.length, 2);
+  const mainChar = chars.find((c) => c.id === 'high-char');
+  const soloChar = chars.find((c) => c.id === 'solo-char');
+  assert.ok(mainChar);
+  assert.ok(soloChar);
+  assert.equal(mainChar.classId, 'demonic');
+  assert.equal(mainChar.role, 'dps');
 
-  const raidIds = chars[0].raids.map((r) => r.raidId);
-  // Endgame-first order; solo (armoche) & hidden (kazeros) excluded
+  const raidIds = mainChar.raids.map((r) => r.raidId);
+  // Endgame-first order; retired (armoche) & hidden (kazeros) excluded
   assert.deepEqual(raidIds, ['belgardin:nightmare', 'horizon:hard', 'serca:nightmare']);
-  const horizonRaid = chars[0].raids.find((r) => r.raidKey === 'horizon');
+  const horizonRaid = mainChar.raids.find((r) => r.raidKey === 'horizon');
   assert.equal(horizonRaid.retired, true);
   assert.equal(horizonRaid.status, 'done');
+
+  // Active raid set to solo (kazeros:solo) must still be excluded from Raid Check
+  assert.deepEqual(
+    soloChar.raids.map((r) => r.raidId),
+    ['serca:hard'],
+  );
 });
 
 test('resolveClassInfo maps support and dps class variants consistently', () => {
@@ -452,7 +471,10 @@ test('Act 4 (armoche) is retired from active catalog, pickers, and selectable li
   assert.equal(ALL_RAID_KEYS.includes('armoche'), true);
   assert.deepEqual(RAID_ORDER, ['kazeros', 'serca', 'horizon', 'belgardin']);
   assert.equal(hasRaidMode('armoche', 'hard'), false);
+  assert.equal(hasRaidMode('kazeros', 'toString'), false);
+  assert.equal(hasRaidMode('constructor', 'hard'), false);
   assert.equal(isSelectableMode('armoche', 'hard'), false);
+  assert.equal(isSelectableMode('kazeros', 'constructor'), false);
 
   const reqMap = getRaidRequirementMap();
   assert.equal(Object.hasOwn(reqMap, 'armoche_hard'), false);
