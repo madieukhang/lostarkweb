@@ -10,12 +10,13 @@ export const LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY = ['admin', 'local-sync', 'supp
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-export function useLocalSyncSnapshot() {
+export function useLocalSyncSnapshot({ enabled = true } = {}) {
   const queryClient = useQueryClient();
 
   const query = useQuery({
     queryKey: LOCAL_SYNC_SNAPSHOT_QUERY_KEY,
     queryFn: ({ signal }) => fetchLocalSyncSnapshot(signal),
+    enabled: Boolean(enabled),
     staleTime: 25_000,
     refetchOnWindowFocus: true,
   });
@@ -23,7 +24,7 @@ export function useLocalSyncSnapshot() {
   const nextResetAt = query.data?.meta?.nextResetAt;
 
   useEffect(() => {
-    if (!Number.isFinite(nextResetAt)) return undefined;
+    if (!enabled || !Number.isFinite(nextResetAt)) return undefined;
     const delayMs = nextResetAt - Date.now() + 1500;
     if (delayMs <= 0 || delayMs > MAX_TIMEOUT_MS) return undefined;
 
@@ -32,7 +33,7 @@ export function useLocalSyncSnapshot() {
     }, delayMs);
 
     return () => window.clearTimeout(timer);
-  }, [nextResetAt, queryClient]);
+  }, [enabled, nextResetAt, queryClient]);
 
   return query;
 }

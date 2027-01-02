@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { lockBodyScroll } from '@/lib/scrollLock';
+import { LocalSyncRuntimeProvider } from '../features/local-sync/LocalSyncRuntimeContext';
 import { fetchRaidCheckOverview } from '../features/raid-check/api';
 import { RAID_CHECK_QUERY_KEY } from '../features/raid-check/queries';
 import { fetchSyncHealthOverview } from '../features/sync-health/api';
@@ -35,6 +36,7 @@ import { adminFetch } from '../lib/http';
 import { useAdminPreferences } from '../lib/preferences';
 import { ADMIN_ROUTES } from '../registry';
 import AdminCommandPalette from './AdminCommandPalette';
+import LocalSyncTopbarIndicator from './LocalSyncTopbarIndicator';
 import PersonalRaidDrawer from './PersonalRaidDrawer';
 import PersonalRaidWidget from './PersonalRaidWidget';
 import { computePersonalRaidSummary, findManagerMember } from './personalRaidSummary';
@@ -343,8 +345,11 @@ export default function AdminLayout() {
     }
   };
 
+  const managerDiscordId = manager?.sub || manager?.discordId || '';
+
   return (
-    <div className="flex min-h-screen bg-[#09090b] text-zinc-100">
+    <LocalSyncRuntimeProvider managerDiscordId={managerDiscordId}>
+      <div className="flex min-h-screen bg-[#09090b] text-zinc-100">
       {/* Desktop Collapsible Sidebar / Icon Rail (NO overflow-hidden on root flex!) */}
       <aside
         className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-white/10 bg-[#0b0b0f]/95 transition-[width] duration-200 ease-out md:flex ${
@@ -637,6 +642,8 @@ export default function AdminLayout() {
             </div>
 
             <div className="flex items-center gap-2">
+              <LocalSyncTopbarIndicator />
+
               {/* Font Scale Segmented Control (Desktop) */}
               <div
                 role="radiogroup"
@@ -873,6 +880,7 @@ export default function AdminLayout() {
         onRefresh={() => refetchRaidCheck()}
         onClose={() => setPersonalDrawerOpen(false)}
       />
-    </div>
+      </div>
+    </LocalSyncRuntimeProvider>
   );
 }

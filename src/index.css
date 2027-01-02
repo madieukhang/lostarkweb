@@ -415,6 +415,7 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .bg-red-500\/15,
 .admin-root[data-admin-theme="light"] .bg-red-500\/20,
 .admin-root[data-admin-theme="light"] .bg-red-600\/25 { background-color: #fef2f2; }
+.admin-root[data-admin-theme="light"] .hover\:bg-red-500\/20:hover,
 .admin-root[data-admin-theme="light"] .hover\:bg-red-500\/30:hover { background-color: #fee2e2; }
 .admin-root[data-admin-theme="light"] .border-red-400\/40,
 .admin-root[data-admin-theme="light"] .border-red-500\/25,
@@ -448,6 +449,7 @@ body[data-admin-active="true"][data-admin-theme="graphite"] [data-radix-popper-c
 .admin-root[data-admin-theme="light"] .text-sky-200,
 .admin-root[data-admin-theme="light"] .text-sky-300 { color: #0369a1; }
 .admin-root[data-admin-theme="light"] .bg-sky-500\/10,
+.admin-root[data-admin-theme="light"] .bg-sky-500\/12,
 .admin-root[data-admin-theme="light"] .bg-sky-500\/15 { background-color: #f0f9ff; }
 .admin-root[data-admin-theme="light"] .hover\:bg-sky-500\/15:hover { background-color: #e0f2fe; }
 .admin-root[data-admin-theme="light"] .border-sky-500\/30,
@@ -465,6 +467,8 @@ body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-cont
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-zinc-950\/80,
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-zinc-950\/70,
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-zinc-950\/60,
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-zinc-950\/50,
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-zinc-950\/40,
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-zinc-900 {
   background-color: #f1f5f9;
 }
@@ -492,12 +496,16 @@ body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-cont
   background-color: #e2e8f0;
 }
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .hover\:text-white:hover:not(.bg-violet-600),
-body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .hover\:text-zinc-100:hover {
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .hover\:text-zinc-100:hover,
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .hover\:text-zinc-200:hover {
   color: #0f172a;
 }
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-violet-600,
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-violet-600 * {
   color: #ffffff;
+}
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .hover\:bg-violet-500:hover {
+  background-color: #8b5cf6;
 }
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-violet-100,
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-violet-200,
@@ -508,7 +516,8 @@ body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-cont
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .border-violet-500\/30,
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .border-violet-400\/40 { border-color: #c4b5fd; }
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-red-200,
-body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-red-300 { color: #b91c1c; }
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-red-300,
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-red-400 { color: #b91c1c; }
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-red-500\/10,
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-red-500\/15 { background-color: #fef2f2; }
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .border-red-500\/30 { border-color: #fecaca; }
@@ -517,8 +526,13 @@ body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-cont
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-amber-400\/10,
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-amber-400\/15 { background-color: #fffbeb; }
 body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .border-amber-400\/40 { border-color: #fcd34d; }
-body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-emerald-300 { color: #047857; }
-body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-emerald-500\/10 { background-color: #ecfdf5; }
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-emerald-300,
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .text-emerald-400 { color: #047857; }
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-emerald-500\/10,
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-emerald-500\/15,
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .bg-emerald-500\/25 { background-color: #ecfdf5; }
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .border-emerald-500\/30,
+body[data-admin-active="true"][data-admin-theme="light"] [data-radix-popper-content-wrapper] .border-emerald-500\/50 { border-color: #a7f3d0; }
 
 .admin-root .admin-ring-arc {
   transition:

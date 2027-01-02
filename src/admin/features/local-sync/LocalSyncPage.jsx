@@ -16,8 +16,6 @@ import {
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -30,30 +28,21 @@ import MemberClearList from './components/MemberClearList';
 import SupportPugPanel from './components/SupportPugPanel';
 import {
   buildCatalogIndexes,
-  computeAdminLocalSyncView,
-  computeWeeklyResetStartMs,
   getRaidGateForBoss,
   normalizeDifficulty,
 } from './diffEngine';
 import { buildPugDpsGroups } from './dpsEvaluator';
+import { useLocalSyncRuntime } from './LocalSyncRuntimeContext';
 import {
   LOCAL_SYNC_SUPPORT_LOOKUP_QUERY_KEY,
   useLoaLogsEntriesLookup,
-  useLocalSyncApplyMutation,
-  useLocalSyncSnapshot,
 } from './queries';
 import { hasEligibleDpsPreviewRow, queryDpsPugCandidates } from './sqlite/dpsQuery';
-import { runWeeklyEncounterQuery } from './sqlite/encounterQuery';
 import {
-  createFileChangeMonitor,
   createLatestOnlyRunner,
   fileRevisionKey,
-  readFileHandleSnapshot,
-  readFileRevision,
-  sameFileRevision,
 } from './sqlite/fileChangeMonitor';
-import { clearHandle, saveHandle, tryRestoreForUser } from './sqlite/filePersistence';
-import { openReadonlySqlite, warmupSqliteRuntime } from './sqlite/sqliteRuntime';
+import { openReadonlySqlite } from './sqlite/sqliteRuntime';
 import {
   hasEligibleSupportPreviewRow,
   querySupportBuffCandidates,
@@ -78,11 +67,22 @@ const VIEW_TABS = [
   { id: 'dps', label: 'DPS PUG', Icon: Flame },
 ];
 
-const APPLY_BATCH_CHUNK_SIZE = 100;
-const AUTO_APPLY_DEBOUNCE_MS = 2_000;
-const MAX_SESSION_HISTORY = 60;
 const AUTO_COLLAPSE_ITEM_THRESHOLD = 15;
 const AUTO_COLLAPSE_MIN_MEMBERS = 3;
+
+const DEFAULT_ENDGAME_BOSS_NAMES = [
+  'Brelshaza, Ember in the Ashes',
+  'Armoche, Sentinel of the Abyss',
+  'Abyss Lord Kazeros',
+  'Archdemon Kazeros',
+  'Death Incarnate Kazeros',
+  'Witch of Agony, Serca',
+  'Corvus Tul Rak',
+  'Archbishop Arcenos',
+  'Arcenos, Vanguard of Fanaticism',
+  'Belgardin, Arbiter of Death',
+  'Phaetus An Kragma',
+];
 
 function memberGroupHasAttention(group) {
   return group.items.some(
@@ -105,67 +105,63 @@ function isEncounterCardExpanded(enc, collapsedMap) {
   return true;
 }
 
-function makeAutoSuppressionKey(clientKey, gate) {
-  return `${clientKey}:${gate || ''}`;
-}
-
-const DEFAULT_ENDGAME_BOSS_NAMES = [
-  'Brelshaza, Ember in the Ashes',
-  'Armoche, Sentinel of the Abyss',
-  'Abyss Lord Kazeros',
-  'Archdemon Kazeros',
-  'Death Incarnate Kazeros',
-  'Witch of Agony, Serca',
-  'Corvus Tul Rak',
-  'Archbishop Arcenos',
-  'Arcenos, Vanguard of Fanaticism',
-  'Belgardin, Arbiter of Death',
-  'Phaetus An Kragma',
-];
-
-const PROBLEM_MESSAGES = {
-  NOT_LOA_LOGS: 'File này không có bảng encounter_preview hoặc encounter của LOA Logs.',
-  SCHEMA_UNSUPPORTED: 'Cấu trúc bảng SQLite trong file này chưa được hỗ trợ.',
-};
-
 export default function LocalSyncPage() {
-  const outletContext = useOutletContext();
-  const managerDiscordId =
-    outletContext?.manager?.sub || outletContext?.manager?.discordId || '';
-
   const queryClient = useQueryClient();
   const {
-    data: snapshotRes,
-    isLoading: snapshotLoading,
-    isFetching: snapshotFetching,
-    isError: snapshotError,
-    error: snapshotErrObj,
-    refetch: refetchSnapshot,
-  } = useLocalSyncSnapshot();
-  const { data: autoListRes } = useAutoListOverview();
-  const { mutateAsync: applyBatchAsync, isPending: isApplying } = useLocalSyncApplyMutation();
+    activateRuntime,
+    snapshot,
+    snapshotLoading,
+    snapshotError,
+    snapshotErrObj,
+    refetchSnapshot,
+    weekStartMs,
+    selectedFile,
+    fileHandle,
+    revision,
+    pendingRestore,
+    isWatching,
+    isScanning,
+    observerActive,
+    lastScanAt,
+    sourceTable,
+    truncated,
+    scanError,
+    rawRows,
+    fileSessionSeq,
+    view,
+    selectedKeys,
+    selectionStats,
+    autoApplyEnabled,
+    autoScheduled,
+    autoEligibleCount,
+    isApplying,
+    sessionHistory,
+    clearSessionHistory,
+    handleFileSelected,
+    handlePickFileFsa,
+    handleReconnectSaved,
+    handleRescan,
+    handleDisconnect,
+    handleToggleWatch,
+    handleToggleAutoApply,
+    handleToggleKey,
+    handleSelectMemberNew,
+    handleClearMember,
+    handleSelectAllNew,
+    handleClearAllSelection,
+    handleApplySelected,
+  } = useLocalSyncRuntime();
 
-  const snapshot = snapshotRes?.data || null;
+  const { data: autoListRes } = useAutoListOverview();
   const whitelistConfig = autoListRes?.data?.whitelistConfig || null;
   const blacklistConfig = autoListRes?.data?.blacklistConfig || null;
-  const resetKey = snapshotRes?.meta?.resetKey || '';
-  const weekStartMs = snapshotRes?.meta?.weekStartMs || computeWeeklyResetStartMs();
 
-  // File & Live Watch state
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [fileHandle, setFileHandle] = useState(null);
-  const [revision, setRevision] = useState(null);
-  const [pendingRestore, setPendingRestore] = useState(null);
-  const [isWatching, setIsWatching] = useState(true);
-  const [isScanning, setIsScanning] = useState(false);
-  const [observerActive, setObserverActive] = useState(false);
-  const [lastScanAt, setLastScanAt] = useState(null);
-  const [sourceTable, setSourceTable] = useState('');
-  const [truncated, setTruncated] = useState(false);
-  const [scanError, setScanError] = useState('');
-  const [rawRows, setRawRows] = useState([]);
+  // Activate background Local Sync runtime on first visit to /admin/local-sync
+  useEffect(() => {
+    activateRuntime();
+  }, [activateRuntime]);
 
-  // View & Filter state
+  // Page-local View & Filter state
   const [activeTab, setActiveTab] = useState('member');
   const [statusFilter, setStatusFilter] = useState('actionable');
   const [raidFilter, setRaidFilter] = useState('');
@@ -175,16 +171,6 @@ export default function LocalSyncPage() {
   const [memberCollapsedMap, setMemberCollapsedMap] = useState(() => new Map());
   const [partyCollapsedMap, setPartyCollapsedMap] = useState(() => new Map());
   const [hidePugs, setHidePugs] = useState(true);
-
-  // Non-destructive manual overrides so Live Watch refreshes auto-pick newly
-  // arriving defaultSelected=true clears without resetting Admin's manual toggles.
-  const [userUncheckedNewKeys, setUserUncheckedNewKeys] = useState(() => new Set());
-  const [userCheckedOverrideKeys, setUserCheckedOverrideKeys] = useState(() => new Set());
-  const [autoApplyEnabled, setAutoApplyEnabled] = useState(false);
-  const [autoSuppressedKeys, setAutoSuppressedKeys] = useState(() => new Set());
-  const [autoScheduled, setAutoScheduled] = useState(false);
-  const [sessionHistory, setSessionHistory] = useState([]);
-  const [liveScanSeq, setLiveScanSeq] = useState(0);
 
   // Lazy PUG Support buff extraction state (runs only when tab "Support PUG" is opened)
   const [supportCandidates, setSupportCandidates] = useState([]);
@@ -201,25 +187,26 @@ export default function LocalSyncPage() {
   const [dpsHasEligible, setDpsHasEligible] = useState(false);
   const [dpsHasNdpsColumn, setDpsHasNdpsColumn] = useState(true);
 
-  const monitorRef = useRef(null);
-  const fileHandleRef = useRef(null);
-  const fileRef = useRef(null);
   const isMountedRef = useRef(true);
-  const applyInFlightRef = useRef(false);
-  const weekStartMsRef = useRef(weekStartMs);
-  const prevWeekStartMsRef = useRef(weekStartMs);
+  const fileRef = useRef(selectedFile);
   const bossNamesRef = useRef(DEFAULT_ENDGAME_BOSS_NAMES);
   const catalogRef = useRef(snapshot?.catalog || null);
-  const lastLiveRefetchRef = useRef(0);
-  const prevNewCountRef = useRef(null);
-  const lastNotifiedScanSeqRef = useRef(0);
   const lastSupportScanKeyRef = useRef('');
   const lastDpsScanKeyRef = useRef('');
   const statusPillRefs = useRef([]);
 
   useEffect(() => {
-    weekStartMsRef.current = weekStartMs;
-  }, [weekStartMs]);
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      supportScanRunnerRef.current?.invalidate();
+      dpsScanRunnerRef.current?.invalidate();
+    };
+  }, []);
+
+  useEffect(() => {
+    fileRef.current = selectedFile;
+  }, [selectedFile]);
 
   useEffect(() => {
     catalogRef.current = snapshot?.catalog || null;
@@ -232,50 +219,26 @@ export default function LocalSyncPage() {
     }
   }, [snapshot?.catalog?.bossToRaidGate]);
 
+  // Reset page-local PUG caches & accordion states whenever a new file is selected or disconnected
   useEffect(() => {
-    fileHandleRef.current = fileHandle;
-  }, [fileHandle]);
-
-  useEffect(() => {
-    fileRef.current = selectedFile;
-  }, [selectedFile]);
-
-  const scanRunnerRef = useRef(null);
-  if (!scanRunnerRef.current) {
-    scanRunnerRef.current = createLatestOnlyRunner(async ({ file, handle, rev }, context) => {
-      const checkSuperseded = () => {
-        if (context?.signal?.aborted || !context.isCurrent() || !isMountedRef.current) {
-          const err = new Error('scan superseded');
-          err.name = 'AbortError';
-          throw err;
-        }
-      };
-
-      checkSuperseded();
-      const queryResult = await openReadonlySqlite(
-        file,
-        (sqlite3, db) =>
-          runWeeklyEncounterQuery(sqlite3, db, {
-            weekStartMs: weekStartMsRef.current,
-            bossNames: bossNamesRef.current,
-            checkSuperseded,
-          }),
-        { checkSuperseded },
-      );
-
-      checkSuperseded();
-
-      // Verify FSA handle wasn't modified mid-scan
-      if (handle && handle === fileHandleRef.current) {
-        const latest = await readFileHandleSnapshot(handle).catch(() => null);
-        if (latest && !sameFileRevision(rev, latest.revision)) {
-          return { stale: true, latest };
-        }
-      }
-
-      return { queryResult, file, rev };
-    });
-  }
+    setMemberCollapsedMap(new Map());
+    setPartyCollapsedMap(new Map());
+    supportScanRunnerRef.current?.invalidate();
+    lastSupportScanKeyRef.current = '';
+    setSupportCandidates([]);
+    setSupportScanError('');
+    setSupportUnsupportedReason('');
+    setSupportHasEligible(false);
+    setIsSupportScanning(false);
+    dpsScanRunnerRef.current?.invalidate();
+    lastDpsScanKeyRef.current = '';
+    setDpsCandidates([]);
+    setDpsScanError('');
+    setDpsUnsupportedReason('');
+    setDpsHasEligible(false);
+    setDpsHasNdpsColumn(true);
+    setIsDpsScanning(false);
+  }, [fileSessionSeq]);
 
   const supportScanRunnerRef = useRef(null);
   if (!supportScanRunnerRef.current) {
@@ -445,284 +408,6 @@ export default function LocalSyncPage() {
     [lastScanAt, rawRows, revision, snapshot?.catalog, weekStartMs],
   );
 
-  const runScan = useCallback(async (file, handle, knownRev = null, { fromLiveWatch = false } = {}) => {
-    if (!file || !isMountedRef.current) return;
-    setIsScanning(true);
-    setScanError('');
-    try {
-      const rev = knownRev || (await readFileRevision(file));
-      if (!isMountedRef.current) return;
-      setSelectedFile(file);
-      setRevision(rev);
-
-      // Fast-reject non-SQLite files before downloading the ~2 MB wa-sqlite WASM binary.
-      if (!rev.sqlite) {
-        setRawRows([]);
-        setSourceTable('');
-        setTruncated(false);
-        setScanError('File đã chọn không phải cơ sở dữ liệu SQLite hợp lệ (encounters.db).');
-        setIsScanning(false);
-        return;
-      }
-
-      const outcome = await scanRunnerRef.current.request({ file, handle, rev });
-      if (!isMountedRef.current || outcome?.status !== 'completed') return;
-
-      if (outcome.result?.stale && outcome.result.latest) {
-        void runScan(outcome.result.latest.file, handle, outcome.result.latest.revision, { fromLiveWatch });
-        return;
-      }
-
-      const qr = outcome.result?.queryResult;
-      if (qr?.kind === 'problem') {
-        setRawRows([]);
-        setSourceTable('');
-        setTruncated(false);
-        setScanError(PROBLEM_MESSAGES[qr.code] || 'Không thể đọc file encounters.db.');
-      } else if (qr?.kind === 'none') {
-        if (fromLiveWatch) setLiveScanSeq((seq) => seq + 1);
-        setRawRows([]);
-        setSourceTable(qr.table || '');
-        setTruncated(false);
-        setLastScanAt(Date.now());
-      } else if (qr?.kind === 'rows') {
-        if (fromLiveWatch) setLiveScanSeq((seq) => seq + 1);
-        setRawRows(qr.rows);
-        setSourceTable(qr.table || '');
-        setTruncated(Boolean(qr.truncated));
-        setLastScanAt(Date.now());
-      }
-      monitorRef.current?.setBaseline(rev);
-    } catch (err) {
-      if (err?.name === 'AbortError' || !isMountedRef.current) return;
-      console.error('[admin/local-sync] scan failed:', err);
-      setScanError(err?.message || 'Lỗi khi đọc file encounters.db.');
-    } finally {
-      if (isMountedRef.current && scanRunnerRef.current?.isIdle()) {
-        setIsScanning(false);
-      }
-    }
-  }, []);
-
-  const stopMonitor = useCallback(() => {
-    monitorRef.current?.stop();
-    monitorRef.current = null;
-    setObserverActive(false);
-  }, []);
-
-  const startMonitor = useCallback(
-    (handle, baselineRev) => {
-      stopMonitor();
-      if (!handle) return;
-      const monitor = createFileChangeMonitor({
-        handle,
-        onChange: (snap) => {
-          if (!isMountedRef.current) return;
-          void runScan(snap.file, handle, snap.revision, { fromLiveWatch: true });
-          const now = Date.now();
-          if (now - lastLiveRefetchRef.current >= 3000) {
-            lastLiveRefetchRef.current = now;
-            void refetchSnapshot();
-          }
-        },
-        onStatus: (info) => {
-          if (!isMountedRef.current) return;
-          if (info.type === 'observer') setObserverActive(Boolean(info.active));
-        },
-      });
-      monitor.start({ baselineRevision: baselineRev });
-      monitorRef.current = monitor;
-    },
-    [refetchSnapshot, runScan, stopMonitor],
-  );
-
-  // Warm up SQLite WASM & try restoring saved FSA handle
-  useEffect(() => {
-    isMountedRef.current = true;
-    warmupSqliteRuntime();
-
-    if (managerDiscordId) {
-      void tryRestoreForUser(managerDiscordId).then(async (restored) => {
-        if (!isMountedRef.current || !restored) return;
-        if (restored.granted) {
-          try {
-            const snap = await readFileHandleSnapshot(restored.handle);
-            if (!isMountedRef.current) return;
-            setFileHandle(restored.handle);
-            setIsWatching(true);
-            setRevision(null);
-            await runScan(snap.file, restored.handle, snap.revision);
-          } catch {
-            setPendingRestore(restored);
-          }
-        } else {
-          setPendingRestore(restored);
-        }
-      });
-    }
-
-    return () => {
-      isMountedRef.current = false;
-      stopMonitor();
-      scanRunnerRef.current?.invalidate();
-      supportScanRunnerRef.current?.invalidate();
-      dpsScanRunnerRef.current?.invalidate();
-    };
-  }, [managerDiscordId, runScan, stopMonitor]);
-
-  // Single source of truth for FileChangeMonitor lifecycle.
-  // Starts only after a valid SQLite baseline revision exists and respects pause state.
-  useEffect(() => {
-    if (fileHandle && isWatching && revision?.sqlite) {
-      if (!monitorRef.current) {
-        startMonitor(fileHandle, revision);
-      }
-    } else if (monitorRef.current) {
-      stopMonitor();
-    }
-  }, [fileHandle, isWatching, revision, startMonitor, stopMonitor]);
-
-  // Re-scan SQLite if weekly reset boundary rolls over while tab stays open
-  useEffect(() => {
-    if (prevWeekStartMsRef.current !== weekStartMs) {
-      prevWeekStartMsRef.current = weekStartMs;
-      if (fileRef.current) {
-        void runScan(fileRef.current, fileHandleRef.current, null);
-      }
-    }
-  }, [runScan, weekStartMs]);
-
-  const handleFileSelected = useCallback(
-    async (file, handle = null) => {
-      stopMonitor();
-      setPendingRestore(null);
-      setRevision(null);
-      setFileHandle(handle);
-      setIsWatching(Boolean(handle));
-      setUserUncheckedNewKeys(new Set());
-      setUserCheckedOverrideKeys(new Set());
-      setMemberCollapsedMap(new Map());
-      setPartyCollapsedMap(new Map());
-      setAutoSuppressedKeys(new Set());
-      setAutoScheduled(false);
-      prevNewCountRef.current = null;
-      lastNotifiedScanSeqRef.current = 0;
-      setLiveScanSeq(0);
-      supportScanRunnerRef.current?.invalidate();
-      lastSupportScanKeyRef.current = '';
-      setSupportCandidates([]);
-      setSupportScanError('');
-      setSupportUnsupportedReason('');
-      setSupportHasEligible(false);
-      dpsScanRunnerRef.current?.invalidate();
-      lastDpsScanKeyRef.current = '';
-      setDpsCandidates([]);
-      setDpsScanError('');
-      setDpsUnsupportedReason('');
-      setDpsHasEligible(false);
-      setDpsHasNdpsColumn(true);
-      if (handle && managerDiscordId) {
-        await saveHandle({ discordId: managerDiscordId, handle, fileName: file.name });
-      }
-      const rev = await readFileRevision(file).catch(() => null);
-      await runScan(file, handle, rev);
-    },
-    [managerDiscordId, runScan, stopMonitor],
-  );
-
-  const handlePickFileFsa = useCallback(async () => {
-    try {
-      const [handle] = await window.showOpenFilePicker({
-        id: 'loa-logs-encounters',
-        multiple: false,
-        types: [
-          {
-            description: 'SQLite Database',
-            accept: { 'application/x-sqlite3': ['.db', '.sqlite', '.sqlite3'] },
-          },
-        ],
-      });
-      if (!handle) return;
-      const file = await handle.getFile();
-      await handleFileSelected(file, handle);
-    } catch (err) {
-      if (err?.name === 'AbortError') return;
-      toast.error('Không thể mở file đã chọn.');
-    }
-  }, [handleFileSelected]);
-
-  const handleReconnectSaved = useCallback(async () => {
-    if (!pendingRestore?.handle) return;
-    try {
-      const perm = await pendingRestore.handle.requestPermission({ mode: 'read' });
-      if (perm !== 'granted') {
-        toast.error('Cần cấp quyền đọc file để bật Live Watch.');
-        return;
-      }
-      const file = await pendingRestore.handle.getFile();
-      await handleFileSelected(file, pendingRestore.handle);
-    } catch {
-      toast.error('File cũ không còn truy cập được. Vui lòng chọn lại.');
-      setPendingRestore(null);
-      await clearHandle();
-    }
-  }, [handleFileSelected, pendingRestore]);
-
-  const handleRescan = useCallback(async () => {
-    if (fileHandleRef.current) {
-      try {
-        const snap = await readFileHandleSnapshot(fileHandleRef.current);
-        await runScan(snap.file, fileHandleRef.current, snap.revision);
-      } catch {
-        toast.error('Không thể đọc lại file từ đĩa.');
-      }
-    } else if (fileRef.current) {
-      await runScan(fileRef.current, null, null);
-    }
-    void refetchSnapshot();
-  }, [refetchSnapshot, runScan]);
-
-  const handleDisconnect = useCallback(async () => {
-    stopMonitor();
-    scanRunnerRef.current?.invalidate();
-    setSelectedFile(null);
-    setFileHandle(null);
-    setRevision(null);
-    setRawRows([]);
-    setSourceTable('');
-    setTruncated(false);
-    setScanError('');
-    setLastScanAt(null);
-    setPendingRestore(null);
-    setUserUncheckedNewKeys(new Set());
-    setUserCheckedOverrideKeys(new Set());
-    setMemberCollapsedMap(new Map());
-    setPartyCollapsedMap(new Map());
-    setAutoApplyEnabled(false);
-    setAutoSuppressedKeys(new Set());
-    setAutoScheduled(false);
-    setSessionHistory([]);
-    prevNewCountRef.current = null;
-    lastNotifiedScanSeqRef.current = 0;
-    setLiveScanSeq(0);
-    supportScanRunnerRef.current?.invalidate();
-    lastSupportScanKeyRef.current = '';
-    setSupportCandidates([]);
-    setSupportScanError('');
-    setSupportUnsupportedReason('');
-    setSupportHasEligible(false);
-    setIsSupportScanning(false);
-    dpsScanRunnerRef.current?.invalidate();
-    lastDpsScanKeyRef.current = '';
-    setDpsCandidates([]);
-    setDpsScanError('');
-    setDpsUnsupportedReason('');
-    setDpsHasEligible(false);
-    setDpsHasNdpsColumn(true);
-    setIsDpsScanning(false);
-    await clearHandle();
-  }, [stopMonitor]);
-
   // Trigger lazy PUG Support buff extraction only when Tab 3 is active
   useEffect(() => {
     if (activeTab !== 'support' || !selectedFile || !revision?.sqlite || isScanning) return;
@@ -742,7 +427,6 @@ export default function LocalSyncPage() {
     [snapshot],
   );
 
-  // Unique PUG support names (guild members excluded) for MongoDB list cross-check
   const pugSupportLookupNames = useMemo(() => {
     if (supportCandidates.length === 0) return [];
     const seen = new Set();
@@ -757,7 +441,6 @@ export default function LocalSyncPage() {
     return out;
   }, [registeredCharNameSet, supportCandidates]);
 
-  // Unique PUG DPS names (guild members excluded) for MongoDB list cross-check
   const pugDpsLookupNames = useMemo(() => {
     if (dpsCandidates.length === 0) return [];
     const seen = new Set();
@@ -864,32 +547,6 @@ export default function LocalSyncPage() {
     return { groups, summary };
   }, [pugSupportView, raidFilter, searchQuery]);
 
-  // Compute diff & both views
-  const view = useMemo(
-    () =>
-      computeAdminLocalSyncView({
-        rawRows,
-        snapshot,
-        catalog: snapshot?.catalog,
-        weekStartMs,
-      }),
-    [rawRows, snapshot, weekStartMs],
-  );
-
-  // Toast feedback strictly tied to `liveScanSeq` so unrelated snapshot updates never misfire.
-  useEffect(() => {
-    if (!selectedFile) return;
-    const currentNew = view.summary.newCount;
-    if (liveScanSeq > lastNotifiedScanSeqRef.current) {
-      lastNotifiedScanSeqRef.current = liveScanSeq;
-      if (prevNewCountRef.current !== null && currentNew > prevNewCountRef.current) {
-        const diff = currentNew - prevNewCountRef.current;
-        toast.info(`Live Watch: phát hiện +${diff} clear mới từ encounters.db`);
-      }
-    }
-    prevNewCountRef.current = currentNew;
-  }, [liveScanSeq, selectedFile, view.summary.newCount]);
-
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const pendingNew = selectedFile ? view.summary.newCount : 0;
@@ -898,86 +555,6 @@ export default function LocalSyncPage() {
         ? `(${pendingNew}) Local Log Sync · LA Admin`
         : 'Local Log Sync · LA Admin';
   }, [selectedFile, view.summary.newCount]);
-
-  // Derive active selection Set cleanly respecting item.defaultSelected
-  const selectedKeys = useMemo(() => {
-    const set = new Set();
-    for (const [key, item] of view.itemsByKey.entries()) {
-      if (item.status !== 'new' && item.status !== 'conflict') continue;
-      if (item.defaultSelected) {
-        if (!userUncheckedNewKeys.has(key)) set.add(key);
-      } else if (userCheckedOverrideKeys.has(key)) {
-        set.add(key);
-      }
-    }
-    return set;
-  }, [userCheckedOverrideKeys, userUncheckedNewKeys, view.itemsByKey]);
-
-  const handleToggleKey = useCallback((item) => {
-    if (!item || (item.status !== 'new' && item.status !== 'conflict')) return;
-    if (item.defaultSelected) {
-      setUserUncheckedNewKeys((prev) => {
-        const next = new Set(prev);
-        if (next.has(item.clientKey)) next.delete(item.clientKey);
-        else next.add(item.clientKey);
-        return next;
-      });
-    } else {
-      setUserCheckedOverrideKeys((prev) => {
-        const next = new Set(prev);
-        if (next.has(item.clientKey)) next.delete(item.clientKey);
-        else next.add(item.clientKey);
-        return next;
-      });
-    }
-  }, []);
-
-  const handleSelectMemberNew = useCallback(
-    (keys) => {
-      setUserUncheckedNewKeys((prev) => {
-        const next = new Set(prev);
-        for (const k of keys) next.delete(k);
-        return next;
-      });
-      setUserCheckedOverrideKeys((prev) => {
-        const next = new Set(prev);
-        for (const k of keys) {
-          const item = view.itemsByKey.get(k);
-          if (item && item.status === 'new' && item.isFullClear !== false && !item.defaultSelected && !item.duplicateNameWarning && !item.supersededByModeLabel) {
-            next.add(k);
-          }
-        }
-        return next;
-      });
-    },
-    [view.itemsByKey],
-  );
-
-  const handleClearMember = useCallback((keys) => {
-    setUserUncheckedNewKeys((prev) => {
-      const next = new Set(prev);
-      for (const k of keys) next.add(k);
-      return next;
-    });
-    setUserCheckedOverrideKeys((prev) => {
-      const next = new Set(prev);
-      for (const k of keys) next.delete(k);
-      return next;
-    });
-  }, []);
-
-  const handleSelectAllNew = useCallback(() => {
-    setUserUncheckedNewKeys(new Set());
-  }, []);
-
-  const handleClearAllSelection = useCallback(() => {
-    const allDefaultNew = [];
-    for (const [k, item] of view.itemsByKey.entries()) {
-      if (item.defaultSelected) allDefaultNew.push(k);
-    }
-    setUserUncheckedNewKeys(new Set(allDefaultNew));
-    setUserCheckedOverrideKeys(new Set());
-  }, [view.itemsByKey]);
 
   // Raid filter options from catalog
   const raidOptions = useMemo(() => {
@@ -1116,342 +693,6 @@ export default function LocalSyncPage() {
     });
   }, [allPartiesCollapsed, filteredEncounters]);
 
-  // Summary of selected items for the sticky apply footer
-  const selectionStats = useMemo(() => {
-    let newCount = 0;
-    let overwriteCount = 0;
-    const memberIds = new Set();
-    const items = [];
-    for (const key of selectedKeys) {
-      const item = view.itemsByKey.get(key);
-      if (!item) continue;
-      if (item.status === 'new') newCount += 1;
-      else if (item.status === 'conflict') overwriteCount += 1;
-      memberIds.add(item.discordId);
-      items.push({
-        clientKey: item.clientKey,
-        discordId: item.discordId,
-        accountKey: item.accountKey,
-        accountName: item.accountName,
-        characterId: item.characterId,
-        characterName: item.characterName,
-        raidKey: item.raidKey,
-        modeKey: item.modeKey,
-        gate: item.gate,
-        clearedAt: item.clearedAt || 0,
-        allowModeOverwrite: item.status === 'conflict',
-      });
-    }
-    return { total: items.length, newCount, overwriteCount, memberCount: memberIds.size, items };
-  }, [selectedKeys, view.itemsByKey]);
-
-  const memberNameById = useMemo(() => {
-    const map = new Map();
-    for (const member of snapshot?.members || []) {
-      if (member?.discordId) {
-        map.set(member.discordId, member.displayName || member.username || member.discordId);
-      }
-    }
-    for (const group of view.memberGroups || []) {
-      if (group?.discordId && !map.has(group.discordId)) {
-        map.set(group.discordId, group.displayName || group.username || group.discordId);
-      }
-    }
-    return map;
-  }, [snapshot?.members, view.memberGroups]);
-
-  const autoEligibleItems = useMemo(() => {
-    const out = [];
-    for (const item of selectionStats.items) {
-      const sourceItem = view.itemsByKey.get(item.clientKey);
-      if (!sourceItem) continue;
-      if (sourceItem.status !== 'new') continue;
-      if (!sourceItem.defaultSelected) continue;
-      if (sourceItem.isFullClear === false) continue;
-      if (sourceItem.duplicateNameWarning) continue;
-      if (sourceItem.supersededByModeLabel) continue;
-      if (autoSuppressedKeys.has(makeAutoSuppressionKey(item.clientKey, item.gate))) continue;
-      out.push({ ...item, allowModeOverwrite: false });
-    }
-    return out;
-  }, [autoSuppressedKeys, selectionStats.items, view.itemsByKey]);
-
-  const handleToggleAutoApply = useCallback(() => {
-    const next = !autoApplyEnabled;
-    setAutoApplyEnabled(next);
-    if (next) {
-      setAutoSuppressedKeys(new Set());
-      toast.info('Đã bật Tự động ghi (chỉ áp dụng clear mới đã đủ gate sau 2 giây).');
-    } else {
-      setAutoScheduled(false);
-    }
-  }, [autoApplyEnabled]);
-
-  const executeApplyBatch = useCallback(
-    async (items, { source = 'manual' } = {}) => {
-      if (items.length === 0 || applyInFlightRef.current || isApplying) return;
-      applyInFlightRef.current = true;
-
-      try {
-        const chunks = [];
-        for (let i = 0; i < items.length; i += APPLY_BATCH_CHUNK_SIZE) {
-          chunks.push(items.slice(i, i + APPLY_BATCH_CHUNK_SIZE));
-        }
-
-        const gateByClientKey = new Map(items.map((it) => [it.clientKey, it.gate || '']));
-        let appliedCount = 0;
-        let overwrittenCount = 0;
-        let skippedCount = 0;
-        let failedCount = 0;
-        let hasWeekRolledOver = false;
-        const touchedMemberIds = new Set();
-        const appliedKeySet = new Set();
-        const suppressedKeySet = new Set();
-        const batchAppliedEntries = [];
-        let chunkError = null;
-
-        for (let idx = 0; idx < chunks.length; idx += 1) {
-          const chunk = chunks[idx];
-          try {
-            const res = await applyBatchAsync({
-              items: chunk,
-              expectedResetKey: resetKey,
-            });
-            const appliedList = res?.data?.applied || [];
-            const skippedList = res?.data?.skipped || [];
-            const failedList = res?.data?.failed || [];
-            const s = res?.data?.summary || {};
-            const appliedAt = Date.now();
-            appliedCount += s.appliedCount || appliedList.length;
-            overwrittenCount += s.overwrittenCount || 0;
-            skippedCount += s.skippedCount || 0;
-            failedCount += s.failedCount || 0;
-            for (const a of appliedList) {
-              if (a.discordId) touchedMemberIds.add(a.discordId);
-              for (const k of a.clientKeys || []) appliedKeySet.add(k);
-              batchAppliedEntries.push({
-                id: `${appliedAt}:${a.discordId || ''}:${a.characterName || ''}:${a.raidKey || ''}:${a.gate || ''}:${Math.random().toString(36).slice(2, 7)}`,
-                discordId: a.discordId || '',
-                memberName: memberNameById.get(a.discordId) || a.discordId || '',
-                characterName: a.characterName || '',
-                raidLabel: a.raidLabel || a.raidKey || '',
-                modeLabel: a.modeLabel || a.modeKey || '',
-                gate: a.gate || '',
-                overwroteMode: Boolean(a.overwroteMode),
-                source,
-                appliedAt,
-              });
-            }
-            for (const sk of skippedList) {
-              for (const k of sk.clientKeys || []) {
-                suppressedKeySet.add(makeAutoSuppressionKey(k, gateByClientKey.get(k)));
-              }
-            }
-            for (const fl of failedList) {
-              if (fl.reason === 'WEEK_ROLLED_OVER') hasWeekRolledOver = true;
-              for (const k of fl.clientKeys || []) {
-                suppressedKeySet.add(makeAutoSuppressionKey(k, gateByClientKey.get(k)));
-              }
-            }
-          } catch (err) {
-            chunkError = err;
-            if (err?.code === 'WEEK_ROLLED_OVER') hasWeekRolledOver = true;
-            for (let rem = idx; rem < chunks.length; rem += 1) {
-              for (const it of chunks[rem]) {
-                if (it?.clientKey) {
-                  suppressedKeySet.add(makeAutoSuppressionKey(it.clientKey, it.gate));
-                }
-              }
-            }
-            break;
-          }
-        }
-
-        if (!isMountedRef.current) return;
-
-        if (batchAppliedEntries.length > 0) {
-          setSessionHistory((prev) =>
-            [...batchAppliedEntries.reverse(), ...prev].slice(0, MAX_SESSION_HISTORY),
-          );
-        }
-
-        if (appliedKeySet.size > 0) {
-          setUserUncheckedNewKeys((prev) => {
-            const next = new Set(prev);
-            for (const k of appliedKeySet) next.delete(k);
-            return next;
-          });
-          setUserCheckedOverrideKeys((prev) => {
-            const next = new Set(prev);
-            for (const k of appliedKeySet) next.delete(k);
-            return next;
-          });
-        }
-
-        if (source === 'manual') {
-          setAutoSuppressedKeys((prev) => {
-            if (prev.size === 0) return prev;
-            const next = new Set(prev);
-            for (const it of items) {
-              if (it?.clientKey) {
-                next.delete(makeAutoSuppressionKey(it.clientKey, it.gate));
-              }
-            }
-            for (const k of appliedKeySet) {
-              next.delete(makeAutoSuppressionKey(k, gateByClientKey.get(k)));
-            }
-            return next;
-          });
-        } else if (suppressedKeySet.size > 0) {
-          setAutoSuppressedKeys((prev) => {
-            const next = new Set(prev);
-            for (const k of suppressedKeySet) next.add(k);
-            return next;
-          });
-        }
-
-        const memberCount = touchedMemberIds.size;
-        const isAuthError =
-          chunkError?.status === 401 ||
-          chunkError?.status === 403 ||
-          chunkError?.code === 'UNAUTHENTICATED' ||
-          chunkError?.code === 'FORBIDDEN';
-
-        if (source === 'auto') {
-          if (isAuthError) {
-            setAutoApplyEnabled(false);
-            setAutoScheduled(false);
-            toast.error('Auto-Sync đã tự tắt do hết phiên đăng nhập.');
-            return;
-          }
-          if (hasWeekRolledOver) {
-            setAutoApplyEnabled(false);
-            setAutoScheduled(false);
-            void refetchSnapshot();
-            toast.info('Đã sang tuần reset mới — Auto-Sync đã tự tắt để tránh ghi nhầm.');
-            return;
-          }
-          if (chunkError) {
-            if (appliedCount > 0) {
-              toast.error(
-                `Auto-Sync đã ghi ${appliedCount} clear cho ${memberCount} member rồi tạm dừng: ${chunkError?.message || 'Lỗi mạng'}`,
-              );
-            } else {
-              toast.error(
-                `Auto-Sync tạm dừng cho các mục lỗi: ${chunkError?.message || 'Lỗi mạng'}`,
-              );
-            }
-            return;
-          }
-          if (appliedCount > 0) {
-            const extra = [
-              skippedCount > 0 ? `${skippedCount} bỏ qua` : '',
-              failedCount > 0 ? `${failedCount} lỗi` : '',
-            ]
-              .filter(Boolean)
-              .join(', ');
-            toast.success(
-              `Auto-Sync: đã ghi ${appliedCount} clear cho ${memberCount} member${extra ? ` (${extra})` : ''}.`,
-            );
-          } else if (failedCount > 0) {
-            toast.error(
-              `Auto-Sync: không ghi được ${failedCount} mục (đã tạm bỏ qua, có thể bấm Ghi vào DB thủ công).`,
-            );
-          }
-          return;
-        }
-
-        if (chunkError) {
-          if (appliedCount > 0) {
-            toast.error(
-              `Đã ghi ${appliedCount} clear cho ${memberCount} member trước khi dừng: ${chunkError?.message || 'Lỗi mạng'}`,
-            );
-          } else {
-            toast.error(chunkError?.message || 'Ghi dữ liệu vào MongoDB thất bại.');
-          }
-          return;
-        }
-
-        if (appliedCount > 0) {
-          const extra = [
-            overwrittenCount > 0 ? `${overwrittenCount} ghi đè mode` : '',
-            skippedCount > 0 ? `${skippedCount} bỏ qua` : '',
-            failedCount > 0 ? `${failedCount} lỗi` : '',
-          ]
-            .filter(Boolean)
-            .join(', ');
-          toast.success(
-            `Đã ghi ${appliedCount} clear cho ${memberCount} member${extra ? ` (${extra})` : ''}.`,
-          );
-        } else if (failedCount > 0) {
-          toast.error(`Không ghi được mục nào (${failedCount} lỗi).`);
-        } else {
-          toast.info(`Không có thay đổi mới (${skippedCount} mục đã đồng bộ hoặc lệch mode).`);
-        }
-      } finally {
-        applyInFlightRef.current = false;
-      }
-    },
-    [applyBatchAsync, isApplying, memberNameById, refetchSnapshot, resetKey],
-  );
-
-  const handleApplySelected = async () => {
-    if (selectionStats.total === 0 || applyInFlightRef.current || isApplying) return;
-    if (selectionStats.overwriteCount > 0) {
-      const ok = window.confirm(
-        `Bạn đang chọn ghi đè độ khó cho ${selectionStats.overwriteCount} mục đang có clear ở mode khác trong tuần này.\n\n(Hệ thống sẽ lưu lại mode gốc để tự hoàn về sau reset tuần sau nếu đủ iLvl.)\n\nTiếp tục ghi vào DB?`,
-      );
-      if (!ok) return;
-    }
-    await executeApplyBatch(selectionStats.items, { source: 'manual' });
-  };
-
-  useEffect(() => {
-    const ready =
-      autoApplyEnabled &&
-      Boolean(selectedFile) &&
-      Boolean(resetKey) &&
-      (!fileHandle || isWatching) &&
-      !isScanning &&
-      !snapshotLoading &&
-      !snapshotFetching &&
-      !snapshotError &&
-      !scanError &&
-      !isApplying &&
-      !applyInFlightRef.current &&
-      autoEligibleItems.length > 0;
-
-    if (!ready) {
-      setAutoScheduled(false);
-      return undefined;
-    }
-
-    setAutoScheduled(true);
-    const timer = window.setTimeout(() => {
-      setAutoScheduled(false);
-      void executeApplyBatch(autoEligibleItems, { source: 'auto' });
-    }, AUTO_APPLY_DEBOUNCE_MS);
-
-    return () => {
-      window.clearTimeout(timer);
-      setAutoScheduled(false);
-    };
-  }, [
-    autoApplyEnabled,
-    autoEligibleItems,
-    executeApplyBatch,
-    fileHandle,
-    isApplying,
-    isScanning,
-    isWatching,
-    resetKey,
-    scanError,
-    selectedFile,
-    snapshotError,
-    snapshotFetching,
-    snapshotLoading,
-  ]);
-
   const selectedRaidLabel =
     raidOptions.find((r) => r.raidKey === raidFilter)?.label || 'Tất cả Raid';
 
@@ -1539,7 +780,7 @@ export default function LocalSyncPage() {
       <div>
         <h1 className="text-xl font-bold tracking-tight text-white">Local Log Sync</h1>
         <p className="mt-0.5 text-xs text-zinc-400">
-          Live Watch <span className="font-mono">encounters.db</span> trên trình duyệt, đối chiếu cả trận party với toàn bộ member và chủ động chọn mục ghi vào DB.
+          Live Watch <span className="font-mono">encounters.db</span> trên trình duyệt, chạy ngầm xuyên trang Admin khi bật Tự động ghi.
         </p>
       </div>
 
@@ -1571,7 +812,7 @@ export default function LocalSyncPage() {
         autoApplyEnabled={autoApplyEnabled}
         isAutoApplying={isApplying && autoApplyEnabled}
         sessionHistory={sessionHistory}
-        onClearHistory={() => setSessionHistory([])}
+        onClearHistory={clearSessionHistory}
         observerActive={observerActive}
         lastScanAt={lastScanAt}
         pendingRestore={pendingRestore}
@@ -1581,7 +822,7 @@ export default function LocalSyncPage() {
         onPickFile={handlePickFileFsa}
         onFileSelected={handleFileSelected}
         onReconnectSaved={handleReconnectSaved}
-        onToggleWatch={() => setIsWatching((prev) => !prev)}
+        onToggleWatch={handleToggleWatch}
         onToggleAutoApply={handleToggleAutoApply}
         onRescan={handleRescan}
         onDisconnect={handleDisconnect}
@@ -1603,7 +844,7 @@ export default function LocalSyncPage() {
           <div className="sticky top-14 z-20 rounded-xl border border-white/10 admin-glass p-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                {/* 2 View Tabs */}
+                {/* View Tabs */}
                 <div
                   role="tablist"
                   aria-label="Chế độ xem Local Sync"
@@ -1894,7 +1135,7 @@ export default function LocalSyncPage() {
             />
           )}
 
-          {/* Sticky Floating Apply Footer (centered inside main, shown only when actionable/selected) */}
+          {/* Sticky Floating Apply Footer */}
           {!isPugTab && showStickyBar && (
             <div className="sticky bottom-4 z-30 mx-auto max-w-4xl">
               <div
@@ -1916,7 +1157,7 @@ export default function LocalSyncPage() {
                       )}
                       {' · '}
                       <span className="text-violet-300">{selectionStats.memberCount} member</span>)
-                      {autoApplyEnabled && autoEligibleItems.length > 0 && (
+                      {autoApplyEnabled && autoEligibleCount > 0 && (
                         <span className="ml-1.5 font-medium text-emerald-300">
                           {isApplying
                             ? '· Đang tự động ghi...'
