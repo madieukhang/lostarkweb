@@ -8,6 +8,8 @@ import {
 } from '../functions/lib/localSync/catalog.js';
 import { buildLocalSyncSnapshot } from '../functions/lib/localSync/snapshotDto.js';
 import { applyAdminLocalSyncBatch } from '../functions/lib/localSync/batchApply.js';
+import { toSyncHealthMemberDTO } from '../functions/lib/raidCheck/syncHealthDto.js';
+import { mutateUserWithOptimisticLock } from '../functions/lib/raidCheck/userMutations.js';
 import {
   getTargetResetKey,
   weeklyResetStartMs,
@@ -664,4 +666,171 @@ test('diffEngine holds defaultSelected until final gate is cleared for auto-chec
   assert.equal(fullItem.totalGates, 2);
   assert.equal(fullItem.defaultSelected, true);
   assert.deepEqual(fullItem.gates, ['G1', 'G2']);
+});
+
+test('applyAdminLocalSyncBatch stamps lastLocalSyncAt only for localSyncEnabled members when clears apply and clears sync_stale', async () => {
+  const staleTs = NOW.getTime() - 26 * 24 * 60 * 60 * 1000;
+  const makeLocalDoc = (overrides = {}) => ({
+    _id: 'doc-local-1',
+    __v: 2,
+    discordId: 'u-local',
+    weeklyResetKey: RESET_KEY,
+    localSyncEnabled: true,
+    autoManageEnabled: false,
+    lastLocalSyncAt: staleTs,
+    lastLocalSyncToken: 'KEEP_TOKEN',
+    accounts: [
+      {
+        accountName: 'Main',
+        lastRefreshedAt: NOW.getTime() - 60_000,
+        characters: [
+          {
+            id: 'c-1',
+            name: 'DuMain',
+            class: 'Bard',
+            itemLevel: 1780,
+            assignedRaids: {
+              kazeros: {
+                modeKey: 'hard',
+                G1: { difficulty: 'Hard', completedDate: null },
+                G2: { difficulty: 'Hard', completedDate: null },
+              },
+            },
+          },
+        ],
+      },
+    ],
+    ...overrides,
+  });
+
+  // 1. Before apply, Sync Health flags sync_stale (> 72h)
+  const stored = makeLocalDoc();
+  const beforeDto = toSyncHealthMemberDTO(stored, { now: NOW, targetResetKey: RESET_KEY });
+  assert.equal(beforeDto.healthStatus, 'warning');
+  assert.ok(beforeDto.issues.some((i) => i.code === 'sync_stale'));
+
+  // 2. Apply clear through mutateUserWithOptimisticLock -> stamps lastLocalSyncAt & preserves token
+  const collection = {
+    async findOne() {
+      return structuredClone(stored);
+    },
+    async updateOne(filter, update) {
+      assert.equal(filter._id, stored._id);
+      assert.equal(filter.__v, stored.__v);
+      assert.equal(update.$set.lastLocalSyncAt, NOW.getTime());
+      assert.equal(Object.hasOwn(update.$set, 'lastLocalSyncToken'), false);
+      Object.assign(stored, update.$set);
+      stored.__v += update.$inc.__v;
+      return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
+    },
+  };
+
+  const applyOutcome = await mutateUserWithOptimisticLock({
+    collection,
+    discordId: 'u-local',
+    now: NOW,
+    mutateFn: (doc, { nowDate }) =>
+      applyAdminLocalSyncBatch(
+        doc,
+        [
+          {
+            clientKey: 'k-1',
+            discordId: 'u-local',
+            accountName: 'Main',
+            characterId: 'c-1',
+            characterName: 'DuMain',
+            raidKey: 'kazeros',
+            modeKey: 'hard',
+            gate: 'G2',
+          },
+        ],
+        { expectedResetKey: RESET_KEY, now: nowDate },
+      ),
+  });
+
+  assert.equal(applyOutcome.ok, true);
+  assert.equal(applyOutcome.saved, true);
+  assert.equal(stored.lastLocalSyncAt, NOW.getTime());
+  assert.equal(stored.lastLocalSyncToken, 'KEEP_TOKEN');
+  assert.equal(applyOutcome.userDoc.lastLocalSyncAt, NOW.getTime());
+
+  // After apply, Sync Health clears sync_stale and reports healthy
+  const afterDto = toSyncHealthMemberDTO(stored, { now: NOW, targetResetKey: RESET_KEY });
+  assert.equal(afterDto.healthStatus, 'healthy');
+  assert.equal(afterDto.lastLocalSyncAt, NOW.getTime());
+  assert.equal(afterDto.issues.some((i) => i.code === 'sync_stale'), false);
+
+  // 3. Re-applying already synced clear -> changed=false, no extraSet, timestamp untouched
+  const later = new Date(NOW.getTime() + 60_000);
+  const noopOutcome = applyAdminLocalSyncBatch(
+    stored,
+    [
+      {
+        clientKey: 'k-2',
+        discordId: 'u-local',
+        accountName: 'Main',
+        characterId: 'c-1',
+        characterName: 'DuMain',
+        raidKey: 'kazeros',
+        modeKey: 'hard',
+        gate: 'G2',
+      },
+    ],
+    { expectedResetKey: RESET_KEY, now: later },
+  );
+  assert.equal(noopOutcome.ok, true);
+  assert.equal(noopOutcome.changed, false);
+  assert.equal(noopOutcome.extraSet, undefined);
+  assert.equal(stored.lastLocalSyncAt, NOW.getTime());
+
+  // 4. Member in Bible Auto mode (localSyncEnabled: false) -> lastLocalSyncAt is NOT stamped
+  const autoDoc = makeLocalDoc({
+    discordId: 'u-auto',
+    localSyncEnabled: false,
+    autoManageEnabled: true,
+    lastLocalSyncAt: staleTs,
+  });
+  const autoOutcome = applyAdminLocalSyncBatch(
+    autoDoc,
+    [
+      {
+        clientKey: 'k-3',
+        discordId: 'u-auto',
+        accountName: 'Main',
+        characterId: 'c-1',
+        characterName: 'DuMain',
+        raidKey: 'kazeros',
+        modeKey: 'hard',
+        gate: 'G2',
+      },
+    ],
+    { expectedResetKey: RESET_KEY, now: NOW },
+  );
+  assert.equal(autoOutcome.ok, true);
+  assert.equal(autoOutcome.changed, true);
+  assert.equal(autoOutcome.extraSet, undefined);
+  assert.equal(autoDoc.lastLocalSyncAt, staleTs);
+
+  // 5. Monotonic guard: never moves lastLocalSyncAt backward if existing timestamp is newer
+  const futureTs = NOW.getTime() + 30_000;
+  const newerDoc = makeLocalDoc({ lastLocalSyncAt: futureTs });
+  const newerOutcome = applyAdminLocalSyncBatch(
+    newerDoc,
+    [
+      {
+        clientKey: 'k-4',
+        discordId: 'u-local',
+        accountName: 'Main',
+        characterId: 'c-1',
+        characterName: 'DuMain',
+        raidKey: 'kazeros',
+        modeKey: 'hard',
+        gate: 'G2',
+      },
+    ],
+    { expectedResetKey: RESET_KEY, now: NOW },
+  );
+  assert.equal(newerOutcome.ok, true);
+  assert.equal(newerOutcome.extraSet.lastLocalSyncAt, futureTs);
+  assert.equal(newerDoc.lastLocalSyncAt, futureTs);
 });

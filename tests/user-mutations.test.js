@@ -885,3 +885,53 @@ test('updateAdminMemberSyncMode retries on __v conflict, increments __v, and ski
   assert.equal(legacyDoc.autoManageEnabled, false);
   assert.equal(legacyDoc.localSyncEnabled, false);
 });
+
+test('mutateUserWithOptimisticLock only persists allowlisted extraSet fields', async () => {
+  const stored = makeSampleUserDoc();
+  let capturedSet = null;
+
+  const mockCollection = {
+    async findOne() {
+      return structuredClone(stored);
+    },
+    async updateOne(_filter, update) {
+      capturedSet = update.$set;
+      Object.assign(stored, update.$set);
+      stored.__v += update.$inc.__v;
+      return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
+    },
+  };
+
+  const outcome = await mutateUserWithOptimisticLock({
+    collection: mockCollection,
+    discordId: '999',
+    now: NOW,
+    mutateFn: (doc) => {
+      const res = applyAdminRaidSet(doc, {
+        accountName: 'MainChar',
+        characterId: 'c1',
+        raidKey: 'armoche',
+        action: 'complete',
+        expectedResetKey: RESET_KEY,
+        now: NOW,
+      });
+      return {
+        ...res,
+        extraSet: {
+          lastLocalSyncAt: NOW.getTime(),
+          lastLocalSyncToken: 'INJECTED_FORBIDDEN',
+          autoManageEnabled: false,
+          __v: 999,
+        },
+      };
+    },
+  });
+
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.saved, true);
+  assert.equal(capturedSet.lastLocalSyncAt, NOW.getTime());
+  assert.equal(Object.hasOwn(capturedSet, 'lastLocalSyncToken'), false);
+  assert.equal(Object.hasOwn(capturedSet, 'autoManageEnabled'), false);
+  assert.equal(Object.hasOwn(capturedSet, '__v'), false);
+  assert.equal(stored.lastLocalSyncToken, 'SECRET_DO_NOT_LEAK');
+});

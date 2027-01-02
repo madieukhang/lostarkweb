@@ -399,9 +399,23 @@ export function applyAdminLocalSyncBatch(
     }
   }
 
+  let extraSet = null;
+  const nowMs = nowDate.getTime();
+  if (applied.length > 0 && userDoc?.localSyncEnabled === true && Number.isFinite(nowMs) && nowMs > 0) {
+    const existingLocalSyncAt = Number(userDoc?.lastLocalSyncAt);
+    const prevLocalSyncAt =
+      Number.isFinite(existingLocalSyncAt) && existingLocalSyncAt > 0
+        ? existingLocalSyncAt
+        : 0;
+    const nextLocalSyncAt = Math.max(prevLocalSyncAt, nowMs);
+    userDoc.lastLocalSyncAt = nextLocalSyncAt;
+    extraSet = { lastLocalSyncAt: nextLocalSyncAt };
+  }
+
   return {
     ok: true,
     changed,
+    ...(extraSet ? { extraSet } : {}),
     result: { applied, skipped, failed },
   };
 }

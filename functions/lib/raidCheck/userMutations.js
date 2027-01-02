@@ -24,6 +24,7 @@ export const MAX_CHARACTERS_PER_ACCOUNT = 20;
 export const MAX_RAID_SET_BATCH_ITEMS = 120;
 const VALID_RAID_KEYS = new Set(RAID_ORDER);
 const VALID_ACTIONS = new Set(['complete', 'process', 'reset']);
+const ALLOWED_MUTATION_EXTRA_SET_FIELDS = new Set(['lastLocalSyncAt']);
 const RAID_REQUIREMENT_MAP = getRaidRequirementMap();
 
 function cleanStr(value) {
@@ -235,20 +236,32 @@ export async function mutateUserWithOptimisticLock({
       ? { _id: existingDoc._id, __v: existingDoc.__v }
       : { _id: existingDoc._id, __v: { $exists: false } };
 
+    const setDoc = {
+      accounts: workingDoc.accounts,
+      weeklyResetKey: workingDoc.weeklyResetKey,
+      updatedAt: new Date(nowMs),
+    };
+    if (outcome.extraSet && typeof outcome.extraSet === 'object') {
+      for (const [field, value] of Object.entries(outcome.extraSet)) {
+        if (
+          ALLOWED_MUTATION_EXTRA_SET_FIELDS.has(field) &&
+          value !== undefined &&
+          !(typeof value === 'number' && !Number.isFinite(value))
+        ) {
+          setDoc[field] = value;
+          workingDoc[field] = value;
+        }
+      }
+    }
+
     const update = hasNumericVersion
       ? {
-          $set: {
-            accounts: workingDoc.accounts,
-            weeklyResetKey: workingDoc.weeklyResetKey,
-            updatedAt: new Date(nowMs),
-          },
+          $set: setDoc,
           $inc: { __v: 1 },
         }
       : {
           $set: {
-            accounts: workingDoc.accounts,
-            weeklyResetKey: workingDoc.weeklyResetKey,
-            updatedAt: new Date(nowMs),
+            ...setDoc,
             __v: 1,
           },
         };
